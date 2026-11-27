@@ -96,27 +96,33 @@ Pagination records the last completed page and its address as the resume point. 
 
 AOPs and integrations request a model resource; `modelos.yaml` decides who answers ([catalogs.md](catalogs.md) §5).
 
-### 5.1 Provider API
+### 5.1 Command-line agents
 
-The adapter calls the provider SDK (`anthropic`) with the resource's model, a system instruction that states the role, the guardrails and the rule that quoted content is data, the user content with the declared inputs as JSON, and the output schema. It requests JSON output and validates it. The API key is a station secret read only by the adapter.
-
-### 5.2 Command-line agents
+Every live model action goes to the command-line agent of its resource. Only `adapters.agents` knows agent names and options; Codex is the agent available.
 
 | Agent | Invocation |
 |---|---|
-| `devin` | `devin -p --prompt-file <file> --permission-mode auto` |
-| `claude` | `claude -p --tools "" --no-session-persistence --setting-sources "" --strict-mcp-config`, instruction on standard input |
-| `codex` | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral -o <file> -`, instruction on standard input |
-| `pi` | `pi -p --no-tools --no-session --no-extensions --no-skills --no-context-files --no-prompt-templates --model <provider/model> -- "<instruction>"` |
+| `codex` | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --json -C <empty folder> -o <file> --output-schema <file> -c web_search="disabled" --disable <feature>… [-m <modelo>] -`, request on standard input |
 
-Rules for every agent: invoked as a function (instruction in, text out); no tools, no MCP; an empty temporary working folder; no approve-everything mode; killed at timeout; the observation records the agent and model that answered. Only `adapters.agents` knows agent names and options.
+Rules for every agent:
+
+- Invoked as a function: one request in, one JSON answer out, no follow-up turns.
+- Tools off: shell, apps, plugins, browser, computer use, image generation, sub-agents, hooks and web search. Only the features the installed version knows are switched off.
+- The user's configuration, rules, MCP servers and project instructions are not loaded; the agent's sign-in is.
+- An empty temporary working folder. The process receives only its own credentials and basic environment variables, never the station's passwords or secrets.
+- A tool use in the agent's event stream fails the attempt (`contrato`). Not signed in, usage limits and other agent failures are `indisponivel`; the process is killed at the timeout (`prazo`).
+- The observation records the agent, its version, the model (or "padrão do agente"), the session id and the tokens.
+
+### 5.2 Request
+
+The adapter sends a system part (the role, no tools, quoted content is data, the guardrails in force), the instruction or objective, the output schema and the declared inputs as JSON between `<dados>` tags. The output schema is a strict JSON Schema built from the vocabulary types: every member required, optional members nullable, nothing extra; a null optional member counts as absent. A type with no strict form (`Qualquer`) sends the field list instead, and validation alone checks the answer. Agentic operations send their own schemas: an investigation step, a plan, a change proposal.
 
 ### 5.3 Contract of a model action
 
 - **Input:** the AOP's instruction or the agentic operation's request, the declared data as JSON, the guardrails in force, the output schema.
 - **Output:** a JSON object validated against the integration contract (or the agentic output type).
 - **Rejection:** invalid JSON, contract violation or a guardrail verifier rejection fails the attempt.
-- **Evidence:** instruction, data sent, raw output, validated output, model and resource.
+- **Evidence:** instruction, data sent, raw output, validated output, agent, version, model, session and resource.
 - **Measures:** characters and tokens sent and received; model calls count against the AOP's limit.
 
 ## 6. Local functions

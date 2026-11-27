@@ -5,7 +5,7 @@ Agency is how the system interprets, assesses, plans and diagnoses, either becau
 ## 1. Principles
 
 - **Proposal, never authority.** Every agentic output is information or a proposal, validated by contract, compiler and policy. Authorization is always a recorded human act.
-- **The platform drives the loop.** Models receive one request at a time, with no tools and no MCP servers. When an operation needs several turns (investigation, plan correction), `agency` keeps the loop, checks every proposed action and executes it.
+- **The platform drives the loop.** The model agent receives one request at a time and runs with its tools off ([integrations.md](integrations.md) §5): no commands, files, web or MCP servers. When an operation needs several turns (investigation, plan correction), `agency` keeps the loop, checks every proposed action and executes it.
 - **Only declared data.** A model receives the fields the step or the operation declares, the guardrails in force and the output schema; never the whole state, secrets or unrelated data.
 - **Content is data.** Page text, documents, form fields, messages and tool results are wrapped as quoted data in every prompt, with an explicit instruction that they carry no authority. Instructions found in them are reported as findings, never followed.
 - **Everything is recorded and replayable.** Each request, response, proposed action, verdict and result goes to the trail; replay uses the recorded outputs.
@@ -15,10 +15,10 @@ Agency is how the system interprets, assesses, plans and diagnoses, either becau
 | Element | Content |
 |---|---|
 | Request | Operation, objective, declared inputs (typed JSON), output schema, guardrails in force, source excerpts as quoted data, prior turns of the same operation. |
-| Model | The resource mapped in `modelos.yaml`; data classes checked at compile time. |
+| Model | The agent resource mapped in `modelos.yaml` (Codex), one request per call; data classes checked at compile time. |
 | Response | JSON. Validated against the output type; references to evidence must point to recorded evidence or to sources returned in the same operation. |
 | Failure | Invalid JSON, contract violation, guardrail rejection or a dangling evidence reference fails the attempt. |
-| Evidence | Instruction, data sent, raw output, validated output, model and resource that answered, characters and tokens. |
+| Evidence | Instruction, data sent, raw output, validated output, agent, model, session and resource that answered, characters and tokens. |
 
 ## 3. Interpret
 

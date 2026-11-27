@@ -1,19 +1,6 @@
 recursos:
   modelo:
-    acesso: api
-    provedor: anthropic
-    modelo: claude-sonnet-5-5
-    segredo: anthropic
-    classes: [publico, interno, confidencial]
-  modelo_leve:
-    acesso: api
-    provedor: anthropic
-    modelo: claude-haiku-5-5
-    segredo: anthropic
-    classes: [publico, interno]
-  modelo_agente:
-    acesso: agente
-    agente: claude
+    agente: codex
     classes: [publico, interno]
 por_integracao:
   agente.interpretar: modelo

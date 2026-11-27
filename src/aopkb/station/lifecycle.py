@@ -150,14 +150,11 @@ def conferir(st: Station) -> list[dict[str, str]]:
         problems = []
     cat = st.catalog()
     secrets = st.secrets()
-    import os
-    import shutil as sh
+    from aopkb.adapters import agents
+
     for name, m in cat.models.items():
-        if m.acesso == "api":
-            ok = bool(secrets.get(m.segredo or "")) or bool(os.environ.get("ANTHROPIC_API_KEY"))
-            add(f"modelo {name}", ok, f"{m.modelo} · segredo {m.segredo}" if ok else f"falta o segredo {m.segredo}")
-        else:
-            add(f"modelo {name}", bool(sh.which(m.agente or "")), f"agente {m.agente}")
+        ok, detail = agents.check(m.agente)
+        add(f"modelo {name}", ok, f"agente {m.agente} · {detail}")
     for name, r in cat.resources.items():
         if r.entrada:
             add(f"segredo de {name}", bool(secrets.get(r.entrada.get("segredo", ""))), r.entrada.get("segredo", ""))

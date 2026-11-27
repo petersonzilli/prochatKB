@@ -53,9 +53,9 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Change request** | A proposed change to a skill: patch, tests and evidence, approved by the technical owner. | `pedido de mudanca` |
 | **Guardrail** | A named restriction declared in an AOP's scope, with an optional verifier. | `Guardrail`, `guardrails.yaml` |
 | **Knowledge source** | A searchable or readable source with classification, authority and allowed channels. | `fontes.yaml` |
-| **Approved answer** | A versioned, owner-approved text that answers a customer question, with sources, validity and channels. | `respostas/` |
+| **Approved answer** | A versioned, owner-approved text that answers a customer question, with sources, validity, channels, whether it may be reworded and its mandatory passages. | `respostas/` |
 | **Conversation policy** | Versioned templates and strategies for asking, disambiguating, confirming and rendering in a channel. | `politicas_conversa/` |
-| **Model resource** | A model the platform may call, with access path (provider API or command-line agent), model id and accepted data classes. | `modelos.yaml` |
+| **Model resource** | A model the platform may call: the command-line agent that answers, an optional model and the accepted data classes. | `modelos.yaml` |
 | **Navigation script** | The part of a browser integration that says how to perform a business action on a site. | `roteiros/` |
 | **Secret** | The credential the station uses to enter a site. Never in Git, trail or evidence; catalogs cite it by name. | `segredos.yaml` |
 | **Domain** | A department of the base; subdomains are its areas. | `dominio`, `dominios.yaml` |
@@ -142,6 +142,7 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Agenda and focus** | The conversation's set of instances; the focus stack decides which one resumes (last in, first out by default). | `agenda` |
 | **Context store** | Typed outputs of completed instances, with origin, time and validity, that later turns may reference. | `contexto` |
 | **Derivation** | Typed operation over a context entry (fraction, percentage, sum, difference) produced by Interpret and computed deterministically. | `derivacao` |
+| **Bounded rewording** | Rephrasing an approved answer, a result, an error or a social message to fit the conversation, keeping the meaning, exact facts, slots and mandatory passages; checked before delivery, or the source goes out as written. | `parafrase` |
 | **Goal recovery** | The harness offering published alternatives when an AOP ends without achieving the customer's goal. | `recuperacao de objetivo` |
 | **Attendant handoff** | Passing a question or a conversation to a human attendant. | `atendimento humano` |
 | **Channel publication** | The set of AOPs and answers a channel may use. | `canais` |

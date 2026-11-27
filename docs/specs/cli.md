@@ -66,7 +66,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb catalogo validar` | Validates catalogs, scripts, sources, answers and policies. |
 | `aopkb catalogo publicar --mensagem "<texto>" [--proposta <id> ...]` | Commits the catalog files the active role owns, after impact regression. |
 | `aopkb integracao testar <integracao> --entrada c=v ... [--modo ...] [--instrucao "<texto>"]` | Runs an integration outside any run; nothing is recorded in the trail. `engenharia`. |
-| `aopkb modelo listar` / `testar <recurso>` | Model resources and their reachability; a fixed test prompt. `engenharia`. |
+| `aopkb modelo listar` / `testar <recurso>` | Model resources (agent, model, data classes); `testar` sends a fixed request to the resource's agent. `engenharia`. |
 | `aopkb segredo definir <nome> [--conta <c>]` / `listar` | Station secrets (never shown). `engenharia`. |
 | `aopkb controlado falha <recurso> --ligar \| --desligar` | Controlled-mode failure switches. `engenharia`. |
 | `aopkb skill listar` / `ver <skill>[@versao]` / `testar <skill>[@versao] [--entrada c=v ...]` | Skills, versions, and sandbox runs (tests or inputs). |

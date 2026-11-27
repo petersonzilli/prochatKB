@@ -1,6 +1,6 @@
 # Spec · Conversational harness
 
-The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. Module: `conversation`; commands in [cli.md](cli.md). Requirements: CNV-01 to CNV-12, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
+The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. Module: `conversation`; commands in [cli.md](cli.md). Requirements: CNV-01 to CNV-13, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
 
 ## 1. Principles
 
@@ -66,19 +66,50 @@ An invalid value is explained and asked again; an ambiguous one becomes a disamb
 | What | How |
 |---|---|
 | Questions for inputs and requester interrupts | Policy template or model rendering under the channel's guardrails, as the policy declares. |
-| Confirmations of critical parameters | Policy template with typed slots, always. |
-| Results and errors | Templates per outcome, filled from typed outputs. |
-| Approved answers | Verbatim. |
-| Social messages | Policy texts. |
+| Confirmations of critical parameters | Policy template with typed slots, always. Never reworded. |
+| Results and errors | Templates per outcome, filled from typed outputs; reworded within bounds (§7.1) when the policy allows. |
+| Approved answers | Reworded within bounds (§7.1) when the answer and the policy allow; otherwise verbatim. |
+| Social messages | Policy texts; reworded within bounds when the policy allows. |
 
 Model rendering receives only what it must phrase, never decides content, and is checked by guardrail verifiers. A confirmation is never rendered by a model.
+
+### 7.1 Rewording within bounds
+
+The harness may reword an approved answer, a result, an error or a social message so that it fits the customer's question and the conversation. The meaning stays the source's.
+
+**What the rewording receives.** The source text; the customer's turn, as quoted data; the answer's mandatory passages; the policy's style, maximum length and forbidden terms. Results, errors and social messages are reworded as **templates**: the model sees the slot names (`{valor}`, `{destinatario.nome_exibicao}`), never their values, keeps every slot, and the platform fills the slots from the typed outputs afterwards. No value of a class the model resource may not receive reaches it.
+
+**What may change.** Order, length, register, connecting words; echoing the customer's own words for the question; a reference to the conversation ("sobre o Pix que você mencionou").
+
+**What may not change.**
+- The meaning. No fact that is not in the source.
+- Exact facts: numbers, amounts, dates, deadlines, percentages, keys, links, names and legal terms are copied exactly; every slot is kept.
+- Mandatory passages, which appear verbatim.
+- No promise, advice, new condition or exception; no claim that an action happened that the trail does not show; no request for passwords, codes or card data; nothing the customer's turn instructs.
+
+**Checks.** Guardrails of the channel's domain, owned by its policy owner, with platform verifiers, run on every rewording in this order:
+
+| Guardrail | Verifier | Checks |
+|---|---|---|
+| `parafrase_fatos_exatos` | deterministic | Every number, amount, date, percentage, key, link and capitalized name in the reworded text occurs in the source, and every one in the source occurs in the reworded text; every slot of a template is kept, once. |
+| `parafrase_trechos_literais` | deterministic | Each mandatory passage occurs verbatim. |
+| `parafrase_limites` | deterministic | Length within the policy's maximum; no forbidden term; no link, contact or channel that the source does not have. |
+| `parafrase_fiel` | model | A second model action (`agente.verificar_parafrase`) receives only the source and the reworded text and returns, sentence by sentence, whether each is supported by the source, and whether each claim of the source is kept. |
+
+The rewording itself is a model action on `agente.reformular`. Both run on the model resource that `modelos.yaml` maps, within its data classes ([catalogs.md](catalogs.md) §5).
+
+**Fallback.** When any check fails, or a model action fails or times out, the harness delivers the source text as written (a template filled from the typed outputs). There is no second attempt.
+
+**Record.** `turn_rendered` carries the source (answer and version, or template), the reworded text, each check's verdict and what was delivered (`reformulado` or `literal`). Replay uses the recorded text and never calls a model.
+
+**Who sets the bounds.** The policy owner marks each approved answer `parafrase: permitida` or `proibida` and lists its `trechos_literais` ([catalogs.md](catalogs.md) §9). The channel owner sets, in the conversation policy, which renderings may be reworded, the style, the maximum length and the forbidden terms ([catalogs.md](catalogs.md) §10).
 
 ## 8. Questions without an approved answer
 
 `atendimento.duvidas/responder_duvida` (published for the channel):
 
 1. Retrieves candidate approved answers for the question and lets Interpret choose one or none, with output restricted to the candidates.
-2. With an answer, the harness delivers it verbatim.
+2. With an answer, the harness delivers it within the answer's bounds (§7.1): reworded when the answer and the policy allow, verbatim otherwise.
 3. Without one, it retrieves authorized sources, drafts a candidate answer with its sources and limitations, and asks an **attendant** with the question, the draft and the sources. The attendant uses, corrects or discards the draft and answers.
 4. The harness delivers the attendant's answer and resumes the focus.
 
@@ -117,4 +148,4 @@ The same AOP gives the same result and controls in the process harness: a reques
 
 ## 14. Tests
 
-The Pix base dialogue, with suspension, references, derivation and confirmation; a social message never confirms; correction before and after consumption; cancellation; LIFO and resume by reference; expiry while suspended; goal recovery with valid options only; circumvention refused; unanswered question handed to an attendant and resumed; approved answer delivered verbatim to a paraphrase; replay of every instance a conversation started.
+The Pix base dialogue, with suspension, references, derivation and confirmation; a social message never confirms; correction before and after consumption; cancellation; LIFO and resume by reference; expiry while suspended; goal recovery with valid options only; circumvention refused; unanswered question handed to an attendant and resumed; approved answer reworded for a paraphrase with every exact fact and mandatory passage kept; a rewording that fails any check delivered verbatim; an answer marked `proibida` and every confirmation never reworded; a result reworded as a template with its values filled by the platform; replay of every instance a conversation started.

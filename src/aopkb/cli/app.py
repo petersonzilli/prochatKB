@@ -666,8 +666,7 @@ def modelo_listar(papel: str = PAPEL) -> None:
     c = ctx(papel)
     cat = c.st.catalog()
     for name, m in cat.models.items():
-        who = f"{m.provedor}/{m.modelo}" if m.acesso == "api" else f"agente {m.agente}"
-        typer.echo(f"{name}: {m.acesso} · {who} · classes: {', '.join(m.classes)}")
+        typer.echo(f"{name}: agente {m.agente} · modelo {m.modelo or 'padrão do agente'} · classes: {', '.join(m.classes)}")
     typer.echo(f"por integração: {cat.model_by_integration} · controlado: {cat.model_controlled}")
 
 
@@ -689,7 +688,7 @@ def modelo_testar(recurso: str, papel: str = PAPEL) -> None:
     req = ActionRequest(integration=spec, inputs={"pergunta": "Responda 'ok'."}, timeout=60, idempotency_key="teste",
                         data_mode="ao_vivo", actor=c.actor, instruction="Responda {\"resposta\": \"ok\"}.",  # type: ignore[arg-type]
                         output_schema={"resposta": "Texto"})
-    obs = asyncio.run(port.api(m, req) if m.acesso == "api" else port.agent(m, req))  # type: ignore[arg-type]
+    obs = asyncio.run(port.ask(m, req))  # type: ignore[arg-type]
     typer.echo(f"{recurso}: {obs.result}" + (f" · {obs.reason}" if obs.reason else f" · {obs.output}"))
 
 

@@ -26,7 +26,7 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 - `catalog` with vocabulary (types, data classes, validity), integrations, resources, guardrails, functions, model resources, domains and roles; per-domain folders and the common folder.
 - `language` and `compiler`: names, FNF-1 to FNF-4 (exact copies), +B, +O, +C, +T, data classes, shared-mark check, compatibility check, signature with λ 0 and 1.
 - `registry` and `studio`: drafts (direct, staged, from instructions), compile, compare, test runs, publication with commits, dependents, homologation of compatible callers, catalog publication, local adjustments, proposals from interventions and their decision (LRN-02).
-- `adapters`, `gateway`, `browser`, `skills` runner: gateway integrations, browser layers with scripts and secrets, model access (provider API, CLI agents, deterministic), local functions, published skills in the sandbox.
+- `adapters`, `gateway`, `browser`, `skills` runner: gateway integrations, browser layers with scripts and secrets, model access (the Codex command-line agent, deterministic), local functions, published skills in the sandbox.
 - `harness`: four supervision presets, gates, follow mode, batch runs, typed input parsing.
 - `users`, `station`, `cli`: users and sessions, role checks, station init, state, check, backup, restore, custody, archived stations.
 - `simbanco` and `cnpjota` with the synthetic complement.
@@ -82,7 +82,7 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 
 **Objective.** The same AOPs in a dialogue, with learning from conversations.
 
-**Scope.** `conversation` module; router AOP; dialogue acts; agenda and focus; context store; derivations; rendering with conversation policies; confirmations; goal recovery; attendant handoff; approved answers; conversational learning domain; channel publication; customer identities in `simbanco`.
+**Scope.** `conversation` module; router AOP; dialogue acts; agenda and focus; context store; derivations; rendering with conversation policies and bounded rewording; confirmations; goal recovery; attendant handoff; approved answers; conversational learning domain; channel publication; customer identities in `simbanco`.
 
 **Acceptance scenarios.**
 
@@ -93,10 +93,11 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 | S1C-03 | Night limit: Pix v1 refuses; the harness explains and offers channel-published alternatives; the customer completes one; a circumvention request is refused. | CNV-11 |
 | S1C-04 | Pix v2 publishes the limit path; another customer's conversation follows it without Plan; the process harness uses the same path. | LRN-04, LRN-10 |
 | S1C-05 | A question without an approved answer gets a sourced draft for the attendant, who answers; the Pix resumes. | CNV-12 |
-| S1C-06 | The policy owner publishes the reviewed answer; another customer's paraphrase receives it verbatim; the attendant sees it too. | KB-09, CNV-12 |
+| S1C-06 | The policy owner publishes the reviewed answer; another customer's paraphrase receives it reworded, with every exact fact and the mandatory passage kept; the attendant sees it too. | KB-09, CNV-12, CNV-13 |
 | S1C-07 | A social message is never taken as confirmation; correction and cancellation are handled. | CNV-07 |
 | S1C-08 | The channel owner publishes a disambiguation policy change; the Pix AOP is unchanged. | LRN-13, LRN-14 |
 | S1C-09 | Replay of the conversation's instances matches. | AUD-08 |
+| S1C-10 | A rewording that changes an amount, drops the mandatory passage or adds a promise fails its checks and the source goes out verbatim; an answer marked `proibida` and every confirmation are never reworded; a result is reworded as a template and its values are filled by the platform. | CNV-06, CNV-13 |
 
 ## Phase 2 · Departments
 
@@ -131,7 +132,7 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 |---|---|---|
 | 4.1 Process endpoints | Entries by API, form and e-mail; deliveries with receipt; long waits; responders outside the platform. | PLT-03, INT-12 |
 | 4.2 Control center and stations | One installation per company; control center with API, queue, policy, secrets and conduction leases; execution stations that pull work. | PLT-01, PLT-02, PLT-04 |
-| 4.3 Enterprise models | The company's cloud model providers, with data classes enforced. | PLT-05 |
+| 4.3 Enterprise models | Further model agents (Claude Code, Devin CLI) and the company's cloud model providers, with data classes enforced. | PLT-05 |
 | 4.4 Long jobs | Steps that submit and await long jobs; the AutoResearch demonstration. | INT-11 |
 | 4.5 Windows and desktop | Control center and stations on Windows; desktop adapter with the browser's layers. | INT-10 |
 | 4.6 Corporate identity | Login through the bank's identity provider. | PLT-06 |

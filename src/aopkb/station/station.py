@@ -185,8 +185,7 @@ class Station:
     def model_port(self) -> ModelPort:
         rules_file = self.home / "controlado" / "modelo.yaml"
         rules = (yaml.safe_load(rules_file.read_text(encoding="utf-8")) or {}).get("regras") if rules_file.exists() else []
-        return ModelPort(self.catalog(), lambda n: (self.secret(n) or {}).get("valor") or os.environ.get("ANTHROPIC_API_KEY"),
-                         DeterministicModel(rules or []))
+        return ModelPort(self.catalog(), DeterministicModel(rules or []))
 
     def ports(self) -> dict[str, Any]:
         cat = self.catalog()
@@ -257,7 +256,7 @@ class Station:
 
     def agency(self, source: Any = None) -> Any:
         from aopkb.agency.agency import Agency, Services
-        from aopkb.agency.models import ProviderAgencyModel, ScriptedAgencyModel
+        from aopkb.agency.models import LiveAgencyModel, ScriptedAgencyModel
 
         async def sandbox_code(code: str, inputs: dict[str, Any]) -> dict[str, Any]:
             res = await self.sandbox.run_code(code, inputs)
@@ -266,7 +265,7 @@ class Station:
         def model(mode: str) -> Any:
             if mode == "controlado":
                 return ScriptedAgencyModel(self.home / "controlado" / "agencia.yaml")
-            return ProviderAgencyModel(self.model_port(), self.catalog())
+            return LiveAgencyModel(self.model_port(), self.catalog())
 
         return Agency(Services(catalog=self.catalog, source=source or self.registry, published=self.registry.all_latest,
                                knowledge=lambda: self.knowledge_port().index(), sandbox_code=sandbox_code,

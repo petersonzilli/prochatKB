@@ -67,7 +67,7 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | Type | Main data |
 |---|---|
 | `conversation_started`, `conversation_state_changed` | Identity, channel; new state. |
-| `turn_received`, `turn_rendered` | Turn text as evidence; rendering mode and template. |
+| `turn_received`, `turn_rendered` | Turn text as evidence; rendering mode and source (template, or answer and version); for a rewording, the reworded text, each check's verdict and what was delivered (`reformulado` or `literal`). |
 | `dialogue_routed` | Router run, dialogue act, chosen AOP, values and references. |
 | `context_entry_added` | Entry, origin, validity. |
 | `derivation_computed` | Derivation, entry, result. |

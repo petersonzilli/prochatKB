@@ -463,7 +463,7 @@ passos:
                 return Observation("ok", output={"perguntas": [], "rascunho": broken})
             return Observation("ok", output={"perguntas": [], "rascunho": good})
 
-    st.model_port = lambda: Scripted(st.catalog(), lambda n: None, None)  # type: ignore[method-assign]
+    st.model_port = lambda: Scripted(st.catalog(), None)  # type: ignore[method-assign]
     studio = Studio(st)
     out = run(studio.draft_from_instructions("Confira o saldo antes do Pix.", "pagamentos.pix", "conferir_saldo_para_pix", [], ARQ))
     assert out["perguntas"] and out["rascunho"] is None

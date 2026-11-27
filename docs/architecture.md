@@ -9,7 +9,7 @@ How the system is built: context, processes, modules, dependency rules, ports, s
  ┌──────────────────────────┐        ┌──────────────────────────────────────────────┐
  │ operator · manager        │        │ simbanco  (simulated bank services, HTTP)     │
  │ architect · engineering   │        │ cnpjota   (Receita CNPJ site, HTTP + browser) │
- │ policy · channel owner    │──CLI──▶│ model providers (Anthropic API) · CLI agents  │
+ │ policy · channel owner    │──CLI──▶│ model agent (Codex CLI and its service)       │
  │ attendant · audit         │        │ public sources (allow-listed, read-only)      │
  │ customer (chat channel)   │        └──────────────────────────────────────────────┘
  └──────────────────────────┘                         ▲
@@ -20,7 +20,7 @@ How the system is built: context, processes, modules, dependency rules, ports, s
  └─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The first build is a **station**: one machine, one installation, all state in one folder. People act through the command line (`aopkb`); in phase 3 also through the local HTML cockpit, which calls the same services. The station reaches the world only through four channels: the **gateway** (APIs and files), the **browser adapter** (sites), the **model adapter** (provider API or command-line agent) and the **skill sandbox** (domain code). The bank's systems are simulated by `simbanco`; Receita Federal's CNPJ site is simulated by `cnpjota`. Both are separate packages and processes, treated as third-party systems.
+The first build is a **station**: one machine, one installation, all state in one folder. People act through the command line (`aopkb`); in phase 3 also through the local HTML cockpit, which calls the same services. The station reaches the world only through four channels: the **gateway** (APIs and files), the **browser adapter** (sites), the **model adapter** (a command-line agent) and the **skill sandbox** (domain code). The bank's systems are simulated by `simbanco`; Receita Federal's CNPJ site is simulated by `cnpjota`. Both are separate packages and processes, treated as third-party systems.
 
 ## 2. Processes
 
@@ -72,7 +72,7 @@ The central boundary is the **blueprint**. Authoring and compilation produce blu
 | `knowledge` | Search and read over knowledge sources, catalogs, past cases and approved answers, with classification and access filters. | [agency](specs/agency.md) |
 | `harness` | Process harness: supervision policy and gates, batch runs, input resolution from the command line and files, follow mode. | [process-harness](specs/process-harness.md) |
 | `conversation` | Conversational harness: dialogue acts, router, agenda and focus, context store, derivations, rendering with policies, confirmations, goal recovery, attendant handoff. | [conversational-harness](specs/conversational-harness.md) |
-| `adapters` | `IntegrationPort` implementations: gateway client, browser (layers), model (provider API, CLI agents, deterministic model), local functions, knowledge index, skills runner. | [integrations](specs/integrations.md) |
+| `adapters` | `IntegrationPort` implementations: gateway client, browser (layers), model (command-line agents, deterministic model), local functions, knowledge index, skills runner. | [integrations](specs/integrations.md) |
 | `gateway` | HTTP service for API and file integrations; controlled-mode fixtures and failure switches. | [integrations](specs/integrations.md) |
 | `browser` | The station's Chrome as its own process; access-check detection; secrets and site sign-in. | [integrations](specs/integrations.md) |
 | `skills` | The skills repository, skill versions, change requests and the sandbox runner. | [integrations](specs/integrations.md) |
@@ -166,17 +166,16 @@ The Git repositories are the source of truth for published artifacts; the regist
 
 AOPs and integrations never name a model. A model action requests a **model resource**; the catalog `modelos.yaml` decides who answers:
 
-- **Provider API.** The default resource uses the Anthropic API (`claude-sonnet-5-5` for agentic and generation nodes, `claude-haiku-5-5` for light interpretation), with the key held as a station secret. In phase 4, the company's cloud providers are added with the same contract.
-- **Command-line agents.** Devin, Claude Code, Codex and Pi, invoked as functions: instruction in, text out, no tools, no MCP servers, an empty working folder, no approve-everything mode.
+- **Command-line agent.** Every live model action goes to an agent installed on the station: Codex (`codex exec`), signed in with the station owner's account. The agent is a function: one request in, one JSON answer out, in a read-only sandbox and an empty folder, without the user's configuration, rules, MCP servers, web search or tools, with the output schema enforced. The station holds no model key; the agent keeps its own sign-in. Claude Code and Devin CLI join as further agents in phase 4, with the cloud providers of the company.
 - **Deterministic model.** In controlled mode, a deterministic responder answers model actions without network, for tests.
 
-In every path, the model receives only the data declared in the action's contract, has no tools, and returns JSON validated against the contract. Loops that need several model turns (browser agent layer, Diagnose investigation, plan revision) are driven by the adapter or by `agency`, which checks and executes each proposed action. Each model resource declares the data classes it may receive; the compiler rejects an AOP that would send a field to a resource that may not receive it.
+In every path, the model receives only the data declared in the action's contract, has no tools, and returns JSON validated against the contract. Loops that need several model turns (browser agent layer, Diagnose investigation, plan revision) are driven by the adapter or by `agency`, which checks and executes each proposed action. Each model resource declares the data classes it may receive; the compiler rejects an AOP that would send a field to a resource that may not receive it. What the agent receives leaves the station for the agent's model service, so the Codex resource accepts public and internal data only.
 
 ## 8. Security architecture
 
 - **Local by construction.** Every service listens on `127.0.0.1`. The cockpit checks `Host`, uses `HttpOnly` and `SameSite=Strict` cookies and form tokens.
 - **Two scope checks.** The executor checks scope before each external action; the gateway checks it again from the request headers.
-- **Secrets.** Kept in `segredos.yaml`, readable only by the owner, cited by name in catalogs, used only by the browser's script layer, the gateway and the model adapter. Never sent to a model, never in the trail, evidence, logs or backups without encryption.
+- **Secrets.** Kept in `segredos.yaml`, readable only by the owner, cited by name in catalogs, used only by the browser's script layer and the gateway. Never sent to a model or to the agent's process, never in the trail, evidence, logs or backups without encryption.
 - **Untrusted content.** Page text, documents, form fields, messages and tool results are wrapped as data in every model prompt; model outputs are proposals validated by contract, compiler and policy. No instruction found in content is executed.
 - **Read-only investigation.** Diagnose uses only integrations with `acesso: leitura`; investigative SQL runs on read-only views of `simbanco` with parameters, row and time limits.
 - **Sandbox.** Skills and generated patches run in a subprocess with a temporary folder, no network, no secrets, no access to the station folder, and time and memory limits.
@@ -194,7 +193,7 @@ In every path, the model receives only the data declared in the action's contrac
 | Search | SQLite FTS5 (BM25) for knowledge search; TF-IDF cosine for near-copy detection |
 | HTTP | `httpx` client; Starlette for gateway, simbanco, cnpjota and the cockpit; Jinja2 for HTML |
 | Browser | System Chrome over the DevTools protocol, driven by Playwright |
-| Models | `anthropic` SDK for the provider API; subprocesses for command-line agents |
+| Models | Codex CLI (`codex exec`) as a subprocess; no provider SDK |
 | Sandbox | Subprocess with an OS sandbox profile (no network), temporary folder, resource limits |
 | Quality | `ruff` (format and lint), `mypy`, `pytest` with size markers, GitHub CI |
 

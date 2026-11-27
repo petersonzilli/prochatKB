@@ -177,7 +177,7 @@ A local adjustment changes a pending step of one running call (HUM-04).
 - Changes to conversation policies (question templates, disambiguation strategies, confirmations, error messages, small talk) are proposed from conversation events and approved by the channel owner.
 - Approved examples of interactions are versioned with the policy; raw conversations never become examples automatically.
 - A conversational proposal never changes an AOP's graph; when a conversation reveals a business gap, the engine routes it to the procedural domain.
-- The channel has its own evaluation: task success, turns, abandonment, ambiguity resolution, reference errors, improper confirmations, unanswered-question rate and time to an approved answer. Safety regressions and rule preservation are checked on every policy change.
+- The channel has its own evaluation: task success, turns, abandonment, ambiguity resolution, reference errors, improper confirmations, unanswered-question rate, time to an approved answer and the share of rewordings delivered verbatim after a failed check. Safety regressions and rule preservation are checked on every policy change.
 
 ## 13. Indicators
 

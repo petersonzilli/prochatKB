@@ -213,7 +213,7 @@ Before confirming the R$ 1.000,00 Pix:
 
 **Negative:** "Ok, valeu!" while the confirmation is pending is social, never a confirmation (S1C-07). The agent's draft never reaches the customer.
 
-**Learning:** the attendant's reviewed answer becomes a candidate approved answer `atendimento.pix_enviado_por_engano` (sources cited); `pol` approves and publishes it. Customer `C-1002` asks "Mandei Pix pra pessoa errada, tem como voltar?" and receives the approved answer verbatim; the attendant sees the same answer in the attendant view.
+**Learning:** the attendant's reviewed answer becomes a candidate approved answer `atendimento.pix_enviado_por_engano` (sources cited, `parafrase: permitida`, the rule on the Pix return mechanism as a mandatory passage); `pol` approves and publishes it. Customer `C-1002` asks "Mandei Pix pra pessoa errada, tem como voltar?" and receives the approved answer reworded for that question, with every fact and the mandatory passage kept; the attendant sees the same answer in the attendant view.
 
 ### 5.4 Conversational learning (S1C-08)
 

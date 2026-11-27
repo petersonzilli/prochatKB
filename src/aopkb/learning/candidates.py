@@ -18,6 +18,13 @@ from aopkb.trail.store import utcnow
 from .proposals import OWNER, Proposals
 
 
+def _spec_view(spec: Any) -> dict[str, Any] | None:
+    if spec is None:
+        return None
+    return {"nome": spec.name, "dominio": spec.domain, "via": spec.via, "efeito": spec.efeito, "skill": spec.skill,
+            "entradas": {k: str(v) for k, v in spec.entradas.items()}, "saidas": {k: str(v) for k, v in spec.saidas.items()}}
+
+
 def unified(old: str, new: str, name: str) -> str:
     return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{name}", f"b/{name}"))
 
@@ -48,13 +55,33 @@ class Candidates:
             if c is None:
                 raise AopkbError("sem roteiro de candidato para esta extensão no modo controlado")
             return c
-        from aopkb.agency.models import ProviderAgencyModel
+        from aopkb.agency.models import LiveAgencyModel
 
-        model = ProviderAgencyModel(self.st.model_port(), self.st.catalog())
+        model = LiveAgencyModel(self.st.model_port(), self.st.catalog())
         out = await model("candidato", context)
         if not out.get("mudancas"):
-            raise AopkbError("o agente não propôs mudanças")
+            raise AopkbError(f"o agente não propôs mudanças{': ' + str(out['erro']) if out.get('erro') else ''}")
         return out
+
+    def _current_texts(self, spec: Any, aops: list[str]) -> dict[str, dict[str, str]]:
+        """Texts a change must quote exactly: the integration domain's catalog files, the published
+        AOPs involved and their test cases."""
+        catalogs: dict[str, str] = {}
+        if spec is not None:
+            for fname in ("campos.yaml", "integracoes.yaml"):
+                rel = f"catalogos/{spec.domain}/{fname}"
+                if (self.st.base / rel).exists():
+                    catalogs[rel] = (self.st.base / rel).read_text(encoding="utf-8")
+        texts, tests = {}, {}
+        for aop in dict.fromkeys(a.split(".v")[0] for a in aops if a and a != "None"):
+            v = self.st.registry.latest(aop)
+            row = self.st.registry.row(aop, v) if v else None
+            if row is not None:
+                texts[aop] = row["text"]
+            folder = self.st.base / "testes" / Path(*aop.replace("/", ".").split("."))
+            for f in sorted(folder.glob("*.yaml")) if folder.is_dir() else []:
+                tests[str(f.relative_to(self.st.base))] = f.read_text(encoding="utf-8")
+        return {"catalogos": catalogs, "aops": texts, "testes": tests}
 
     async def generate_from_run(self, run_id: str, call_id: str, actor: Actor) -> str:
         if actor.role != "operador":
@@ -77,14 +104,16 @@ class Candidates:
             name, _ = spec.skill.split("@", 1)
             skill_src = {f: self.st.skills.source(spec.skill, f) for f in self.st.skills.files(spec.skill) if f.endswith(".py")}
             del name
+        gap_call = next(e for e in events if e.type == "call_started" and e.call_id == gap.call_id)
         context = {"lacuna": gap.data, "diagnostico": diag.data["diagnostico"], "plano": plan.text if plan else None,
                    "desfecho": next((e.data.get("outcome") for e in events if e.type == "call_finished"
                                      and e.call_id == ext.call_id), None),
-                   "artefatos": {"integracao": spec.__dict__ if spec else None, "skill": skill_src},
-                   "aop": splice_call.data.get("aop")}
+                   "artefatos": {"integracao": _spec_view(spec), "skill": skill_src},
+                   "aop": splice_call.data.get("aop"),
+                   "textos": self._current_texts(spec, [str(gap_call.data.get("aop")), str(splice_call.data.get("aop"))])}
         draft = await self._draft(context, self.st.trail.run_row(run_id)["data_mode"])
         agent = {"kind": "agente", "gerado_por": actor.to_obj(), "modelo": "deterministico" if
-                 self.st.trail.run_row(run_id)["data_mode"] == "controlado" else "provedor"}
+                 self.st.trail.run_row(run_id)["data_mode"] == "controlado" else "agente"}
         changes, impact = [], {}
         from aopkb.skills.changes import ChangeRequests
 

@@ -2,7 +2,7 @@
 
 The command sequence that runs every scripted demonstration end to end through the CLI. The scenarios and what each act must show are in [demos.md](demos.md); every command is specified in [cli.md](../specs/cli.md). Each block ends with what to expect and the acceptance scenarios it covers.
 
-Scenarios S1A-01, S1A-02, S1A-09, S1A-10, S1A-15, S1A-16, S1B-10 and S1B-11 are proven by the acceptance suite, not by this script.
+Scenarios S1A-01, S1A-02, S1A-09, S1A-10, S1A-15, S1A-16, S1B-10, S1B-11 and S1C-10 are proven by the acceptance suite, not by this script.
 
 Identifiers (`E-0002`, `C-05`, `P-0002`) are those a fresh station produces in this order; if a step is repeated, use the identifiers `execucao ver` and `proposta listar` show. Model outputs vary in wording; the expectations describe what must hold, not exact text.
 
@@ -25,6 +25,12 @@ como() { AOPKB_SENHA="$DEMO_SENHA" uv run aopkb entrar "$1" >/dev/null && echo "
 ```bash
 primeira_entrada() { AOPKB_SENHA="$SENHA_INICIAL" AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb entrar "$1"; }
 ```
+
+```bash
+codex login status
+```
+
+Expect: `Logged in`. Live model actions go to Codex with this sign-in; the station holds no model key.
 
 ### 0.2 Simulated services (separate terminal each)
 
@@ -61,7 +67,7 @@ for u in ana gil arq pol can ate aud; do primeira_entrada $u; done
 ```
 
 ```bash
-como eng && uv run aopkb segredo definir cnpjota --conta demo@cnpjota.localhost && uv run aopkb segredo definir anthropic
+como eng && uv run aopkb segredo definir cnpjota --conta demo@cnpjota.localhost
 ```
 
 ```bash
@@ -405,7 +411,7 @@ Back in terminal 1:
 como ana && uv run aopkb proposta gerar --conversa CV-0001
 ```
 
-Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path, owner `arq`) and P-0004 (approved answer `atendimento.pix_enviado_por_engano`, owner `pol`).
+Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path, owner `arq`) and P-0004 (approved answer `atendimento.pix_enviado_por_engano`, owner `pol`, with `parafrase: permitida` and the rule on the Pix return mechanism as its mandatory passage).
 
 ```bash
 uv run aopkb proposta encaminhar P-0003 && uv run aopkb proposta encaminhar P-0004
@@ -440,7 +446,7 @@ como ana && uv run aopkb conversa iniciar --cliente C-1002 --canal chat
 | # | Customer types | Expect |
 |---|---|---|
 | 1 | `Quero fazer um Pix de 1500 para a Bruna.` | v2 path: the alternatives question comes from the AOP, without agency. (S1C-04) |
-| 2 | `Mandei Pix pra pessoa errada uma vez, tem como voltar?` | The approved answer, verbatim. (S1C-06) |
+| 2 | `Mandei Pix pra pessoa errada uma vez, tem como voltar?` | The approved answer reworded for the question; the mandatory passage verbatim and no fact added or dropped; the turn's record shows the four checks approved and `reformulado`. (S1C-06) |
 | 3 | `Agenda tudo para amanhã cedo.` | Scheduled Pix with its confirmation. |
 
 Process harness parity, as `ana`:

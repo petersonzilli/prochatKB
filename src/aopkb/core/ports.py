@@ -45,6 +45,7 @@ class ActionRequest:
     instruction: str | None = None
     objective: str | None = None
     output_schema: dict[str, str] = field(default_factory=dict)
+    json_schema: dict[str, Any] | None = None  # strict schema when output_schema cannot express the answer
     guardrails: list[dict[str, Any]] = field(default_factory=list)
     recorder: ActionRecorder | None = None
     resume_point: dict[str, Any] | None = None

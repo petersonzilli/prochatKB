@@ -53,7 +53,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **KB-06 [1a]** Catalogs and blueprints are versioned files in Git. Every change has author, role, date and history. Each owner publishes only what it owns.
 - **KB-07 [1b]** Skills (domain code with a contract) are versioned in the skills repository, owned by the engineering of their department, tested in isolation and changed only through change requests.
 - **KB-08 [1b]** Knowledge sources declare classification, authority, access mode, allowed channels and owner.
-- **KB-09 [1c]** Approved answers are versioned knowledge artifacts with text, sources, owner, validity and channels.
+- **KB-09 [1c]** Approved answers are versioned knowledge artifacts with text, sources, owner, validity, channels, whether they may be reworded, and their mandatory passages.
 - **KB-10 [1c]** Conversation policies (question templates, disambiguation strategies, confirmations, small talk, error messages) are versioned artifacts owned by the conversational channel owner.
 
 ### 4.2 AOP specification (AOP)
@@ -118,7 +118,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **INT-04 [1a]** No adapter bypasses access checks such as captchas. It pauses and calls the operator.
 - **INT-05 [1a]** Each browser action records address, time, screenshot and page content.
 - **INT-06 [1a]** A model node receives only the data declared in its contract and returns an output validated against the contract. The trail records what was sent and what came back.
-- **INT-07 [1a]** Models are reached through a provider API or a command-line agent, chosen in the model catalog. AOPs and integrations never name a model; they request a model resource.
+- **INT-07 [1a]** Models are reached through a command-line agent installed on the station (Codex), chosen in the model catalog; the agent answers one request at a time with its tools off. AOPs and integrations never name a model; they request a model resource.
 - **INT-08 [1a]** Local functions are pure, versioned in their code, and the trail records the version that ran.
 - **INT-09 [1a]** Two data modes exist: live (the simulated bank services and CNPJota) and controlled (fixtures served by the gateway, failure switches and a deterministic model) for tests.
 - **INT-10 [4]** Desktop applications follow the same layers as the browser.
@@ -166,13 +166,14 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **CNV-03 [1c]** It resolves references such as "the first account", "Thiago with an H" and "half", keeping the origin and scope of the information.
 - **CNV-04 [1c]** It suspends a procedure, runs another and resumes the first with its state intact.
 - **CNV-05 [1c]** It keeps operational state, conversation context, identity and authentication, and instance history separate.
-- **CNV-06 [1c]** It renders questions, results, errors and confirmations as understandable dialogue. Critical confirmations, results and approved answers are rendered from templates with typed slots.
+- **CNV-06 [1c]** It renders questions, results, errors and confirmations as understandable dialogue. Critical confirmations are always rendered from templates with typed slots. Approved answers, results, errors and social messages may be reworded to fit the conversation within the bounds of CNV-13.
 - **CNV-07 [1c]** It confirms critical parameters, authenticates when applicable, handles correction and cancellation, and never takes a social message as authorization.
 - **CNV-08 [1c]** It resolves multiple candidates and uncertain references before any irreversible action.
 - **CNV-09 [1c]** Small talk, presentation and navigation belong to the harness; anything with an operational obligation (disclosure, consent, formal identification, a business deliverable) belongs to an AOP.
 - **CNV-10 [1c]** Publication of AOPs per channel, identity, purpose and permission is controlled. The harness cannot change an AOP's eligibility, authorization or access criteria. The end customer has no operator authority to authorize exceptional paths.
 - **CNV-11 [1c]** When an AOP ends without achieving the customer's goal, the harness may explain the reason and offer alternatives composed only of AOPs published for the channel, each with its own controls and confirmation. It never helps to circumvent a control.
 - **CNV-12 [1c]** For a question without an approved answer, the system never invents one. It drafts a candidate with sources for a human attendant, who uses, corrects or discards it; the reviewed answer becomes a learning candidate and, once approved, serves every channel.
+- **CNV-13 [1c]** A reworded text keeps its source's meaning and adds nothing: exact facts (numbers, amounts, dates, deadlines, keys, links, names, legal terms) are copied, mandatory passages appear verbatim, and nothing promises, advises, sets conditions, claims an action the record does not show or asks for credentials. Values reach the text through typed slots the platform fills, never through the model. Every rewording passes deterministic checks and a faithfulness check by a second model action; if any check fails, the source is delivered as written. The policy owner decides which answers may be reworded and their mandatory passages; the channel owner sets style, length and forbidden terms.
 
 ### 4.11 Learning engine (LRN)
 
@@ -242,7 +243,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **PLT-02 [4]** A control center keeps the state (base, trail, proposals, users, departments), serves the cockpit and the API, receives triggers, keeps the work queue, the access policy and the secrets. Execution stations pull work and run the executor and adapters close to the systems they contact.
 - **PLT-03 [4]** An AOP can start from an external entry (API, form, e-mail) and end in a delivery to another process, person or department, by its contract and with receipt confirmation.
 - **PLT-04 [4]** A station receives a secret for one attempt, only if the AOP has a mandate for the resource; the request is recorded.
-- **PLT-05 [4]** Models are also reached through the company's cloud providers, with the same data-class checks.
+- **PLT-05 [4]** Models are also reached through further command-line agents (Claude Code, Devin CLI) and the company's cloud providers, with the same data-class checks.
 - **PLT-06 [4]** Login uses the company's identity provider.
 
 ## 5. Governance roles

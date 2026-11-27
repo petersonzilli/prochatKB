@@ -61,15 +61,17 @@ class ResourceDef:
     shared: bool = False
 
 
+AGENTS = ("codex",)  # command-line agents with a known invocation (adapters/agents.py)
+
+
 @dataclass
 class ModelResource:
+    """A model resource: the command-line agent that answers, an optional model, and the data classes it may receive."""
+
     name: str
-    acesso: str
+    agente: str
     classes: list[str]
-    provedor: str | None = None
     modelo: str | None = None
-    segredo: str | None = None
-    agente: str | None = None
 
 
 @dataclass
@@ -214,9 +216,8 @@ def load(catalog_dir: Path, *, strict: bool = True) -> Catalog:
                 cat.owners[f"supervisao:{domain}"] = (domain, rel)
             elif fname == "modelos":
                 for name, d in (data.get("recursos") or {}).items():
-                    cat.models[name] = ModelResource(name=name, acesso=d.get("acesso", ""), classes=list(d.get("classes") or []),
-                                                     provedor=d.get("provedor"), modelo=d.get("modelo"),
-                                                     segredo=d.get("segredo"), agente=d.get("agente"))
+                    cat.models[name] = ModelResource(name=name, agente=str(d.get("agente") or ""),
+                                                     classes=list(d.get("classes") or []), modelo=d.get("modelo"))
                 cat.model_by_integration = dict(data.get("por_integracao") or {})
                 cat.model_controlled = data.get("controlado", "deterministico")
                 cat.owners["modelos:comum"] = ("comum", rel)
@@ -428,8 +429,8 @@ def validate(cat: Catalog, *, functions_in_code: set[str] | None = None,
         if integ not in cat.integrations:
             p.append(f"modelos.yaml: integração desconhecida {integ}")
     for name, m in cat.models.items():
-        if m.acesso not in ("api", "agente"):
-            p.append(f"modelo {name}: acesso deve ser api ou agente")
+        if m.agente not in AGENTS:
+            p.append(f"modelo {name}: agente deve ser um de: {', '.join(AGENTS)}")
         for c in m.classes:
             if c not in CLASSES:
                 p.append(f"modelo {name}: classe desconhecida {c}")

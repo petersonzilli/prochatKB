@@ -1,4 +1,4 @@
-"""Models that drive agency: the scripted one of controlled mode and the provider one."""
+"""Models that drive agency: the scripted one of controlled mode and the live one (a command-line agent)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import yaml
 
 from aopkb.core.contracts import IntegrationSpec
 from aopkb.core.events import Actor
+from aopkb.core.jsonschema import nullable, schema_object
 from aopkb.core.ports import ActionRequest
 
 
@@ -78,8 +79,72 @@ class ScriptedAgencyModel:
         return {"texto": "", "ponto": None}
 
 
-class ProviderAgencyModel:
-    """Live mode: the model resource of the agentic integrations, one JSON request per turn."""
+_S = {"type": "string"}
+_SN = nullable(_S)
+_MENU = ["ler_contexto", "ler_artefato", "pesquisar", "ler", "consultar", "testar_em_sandbox", "concluir"]
+
+INVESTIGATION_SCHEMA = schema_object({
+    "acao": {"type": "string", "enum": _MENU},
+    "alvo": _SN, "consulta": _SN, "fontes": nullable({"type": "array", "items": _S}),
+    "args": nullable({"type": "array", "items": schema_object({"nome": _S, "valor": _S})}),
+    "hipotese": _SN, "codigo": _SN,
+    "hipoteses": nullable({"type": "array", "items": schema_object({
+        "descricao": _S, "evidencias": {"type": "array", "items": {"type": "integer"}}, "confirmada": {"type": "boolean"}})}),
+    "lacuna": _SN, "proximos_passos": nullable({"type": "array", "items": _S}), "conclusivo": nullable({"type": "boolean"}),
+})
+PLAN_SCHEMA = schema_object({"texto": _S, "ponto": _SN})
+CANDIDATE_SCHEMA = schema_object({
+    "ocorrido": _S, "solucao": _S, "aplicabilidade": _S, "riscos": _S,
+    "mudancas": {"type": "array", "items": schema_object({
+        "artefato": _S, "tipo": {"type": "string", "enum": ["skill", "vocabulario", "integracao", "teste", "aop"]},
+        "dono": _SN, "justificativa": _S, "arquivo": _SN,
+        "arquivos": nullable({"type": "array", "items": schema_object({"caminho": _S, "conteudo": _S})}),
+        "substituir": nullable({"type": "array", "items": schema_object({"de": _S, "para": _S})})})},
+})
+
+INSTRUCTIONS = {
+    "investigar": (
+        "Proponha UMA ação do menu para investigar a lacuna, ou conclua com acao 'concluir'. Respeite as camadas: "
+        "uma ação da camada A antes de qualquer B; uma ação da camada C nomeia em 'hipotese' a hipótese que testa. "
+        "Em 'args' vão os argumentos de 'consultar' ou as entradas de 'testar_em_sandbox', como pares nome e valor. "
+        "Ao concluir, cite em cada hipótese os números das ações executadas que a sustentam."),
+    "planejar": (
+        "Escreva o plano como uma AOP efêmera em Português Estruturado, usando só as capacidades dadas, e diga em "
+        "'ponto' o ponto de inserção (C-xx:pN) entre os candidatos recebidos."),
+    "candidato": (
+        "A partir da extensão autorizada, do diagnóstico e dos artefatos, redija uma proposta de mudança permanente: o que "
+        "ocorreu, a solução, a aplicabilidade, os riscos e uma mudança por artefato. Tipos: 'skill' traz em 'arquivos' "
+        "todos os arquivos da nova versão (manifesto, código e testes); 'vocabulario' e 'integracao' trazem 'arquivo' "
+        "(caminho do catálogo) e 'substituir' com trechos exatos do texto atual; 'teste' traz 'arquivos' com os casos; "
+        "'aop' traz 'substituir' com trechos exatos do texto publicado (a versão sobe sozinha). Donos: engenharia para "
+        "skill e integração; arquiteto para vocabulário, teste e AOP."),
+}
+SCHEMAS = {"investigar": INVESTIGATION_SCHEMA, "planejar": PLAN_SCHEMA, "candidato": CANDIDATE_SCHEMA}
+TIMEOUTS = {"investigar": 180.0, "planejar": 300.0, "candidato": 600.0}
+
+
+def _no_nulls(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {k: _no_nulls(v) for k, v in obj.items() if v is not None}
+    if isinstance(obj, list):
+        return [_no_nulls(v) for v in obj]
+    return obj
+
+
+def _from_agent(kind: str, out: dict[str, Any]) -> dict[str, Any]:
+    """The strict answer back in the shape agency reads (the same as the scripted model's)."""
+    out = _no_nulls(out)
+    if kind == "investigar" and isinstance(out.get("args"), list):
+        out["args"] = {a["nome"]: {"true": True, "false": False}.get(a["valor"], a["valor"]) for a in out["args"]}
+    if kind == "candidato":
+        for m in out.get("mudancas") or []:
+            if isinstance(m.get("arquivos"), list):
+                m["arquivos"] = {f["caminho"]: f["conteudo"] for f in m["arquivos"]}
+    return out
+
+
+class LiveAgencyModel:
+    """Live mode: one request per turn to the agent of the agentic integrations' resource."""
 
     def __init__(self, model_port: Any, catalog: Any) -> None:
         self.port = model_port
@@ -87,24 +152,17 @@ class ProviderAgencyModel:
 
     async def __call__(self, kind: str, req: dict[str, Any]) -> dict[str, Any]:
         integration = "agente.diagnosticar" if kind == "investigar" else "agente.planejar"
+        base = "planejar" if kind == "revisar" else kind
         spec: IntegrationSpec = self.catalog.integrations[integration]
-        if kind == "investigar":
-            instruction = ("Proponha UMA ação do menu para investigar a lacuna, ou conclua. Responda em JSON: "
-                           '{"acao": ..., "alvo": ..., "consulta": ..., "args": {...}, "hipotese": ..., "codigo": ...} '
-                           'ou {"acao": "concluir", "hipoteses": [{"descricao", "evidencias": [n], "confirmada"}], '
-                           '"lacuna", "proximos_passos", "conclusivo"}. Respeite as camadas: A antes de B; C nomeia a hipótese.')
-            schema = {"acao": "Texto"}
-        else:
-            instruction = ("Escreva o plano como uma AOP efêmera em Português Estruturado, usando só as capacidades dadas, "
-                           "e diga o ponto de inserção. Responda em JSON: {\"texto\": \"...\", \"ponto\": \"C-xx:pN\"}.")
-            schema = {"texto": "Texto", "ponto": "Texto"}
-        request = ActionRequest(integration=spec, inputs=req, timeout=180, idempotency_key=f"agencia:{kind}",
-                                data_mode="ao_vivo", actor=Actor("agente"), instruction=instruction, output_schema=schema)
+        request = ActionRequest(integration=spec, inputs=req, timeout=TIMEOUTS[base], idempotency_key=f"agencia:{kind}",
+                                data_mode="ao_vivo", actor=Actor("agente"), instruction=INSTRUCTIONS[base],
+                                json_schema=SCHEMAS[base])
         obs = await self.port.invoke(request)
         if obs.result != "ok" or not isinstance(obs.output, dict):
-            return {"acao": "concluir", "hipoteses": [], "lacuna": f"modelo indisponível: {obs.reason}", "conclusivo": False} \
-                if kind == "investigar" else {"texto": "", "ponto": None}
-        return dict(obs.output)
+            if base == "investigar":
+                return {"acao": "concluir", "hipoteses": [], "lacuna": f"agente indisponível: {obs.reason}", "conclusivo": False}
+            return {"texto": "", "ponto": None} if base == "planejar" else {"mudancas": [], "erro": obs.reason}
+        return _from_agent(base, dict(obs.output))
 
 
 def describe(obj: Any) -> str:

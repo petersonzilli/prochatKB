@@ -208,20 +208,7 @@ skills.cadastros:
 ```yaml
 recursos:
   modelo:
-    acesso: api
-    provedor: anthropic
-    modelo: claude-sonnet-5-5
-    segredo: anthropic
-    classes: [publico, interno, confidencial]
-  modelo_leve:
-    acesso: api
-    provedor: anthropic
-    modelo: claude-haiku-5-5
-    segredo: anthropic
-    classes: [publico, interno]
-  modelo_agente:
-    acesso: agente
-    agente: claude
+    agente: codex
     classes: [publico, interno]
 por_integracao:
   agente.interpretar: modelo
@@ -229,8 +216,8 @@ por_integracao:
 controlado: deterministico
 ```
 
-- `acesso`: `api` (provider SDK, key in a station secret) or `agente` (command-line agent: `devin`, `claude`, `codex`, `pi`, with an optional `modelo`).
-- `classes` limits what may be sent to the resource.
+- `agente`: the command-line agent that answers (`codex`). `modelo` (optional) pins the agent's model; without it, the agent's default model answers.
+- `classes` limits what may be sent to the resource. What the agent receives leaves the station for the agent's model service, so the resource accepts public and internal data only.
 - `por_integracao` maps an integration to a resource; the default is `modelo`.
 - In controlled mode the deterministic responder answers every model action.
 
@@ -324,10 +311,13 @@ fontes: [bcb.regulamento_pix, conhecimento.atendimento_pix]
 classe: publico
 canais: [conversa, processo]
 vigencia: {de: 2026-12-01}
+parafrase: permitida              # proibida: sempre literal
+trechos_literais:
+  - O mecanismo de devolução do Pix vale para casos de fraude ou falha operacional, não para engano de quem enviou.
 dono: atendimento/politica
 ```
 
-An answer is delivered verbatim. A new version replaces the old one for new conversations. (Example text is illustrative; real answers follow the bank's approved content.)
+`parafrase` and `trechos_literais` are the policy owner's: whether the harness may reword the answer within bounds ([conversational-harness.md](conversational-harness.md) §7.1), and the passages any rewording keeps verbatim. Without `parafrase: permitida`, when the channel's policy does not allow it, or when a check fails, the answer is delivered verbatim. A new version replaces the old one for new conversations. (Example text is illustrative; real answers follow the bank's approved content.)
 
 ## 10. Conversation policies (`politicas_conversa/`)
 
@@ -344,11 +334,17 @@ confirmacoes:
 renderizacao:
   perguntas: modelo          # pode reescrever com naturalidade, sob guardrails
   confirmacoes: modelo_fixo  # sempre o modelo de texto acima, com os campos tipados
-  respostas: literal
+  respostas: parafrase       # reformula dentro dos limites; literal se a resposta proibir
+  resultados: parafrase      # reformula o modelo de texto com as lacunas; a plataforma preenche os valores
+  social: literal
+parafrase:
+  estilo: Tom cordial e direto, na segunda pessoa, sem gírias.
+  maximo_caracteres: 600
+  termos_proibidos: [garantimos, sem risco, com certeza, prometo]
 conversa_social: {saudacao: "Oi! Como posso ajudar?"}
 ```
 
-Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
+`renderizacao` takes `literal`, `modelo` (questions), `parafrase` (answers, results and errors, social messages) and `modelo_fixo`, the only value confirmations accept. `parafrase` bounds every rewording of the channel. Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
 
 ## 11. Domains and roles
 
@@ -360,4 +356,4 @@ A script describes how to perform a business action on a site: the steps `abrir`
 
 ## 13. Validation
 
-`aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources; every cross-domain reference targets a shared item; no name is defined twice. An inconsistent catalog is never published.
+`aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources and contains each of its mandatory passages; confirmations render only as `modelo_fixo`; every cross-domain reference targets a shared item; no name is defined twice. An inconsistent catalog is never published.
