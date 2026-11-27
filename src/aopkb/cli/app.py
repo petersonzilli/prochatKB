@@ -617,8 +617,10 @@ def catalogo_publicar(mensagem: str = typer.Option(..., "--mensagem"), proposta:
     if problems:
         fail("catálogo inconsistente:\n" + "\n".join(f"- {p}" for p in problems))
     owned = set(cat.files_owned_by(c.actor.role or ""))  # type: ignore[union-attr]
-    changed = [p for p in Git(c.st.base).run("status", "--porcelain", "--", "catalogos").split("\n") if p.strip()]
-    paths = [ln[3:].strip() for ln in changed]
+    git = Git(c.st.base)
+    listed = git.run("diff", "--name-only", "HEAD", "--", "catalogos") + "\n" + \
+        git.run("ls-files", "--others", "--exclude-standard", "--", "catalogos")
+    paths = sorted({p.strip() for p in listed.split("\n") if p.strip()})
     mine = [p for p in paths if p.removeprefix("catalogos/") in owned]
     others = [p for p in paths if p not in mine]
     if not mine:

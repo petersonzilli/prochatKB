@@ -6,8 +6,8 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 
 | Phase | Delivers | Depends on | Status |
 |---|---|---|---|
-| 1a | Core CLI | — | in progress: acceptance passes in controlled mode; live script pending |
-| 1b | Agency and learning | 1a | in progress: acceptance passes in controlled mode; live script pending |
+| 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
+| 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
 | 1c | Conversational harness in the CLI | 1b | not started |
 | 2 | Departments | 1c | not started |
 | 3 | HTML cockpit | 2 | not started |

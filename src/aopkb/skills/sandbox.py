@@ -134,6 +134,8 @@ class Sandbox:
             for name, content in (extra or {}).items():
                 (workdir / name).write_text(content, encoding="utf-8")
             tests = list(manifest.get("testes") or []) + [n for n in (extra or {}) if n.startswith("test_")]
+            if not tests:  # nothing ran is never a pass
+                return SandboxResult(False, error="a habilidade não declara testes", error_kind="sem_testes")
             return await self._run(workdir, {"acao": "testar", "testes": tests}, timeout)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)

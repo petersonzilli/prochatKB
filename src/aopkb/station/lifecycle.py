@@ -160,7 +160,18 @@ def conferir(st: Station) -> list[dict[str, str]]:
             add(f"segredo de {name}", bool(secrets.get(r.entrada.get("segredo", ""))), r.entrada.get("segredo", ""))
     from aopkb.browser import CHROME
     add("Chrome", Path(CHROME).exists(), CHROME)
-    for svc, url in (("simbanco", "http://127.0.0.1:8791/saude"), ("cnpjota", "http://cnpjota.localhost:8790/saude")):
+    from urllib.parse import urlsplit
+
+    # Each local live service the resources point to, by its /saude (never an external site).
+    origins: dict[str, list[str]] = {}
+    for name, r in sorted(cat.resources.items()):
+        parts = urlsplit(r.ao_vivo or "")
+        if parts.scheme in ("http", "https") and (parts.hostname in ("127.0.0.1", "localhost")
+                                                   or (parts.hostname or "").endswith(".localhost")):
+            origins.setdefault(f"{parts.scheme}://{parts.netloc}", []).append(name)
+    for origin, names in origins.items():
+        url = f"{origin}/saude"
+        svc = names[0].split(".", 1)[0]
         try:
             r = httpx.get(url, timeout=1.5)
             add(f"{svc} no ar", r.status_code == 200, url)

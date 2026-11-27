@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -1170,7 +1171,8 @@ class Executor:
             lines = f.revision.text.split("\n")
             return {"ponto": f"{f.call_id}:{s.id}", "call": f.call_id, "step": s.id, "iteration": it, "line": s.line,
                     "text": lines[s.line - 1].strip() if 0 < s.line <= len(lines) else "", "writes": list(s.writes),
-                    "desfechos": [o for o in f.bp.outcomes if o != "concluido"], "campos": self.available(f),
+                    "desfechos": [o for o in f.bp.outcomes if o != "concluido"],
+                    "classes": {o: c for o, c in f.bp.outcomes.items() if o != "concluido"}, "campos": self.available(f),
                     "aop": f.bp.ref}
 
         if frame is gov:
@@ -1209,6 +1211,21 @@ class Executor:
                                splices=self.splices(frame, step, iteration, gov), ceiling=list(ag.get("capabilities", [])),
                                level=ag.get("authorization", ""), budget=dict(ag.get("investigation", {})), guidance=guidance,
                                channel=self.run.get("channel", "processo"), data_mode=self.run.get("data_mode", "controlado"))
+
+    def plan_input_values(self, frame: Frame, step: Step) -> dict[str, dict[str, Any]]:
+        """The declared plan node's inputs for this instance, each with its data class; agency sends a model
+        only the classes its resource accepts."""
+        out: dict[str, dict[str, Any]] = {}
+        for name, expr in step.args.items():
+            parts = str(expr).split(".")
+            if not re.fullmatch(r"[a-z_][\w.]*", str(expr)) or parts[0] not in self.vocab.fields:
+                continue
+            try:
+                value = self.eval(frame, expr, self.fields_of(step))
+            except Exception:
+                continue
+            out[name] = {"v": value, "classe": self.vocab.path_class(parts)}
+        return out
 
     def extension_at(self, addr: tuple[Any, ...]) -> Event | None:
         evs = [e for e in self.journal.of_type("extension_applied")
@@ -1381,6 +1398,7 @@ class Executor:
         level = frame.bp.alcadas.get(step.authorization or "", {"roles": ["operador"], "mode": "any"})
         caps = list(step.capabilities)
         ctx = SimpleNamespace(run_id=self.run_id, addr=addr, klass="planejar", rule="nó declarado",
+                              valores=self.plan_input_values(frame, step),
                               failing={"objetivo": step.objective}, governing={"aop": frame.bp.ref, "call": frame.call_id,
                                                                                "domain": frame.bp.domain,
                                                                                "invariantes": frame.bp.invariants},

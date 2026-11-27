@@ -34,7 +34,7 @@ seed/
 | `aopkb iniciar [--primeiro-usuario <u>]` | Creates the folder; initializes `base/` with the seed catalogs, sources, answers, policies and regression cases and makes the first commit; initializes `skills/` with the seed skills and tags their versions; copies the seed drafts to `rascunhos/` and the fixtures to `controlado/`; if there are no users, creates the first one with `engenharia`. It never publishes an AOP. On an existing station, it keeps what exists. |
 | `aopkb demonstracao <pasta> [--primeiro-usuario <u>] [--copiar-segredos]` | Creates a clean station in a new or empty folder, with a first user holding every role, and publishes the seed AOPs in call order as architect. Never touches the station in use; copies its secrets only on request and with an engineering session. |
 | `aopkb estado` | Folder, published AOPs, runs waiting and for whom, open proposals and change requests, conversations with an attendant, last backup and restorations. |
-| `aopkb estacao conferir` | Checks what the station needs: trail and evidence, base and skills repositories, catalogs, each model resource's agent (installed, version, signed in), Chrome, the secrets resources cite, and the local live services (`simbanco`, `cnpjota`) by their `/saude`. Never contacts external sites. Exit `1` if anything is missing. |
+| `aopkb estacao conferir` | Checks what the station needs: trail and evidence, base and skills repositories, catalogs, each model resource's agent (installed, version, signed in), Chrome, the secrets resources cite, and each local live service the resources point to (`simbanco`, `cnpjota`), by its `/saude`. Never contacts external sites. Exit `1` if anything is missing. |
 
 ## 4. Backup and restore
 

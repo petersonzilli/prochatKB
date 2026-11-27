@@ -34,9 +34,9 @@ Evaluates a situation under **authorized criteria**: a knowledge source marked `
 
 Diagnose receives the objective (declared) or the gap (emergent), the instance context and a budget, and runs a bounded loop:
 
-1. `agency` sends the model the objective, the gap and its evidence, what was learned so far, the remaining budget and the **menu of allowed actions** for this investigation.
+1. `agency` sends the model the objective, the gap and its evidence, the actions done so far with what each returned (bounded in size), the remaining budget and the **menu of allowed actions** for this investigation, with how each action is written.
 2. The model proposes **one** action, or concludes.
-3. `agency` checks the proposal (§5.2). Approved, it executes it through the same ports as any action (gateway, browser, knowledge, sandbox) and records it. Refused, the refusal and its reason go back to the model in the next turn.
+3. `agency` checks the proposal (§5.2). Approved, it executes it through the same ports as any action (gateway, browser, knowledge, sandbox) and records it; an action that cannot run records its error as the observation, and the loop goes on. Refused, the refusal and its reason go back to the model in the next turn.
 4. The loop ends on conclusion, on budget exhaustion or when no allowed action remains; the result is a `Diagnostico` with `conclusivo: falso` if evidence is insufficient.
 
 | Action | Tier | What it does |
@@ -53,6 +53,7 @@ Diagnose receives the objective (declared) or the gap (emergent), the instance c
 
 - The action is in the menu, its source or integration is allowed for the AOP and the channel, and its access is read-only. Tier-C `consultar` may use only read-only integrations listed in the AOP's `agencia.capacidades` (emergent) or in the node's `fontes` (declared), and sources of tier C.
 - Tiers escalate: a tier-B action requires at least one tier-A action before it; a tier-C action must name the hypothesis it tests.
+- Targets are well formed: `ler_artefato` names `tipo:nome` with a known kind (`integracao`, `skill`, `tipo`, `funcao`, `guardrail`); `ler` names a passage a search returned.
 - Data sent satisfies the receiving resource's data classes; no secret, no external transmission of confidential data (KNW-08).
 - SQL is parameterized against the declared read-only views, with row and time limits (KNW-07).
 - Budget: time, model calls, actions, depth and data volume (KNW-05).
@@ -69,12 +70,14 @@ Every proposal, check and execution is an event at the gap's address, each execu
 
 - the objective; the inputs available (the `com` fields, or the fields available at each candidate splice point, plus the diagnosis);
 - the outputs required (the `devolve` fields, or the replaced step's writes) or the outcomes it may end with;
-- the capabilities of the scope ceiling with their contracts; the enclosing AOP's invariants; the limits;
-- the language's grammar summary and examples of published AOPs of the domain.
+- the capabilities of the scope ceiling with their contracts and resources; the enclosing AOP's invariants; the limits;
+- the type of each field at the splice point, the definitions of the types involved (record members, enumeration values) and the domain's vocabulary fields, since a plan writes only vocabulary fields;
+- the values of the plan's inputs for this instance, only those whose data class the model resource accepts;
+- the language's grammar card (header keys and forms, instructions, expressions, what does not exist) and examples of published AOPs of the domain.
 
 ### 6.2 Compilation and correction
 
-The body is compiled in plan mode ([compiler.md](compiler.md) §3.13). If it fails, the errors go back to the model, at most twice. A plan that still fails is reported with its errors as "no plan"; the call pauses with the diagnosis. A compiled plan carries its signature, the resources it uses against the ceiling, its effects (marking writes and irreversible effects), its bounds and its λ.
+Agency sets the plan's identifier and version and dedents header keys the model indented. The body is compiled in plan mode ([compiler.md](compiler.md) §3.13). If it fails, the errors go back to the model, at most twice. A plan that still fails is reported with its errors as "no plan"; the call pauses with the diagnosis. A compiled plan carries its signature, the resources it uses against the ceiling, its effects (marking writes and irreversible effects), its bounds and its λ.
 
 ### 6.3 Splice point (emergent)
 

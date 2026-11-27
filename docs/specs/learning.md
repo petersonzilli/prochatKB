@@ -66,6 +66,14 @@ The agent receives the diagnosis, the authorized plan, the extension's outcome, 
 
 The candidate captures the treatment and its conditions, never sensitive data, clicks or the one-off decision. A code change in a candidate is a change request with a patch and tests already run in the sandbox.
 
+The agent also receives the current texts it must quote exactly (the integration domain's catalog files, the published AOPs involved and their regression cases, the skill's manifest and code) and the language's grammar card. Before a proposal opens, a preflight checks the draft; its problems go back to the agent at most twice, as for plans, and a draft that still fails is reported with them:
+
+- every artifact is named `tipo:nome` and carries the fields its type needs;
+- every replaced passage occurs in the current text;
+- every changed AOP compiles (the interface gives the compile check, so `learning` never imports the compiler);
+- a new skill version follows the skill format: the same keys as the published version, the next version number, the same contract, an entry `modulo:funcao` defined in its code, and its tests listed;
+- regression cases are added in new files; an existing case is never changed or replaced by a draft.
+
 ### 4.3 Curation helpers
 
 - **Equivalent solution:** before opening, the engine searches the catalog (FNF-3 near copies, existing answers, existing cases of a choice) and links the candidate to an equivalent if found.
@@ -131,7 +139,7 @@ A failed validation blocks approval of the affected changes.
 
 ## 8. Skill change requests
 
-- A change request lives on a branch of the skills repository (`mudanca/<id>`) with the patch, new or changed tests and the sandbox results.
+- A change request lives on a branch of the skills repository (`mudanca/<id>`) with the patch, new or changed tests and the sandbox results. A request whose manifest does not follow the skill format is refused when opened, and a test run that runs no test fails.
 - The technical owner reviews it (`aopkb mudanca ver`, `testar`, `aprovar`, `recusar`). Approval merges and tags the new version (`cadastros/validar_cnpj@2`) and records the decision of the corresponding change in the proposal.
 - The catalog change that pins the new version is part of the same proposal and is published by the technical owner after homologation of the dependents (regression cases of every AOP that uses the integration).
 - No skill version runs in production before this flow ends. Patches written during an investigation stay sandbox evidence.

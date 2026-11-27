@@ -130,7 +130,7 @@ class Run:
                 return Observation("falha", reason=f"endereço fora dos domínios permitidos: {url}", error_kind="escopo")
             status = await self.page.goto(url)
             await self.record("roteiro", "abrir", url, status=status)
-            return await self.after_open(i)
+            return await self.after_open(i, url)
         if kind == "conferir":
             wanted = [fill(str(x), self.values) for x in (arg if isinstance(arg, list) else [arg])]
             text = await self.page.text()
@@ -163,7 +163,9 @@ class Run:
             return await self.paginate(arg, i)
         return Observation("falha", reason=f"passo de roteiro desconhecido: {kind}", error_kind="nao_declarado")
 
-    async def after_open(self, i: int) -> Observation | None:
+    async def after_open(self, i: int, opened: str) -> Observation | None:
+        """Signs in when the page asks for it, then returns to the address the script opened
+        (a site may have redirected to its sign-in page)."""
         text = await self.page.text()
         entrada = (self.resource.entrada if self.resource else None) or {}
         if entrada and entrada.get("pagina", "Entre na sua conta") in text:
@@ -171,7 +173,6 @@ class Run:
             if not secret:
                 await self.record("roteiro", "entrar", "", conta=None, aceito=False, motivo="sem segredo")
                 return self.assist("entrada_no_site", i)
-            target = self.page.url
             await self.page.fill_and_submit({entrada.get("usuario", "E-mail"): secret.get("conta", ""),
                                              entrada.get("senha", "Senha"): secret.get("valor", "")}, entrada.get("enviar", "Entrar"))
             text = await self.page.text()
@@ -179,8 +180,8 @@ class Run:
             await self.record("roteiro", "entrar", "", segredo=entrada.get("segredo"), conta=secret.get("conta"), aceito=accepted)
             if not accepted:
                 return self.assist("entrada_no_site", i)
-            if self.page.url != target:
-                await self.page.goto(target)
+            if self.page.url != opened:
+                await self.page.goto(opened)
         return None
 
     def assist(self, reason: str, i: int) -> Observation:

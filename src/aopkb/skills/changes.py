@@ -31,12 +31,60 @@ class ChangeRequests:
         self.trail.insert("mudanca_eventos", {"mudanca_id": cid, "at": _now(), "type": type_,
                                               "actor": jsonutil.dumps(actor.to_obj()), "data": jsonutil.dumps(data)})
 
+    def base_tag(self, skill: str) -> str:
+        tags = sorted((v for v in self.repo.versions() if v.startswith(skill + "@")), key=lambda t: int(t.rsplit("@", 1)[1]))
+        if not tags:
+            raise AopkbError(f"habilidade sem versão publicada: {skill}")
+        return tags[-1]
+
+    def check(self, skill: str, files: dict[str, str]) -> list[str]:
+        """Problems of a new version's files against the skill format and the published version."""
+        base_tag = self.base_tag(skill)
+        base = self.repo.manifest(base_tag)
+        existing = set(self.repo.files(base_tag))
+        problems: list[str] = []
+        try:
+            man = yaml.safe_load(files["skill.yaml"]) if "skill.yaml" in files else None
+        except yaml.YAMLError as exc:
+            return [f"skill.yaml não é YAML válido: {exc}"]
+        if not isinstance(man, dict):
+            return ["a nova versão precisa de skill.yaml"]
+        for key in ("skill", "versao", "dono", "descricao", "entrada", "contrato", "testes"):
+            if key not in man:
+                problems.append(f"skill.yaml sem a chave {key!r} (formato da versão publicada: {', '.join(base)})")
+        if man.get("skill") not in (None, skill):
+            problems.append(f"skill.yaml: skill deve ser {skill!r}")
+        if "versao" in man and man["versao"] != int(base["versao"]) + 1:
+            problems.append(f"skill.yaml: versao deve ser {int(base['versao']) + 1}")
+        entry = str(man.get("entrada") or "")
+        module, sep, func = entry.partition(":")
+        code = files.get(f"{module}.py")
+        if not sep or module.endswith(".py"):
+            problems.append(f"skill.yaml: entrada no formato modulo:funcao (como {base.get('entrada')!r}), não {entry!r}")
+        elif code is None and f"{module}.py" not in existing:
+            problems.append(f"skill.yaml: o módulo {module}.py da entrada não está entre os arquivos")
+        elif code is not None and f"def {func}(" not in code:
+            problems.append(f"{module}.py não define {func}()")
+        if man.get("contrato") is not None and man.get("contrato") != base.get("contrato"):
+            problems.append("skill.yaml: o contrato muda; a versão nova mantém o contrato da integração "
+                            f"({base.get('contrato')})")
+        tests = man.get("testes") or []
+        if "testes" in man and not tests:
+            problems.append("skill.yaml: testes vazio; a versão nova declara seus testes")
+        for t in tests:
+            if t not in files and t not in existing:
+                problems.append(f"skill.yaml: o teste {t} não está entre os arquivos")
+        return problems
+
     def create(self, skill: str, files: dict[str, str], actor: Actor, proposal: str | None, reason: str) -> str:
         """Opens a change request: a branch with the new files of the skill folder."""
+        problems = self.check(skill, files)
+        if problems:
+            raise AopkbError("a nova versão da habilidade não segue o formato:\n" + "\n".join(f"- {p}" for p in problems))
         seq = self.trail.next_seq("mudancas")
         cid = f"M-{seq:04d}"
         git = self.repo.git
-        base_tag = sorted(v for v in self.repo.versions() if v.startswith(skill + "@"))[-1]
+        base_tag = self.base_tag(skill)
         git.run("branch", f"mudanca/{cid}", base_tag)
         git.run("checkout", "-q", f"mudanca/{cid}")
         try:

@@ -107,17 +107,32 @@ INSTRUCTIONS = {
         "Proponha UMA ação do menu para investigar a lacuna, ou conclua com acao 'concluir'. Respeite as camadas: "
         "uma ação da camada A antes de qualquer B; uma ação da camada C nomeia em 'hipotese' a hipótese que testa. "
         "Em 'args' vão os argumentos de 'consultar' ou as entradas de 'testar_em_sandbox', como pares nome e valor. "
+        "Investigue as duas pontas: por que o passo falhou e se o dado do caso é legítimo (por exemplo, se um identificador "
+        "é válido pela regra oficial e existe na fonte). Confirme cada hipótese com evidência de uma fonte (camada B) ou de "
+        "um teste ou consulta (camada C) antes de concluir; leia o resultado de cada ação em 'acoes_feitas'. "
         "Ao concluir, cite em cada hipótese os números das ações executadas que a sustentam."),
     "planejar": (
-        "Escreva o plano como uma AOP efêmera em Português Estruturado, usando só as capacidades dadas, e diga em "
-        "'ponto' o ponto de inserção (C-xx:pN) entre os candidatos recebidos."),
+        "Escreva o plano como uma AOP efêmera em Português Estruturado, usando só as capacidades dadas, no mesmo formato "
+        "dos exemplos publicados (cabeçalho completo, 'passos:' com recuo de dois espaços). Numa extensão, diga em 'ponto' "
+        "o ponto de inserção (C-xx:pN) entre os candidatos recebidos e produza o que ele pede (escritas ou desfechos); "
+        "num plano declarado, 'ponto' vem null. Havendo 'erros_anteriores', corrija exatamente esses erros. Numa revisão, "
+        "parta do 'plano_anterior' e atenda ao 'pedido'."),
     "candidato": (
         "A partir da extensão autorizada, do diagnóstico e dos artefatos, redija uma proposta de mudança permanente: o que "
         "ocorreu, a solução, a aplicabilidade, os riscos e uma mudança por artefato. Tipos: 'skill' traz em 'arquivos' "
         "todos os arquivos da nova versão (manifesto, código e testes); 'vocabulario' e 'integracao' trazem 'arquivo' "
         "(caminho do catálogo) e 'substituir' com trechos exatos do texto atual; 'teste' traz 'arquivos' com os casos; "
         "'aop' traz 'substituir' com trechos exatos do texto publicado (a versão sobe sozinha). Donos: engenharia para "
-        "skill e integração; arquiteto para vocabulário, teste e AOP."),
+        "skill e integração; arquiteto para vocabulário, teste e AOP. 'artefato' se escreve 'tipo:nome': "
+        "'skill:cadastros/validar_cnpj', 'vocabulario:Cnpj', 'integracao:cadastros.validar_cnpj', "
+        "'teste:cadastros.comum/validar_cliente_pj', 'aop:cadastros.comum/validar_cliente_pj'. 'arquivo' é um caminho "
+        "de catálogo de 'textos' (catalogos/...). Casos de teste novos vão em arquivos novos na pasta de casos da AOP "
+        "(testes/<dominio>/<subdominio>/<aop>/<caso>.yaml, no formato dos casos de 'textos'); os casos existentes ficam "
+        "como estão, para a regressão continuar cobrindo o que já funcionava. Os arquivos de uma skill são relativos a ela "
+        "(skill.yaml, o código e os testes); o skill.yaml da nova versão segue o da versão atual em 'artefatos.skill' "
+        "(mesmas chaves, versao + 1, mesmo contrato, entrada modulo:funcao, testes listados). Os trechos de 'substituir.de' são copiados de 'textos', caractere por caractere. "
+        "Numa AOP, mude só o necessário e use só construções da 'gramatica'; o texto resultante precisa compilar e manter "
+        "a assinatura compatível. Havendo 'erros_anteriores', corrija exatamente esses erros a partir da 'proposta_anterior'."),
 }
 SCHEMAS = {"investigar": INVESTIGATION_SCHEMA, "planejar": PLAN_SCHEMA, "candidato": CANDIDATE_SCHEMA}
 TIMEOUTS = {"investigar": 180.0, "planejar": 300.0, "candidato": 600.0}
@@ -152,7 +167,7 @@ class LiveAgencyModel:
 
     async def __call__(self, kind: str, req: dict[str, Any]) -> dict[str, Any]:
         integration = "agente.diagnosticar" if kind == "investigar" else "agente.planejar"
-        base = "planejar" if kind == "revisar" else kind
+        base = "planejar" if kind in ("revisar", "planejar_declarado") else kind
         spec: IntegrationSpec = self.catalog.integrations[integration]
         request = ActionRequest(integration=spec, inputs=req, timeout=TIMEOUTS[base], idempotency_key=f"agencia:{kind}",
                                 data_mode="ao_vivo", actor=Actor("agente"), instruction=INSTRUCTIONS[base],

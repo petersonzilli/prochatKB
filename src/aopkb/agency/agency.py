@@ -24,10 +24,59 @@ from aopkb.core.ports import ActionRequest, Revision
 
 MENU = {"ler_contexto": "A", "ler_artefato": "A", "pesquisar": "B", "ler": "B", "consultar": "C", "testar_em_sandbox": "C",
         "concluir": "-"}
-GRAMMAR = ("Português Estruturado: cabeçalho (aop, versao, nome, descricao, entradas, saidas, [saidas_condicionais], "
-           "[desfechos], recursos, limites) e 'passos:' com recuo de dois espaços. Instruções: campo = executar <integração>: "
-           "com/pos_condicao/tentativas/prazo; campo = calcular <função> com a = x; se <condição>: ...; campo = <expressão>; "
-           "devolver campos; encerrar como <desfecho>. Expressões: ==, !=, <, <=, >, >=, em, e, ou, nao, vazio(x), tamanho(x).")
+# How each action is written; sent with every investigation request.
+MENU_USAGE = {
+    "ler_contexto": "Lê o passo que falhou, o erro, as entradas resolvidas e os eventos vizinhos. Sem alvo.",
+    "ler_artefato": ("alvo 'tipo:nome', com tipo integracao, skill, tipo, funcao ou guardrail. Exemplos: "
+                     "'integracao:cadastros.validar_cnpj', 'skill:cadastros/validar_cnpj@1' (manifesto), "
+                     "'skill:cadastros/validar_cnpj@1/validar_cnpj.py' (um arquivo), 'tipo:Cnpj'."),
+    "pesquisar": "consulta em texto livre e, opcionalmente, fontes (lista de nomes de fonte). Devolve trechos com id.",
+    "ler": "alvo é o id de um trecho devolvido por uma pesquisa anterior.",
+    "consultar": "alvo é uma integração de leitura das capacidades; args com as entradas dela; hipotese obrigatória.",
+    "testar_em_sandbox": ("codigo Python com uma função executar(**args) que devolve um dicionário; args com as entradas; "
+                          "sem rede, arquivos ou processos; hipotese obrigatória."),
+    "concluir": "hipoteses (descricao, evidencias com os números das ações, confirmada), lacuna, proximos_passos, conclusivo.",
+}
+ARTIFACT_KINDS = ("integracao", "skill", "tipo", "funcao", "guardrail")
+OBS_CHARS = 3000
+GRAMMAR = """Português Estruturado (resumo para planos).
+
+Cabeçalho, nesta ordem, uma chave por linha, sem recuo:
+  aop: (o identificador recebido)
+  versao: (a revisão recebida)
+  nome: texto curto
+  descricao: uma frase
+  entradas: campos lidos, separados por vírgula, ou nenhuma
+  saidas: campos devolvidos em todos os caminhos, ou nenhuma quando todo caminho termina com encerrar como
+  saidas_condicionais: campos devolvidos só em alguns caminhos (opcional)
+  desfechos: cada desfecho além de concluido com a classe entre parênteses: nome (recusa) ou nome (encaminhado)
+  recursos: nomes de RECURSOS (como receita.cnpjota, processo_manual, simbanco.comunicacao), nunca nomes de integrações
+  limites: (bloco, itens na linha seguinte com dois espaços)
+    tempo_maquina: 3min
+    espera_humana: 0s
+    chamadas_de_modelo: 0
+Depois uma linha em branco e 'passos:'; cada nível de bloco recua dois espaços.
+
+Instruções:
+  campo = executar <integração>:
+    com: parametro = expressão, parametro = expressão
+    tentativas: 2
+    prazo: 30s
+  campo = calcular <função> com parametro = expressão
+  campo = <expressão>
+  se <condição>:  /  senao se <condição>:  /  senao:
+  escolher conforme <expressão>: com casos 'quando <valor>:' e um 'outro:' obrigatório no fim
+  devolver campo, campo    (termina com concluido; devolve as saidas)
+  encerrar como <desfecho> (termina com um desfecho declarado)
+
+Expressões: campos (cliente, cliente.cnpj), textos entre aspas, números, verdadeiro, falso, valores de enumeração,
+==, !=, <, <=, >, >=, 'x em lista', e, ou, nao, vazio(x), tamanho(x). Não há listas literais ([...]), registros
+literais ({...}), nulo nem aritmética: um valor composto vem de uma integração ou de uma função (calcular).
+Os argumentos de 'com' são as entradas do contrato da integração; os campos escritos são as saídas dele, na ordem.
+Não há variáveis locais: todo campo lido ou escrito é um campo do vocabulário ('campos_do_vocabulario', com o tipo
+de cada um), e o valor escrito tem o tipo do campo; valores de enumeração se escrevem sem aspas.
+Laços: '<lista> = para cada <item> em <lista>, no maximo <N> itens:' com 'coletar <campo>' no fim do bloco; o teto
+'no maximo' é obrigatório."""
 
 AgencyModel = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -129,8 +178,9 @@ class Agency:
             inv.model_calls += 1
             proposal = await model("investigar", {
                 "objetivo": objective, "lacuna": {"classe": ctx.klass, "regra": ctx.rule, **ctx.failing},
-                "orientacao": ctx.guidance, "acoes_feitas": [{k: a[k] for k in ("n", "acao", "alvo", "resumo")} for a in inv.actions],
-                "recusa_anterior": refusal, "menu": MENU, "capacidades": ctx.ceiling, "fontes": sources,
+                "orientacao": ctx.guidance,
+                "acoes_feitas": [{k: a[k] for k in ("n", "acao", "alvo", "resumo", "observacao") if k in a} for a in inv.actions],
+                "recusa_anterior": refusal, "menu": MENU, "como_usar": MENU_USAGE, "capacidades": ctx.ceiling, "fontes": sources,
                 "orcamento_restante": {"acoes": max_actions - len(inv.actions), "chamadas_de_modelo": max_calls - inv.model_calls},
                 "resultados_de_busca": list(inv.searched), "n": len(inv.actions) + 1})
             act = str(proposal.get("acao", ""))
@@ -146,18 +196,23 @@ class Agency:
                 inv.actions.append({"n": n, "acao": act, "alvo": proposal.get("alvo"), "resumo": f"recusada: {refusal}",
                                     "camada": MENU.get(act), "recusada": True})
                 continue
-            obs, summary = await self.execute(ex, ctx, proposal, inv)
+            try:
+                obs, summary = await self.execute(ex, ctx, proposal, inv)
+            except Exception as exc:  # an action that cannot run is a failed observation, never a crash
+                obs, summary = {"erro": f"{type(exc).__name__}: {exc}"}, f"falhou: {exc}"
             ev = ex.trail.put_evidence(jsonutil.dumps(obs).encode(), kind="investigacao", media_type="application/json",
                                        label=f"{act} {proposal.get('alvo', '')}"[:80])
             self._ev(ex, ctx.addr, "investigation_action_executed", lote,
                      {"n": n, "acao": act, "camada": MENU[act], "resumo": summary, "observacao": obs}, [ev])
-            inv.actions.append({"n": n, "acao": act, "alvo": proposal.get("alvo"), "resumo": summary, "camada": MENU[act]})
+            inv.actions.append({"n": n, "acao": act, "alvo": proposal.get("alvo"), "resumo": summary, "camada": MENU[act],
+                                "observacao": jsonutil.dumps(obs)[:OBS_CHARS]})
             inv.evidence.append({"n": n, "sha256": ev.sha256, "tipo": act, "fonte": str(proposal.get("alvo", "")),
                                  "trecho": summary[:300]})
         diag = self.diagnosis(conclusion, inv)
         record = "\n".join(f"{a['n']:>2} · {a['camada']} · {a['acao']} {a.get('alvo') or ''} → {a['resumo']}" for a in inv.actions)
         ev = ex.trail.put_evidence(record.encode(), kind="investigacao", media_type="text/plain", label="registro da investigação")
-        self._ev(ex, ctx.addr, "diagnosis_finished", lote, {"diagnostico": diag, "acoes": inv.actions,
+        actions = [{k: v for k, v in a.items() if k != "observacao"} for a in inv.actions]  # observations are evidence
+        self._ev(ex, ctx.addr, "diagnosis_finished", lote, {"diagnostico": diag, "acoes": actions,
                                                             "por_camada": _tiers(inv.actions), "chamadas_de_modelo": inv.model_calls,
                                                             "duracao": round(time.monotonic() - inv.started, 1)}, [ev])
         return diag
@@ -179,6 +234,10 @@ class Agency:
                 return f"integração fora da lista da investigação: {p.get('alvo')}"
             if spec.acesso != "leitura":
                 return "a investigação só usa integrações de leitura"
+        if act == "ler_artefato":
+            kind, sep, name = str(p.get("alvo") or "").partition(":")
+            if not sep or kind not in ARTIFACT_KINDS or not name:
+                return f"alvo de ler_artefato no formato 'tipo:nome', com tipo em {', '.join(ARTIFACT_KINDS)}"
         if act == "ler" and str(p.get("alvo")) not in inv.searched:
             return "só se lê um trecho devolvido por uma pesquisa"
         if act == "testar_em_sandbox":
@@ -240,6 +299,15 @@ class Agency:
                 "proximos_passos": list(conclusion.get("proximos_passos") or []), "conclusivo": conclusive}
 
     # -- planning ----------------------------------------------------------------------------
+    def _examples(self, ctx: GapContext, limit: int = 2) -> list[str]:
+        """Canonical texts of published AOPs of the governing domain, shortest first, as examples of the language."""
+        from aopkb.language.printer import print_text
+
+        domain = str(ctx.governing.get("domain") or "")
+        bps = [bp for bp in self.sv.published() if not domain or bp.ref.split(".", 1)[0] == domain.split(".", 1)[0]]
+        texts = sorted((print_text(bp)[0] for bp in bps), key=len)
+        return texts[:limit]
+
     async def plan(self, ex: Any, ctx: GapContext, lote: int, diag: dict[str, Any], *, revision: int, request: str | None,
                    previous_text: str | None = None, kind: str = "ext", declared: dict[str, Any] | None = None) -> dict[str, Any]:
         cat = self.sv.catalog()
@@ -254,8 +322,11 @@ class Agency:
             "lacuna": {"classe": ctx.klass, **ctx.failing} if not declared else None, "diagnostico": diag,
             "pontos_de_insercao": ctx.splices, "capacidades": caps, "limites": (declared or {}).get("limites"),
             "gramatica": GRAMMAR, "pedido": request, "plano_anterior": previous_text, "governante": ctx.governing,
+            "exemplos": self._examples(ctx),
+            **_field_types(cat, ctx),
+            "valores": _allowed_values(cat, getattr(ctx, "valores", None)),
         }
-        self._ev(ex, ctx.addr, "plan_requested", lote, {k: v for k, v in request_data.items() if k not in ("gramatica",)})
+        self._ev(ex, ctx.addr, "plan_requested", lote, {k: v for k, v in request_data.items() if k not in ("gramatica", "exemplos", "tipos", "campos_do_vocabulario")})
         errors = ""
         text = ""
         for attempt in range(3):
@@ -355,15 +426,81 @@ def _resource(cat: Any, capability: str) -> str | None:
     return spec.recurso if spec else None
 
 
+def _allowed_values(cat: Any, values: dict[str, dict[str, Any]] | None) -> dict[str, Any] | None:
+    """The instance's input values whose data class the planning model resource may receive."""
+    res = cat.model_resource_for("agente.planejar")
+    accepted = set(res.classes) if res else set()
+    out = {k: x["v"] for k, x in (values or {}).items() if x.get("classe") in accepted}
+    return out or None
+
+
+def _type_defs(vocab: Any, names: set[str]) -> dict[str, Any]:
+    """Definitions of vocabulary types and of the types their members use."""
+    from aopkb.core.types import parse_type
+
+    out: dict[str, Any] = {}
+    todo = list(names)
+    while todo:
+        name = todo.pop()
+        tdef = vocab.types.get(name)
+        if name in out or tdef is None:
+            continue
+        if tdef.kind == "enum":
+            out[name] = {"enumeracao": list(tdef.values)}
+        elif tdef.kind == "texto":
+            out[name] = {"texto": tdef.formato or "", "significado": tdef.significado or ""}
+        else:
+            out[name] = {"registro": {m: str(r) for m, r in tdef.members.items()}}
+            for r in tdef.members.values():
+                todo += _names(parse_type(str(r)))
+    return out
+
+
+def _names(ref: Any) -> list[str]:
+    return [ref.name] + (_names(ref.arg) if ref.arg is not None else [])
+
+
+def _field_types(cat: Any, ctx: GapContext) -> dict[str, Any]:
+    """Types of the fields at the splice points and of the capabilities' contracts, for the model."""
+    from aopkb.core.types import parse_type
+
+    fields: set[str] = set()
+    for sp in ctx.splices:
+        fields |= set(sp.get("writes") or []) | {c if isinstance(c, str) else str(c) for c in (sp.get("campos") or [])}
+    typed = {f: str(cat.vocab.fields[f].tipo) for f in sorted(fields) if f in cat.vocab.fields}
+    names: set[str] = set()
+    for ref in typed.values():
+        names |= set(_names(parse_type(ref)))
+    for c in ctx.ceiling:
+        spec = cat.integrations.get(c)
+        if spec is not None:
+            for r in [*spec.entradas.values(), *spec.saidas.values()]:
+                names |= set(_names(parse_type(str(r))))
+    domain = str(ctx.governing.get("domain") or "").split(".", 1)[0]
+    vocabulary = {n: str(f.tipo) for n, f in sorted(cat.vocab.fields.items())
+                  if not domain or f.domain.split(".", 1)[0] in (domain, "comum") or f.shared}
+    for ref in vocabulary.values():
+        names |= set(_names(parse_type(ref)))
+    return {"tipos_dos_campos": typed, "campos_do_vocabulario": vocabulary, "tipos": _type_defs(cat.vocab, names)}
+
+
 def _contract(cat: Any, capability: str) -> dict[str, Any]:
     spec = cat.integrations.get(capability)
     if spec is None:
         return {"aop": capability}
-    return {"efeito": spec.efeito, "acesso": spec.acesso, "entradas": {k: str(v) for k, v in spec.entradas.items()},
+    return {"recurso": spec.recurso, "efeito": spec.efeito, "acesso": spec.acesso, "entradas": {k: str(v) for k, v in spec.entradas.items()},
             "saidas": {k: str(v) for k, v in spec.saidas.items()}, "tentativas": spec.tentativas, "prazo": spec.prazo}
 
 
+HEADER_KEYS = ("aop", "versao", "nome", "descricao", "compartilhada", "canais", "entradas", "saidas", "saidas_condicionais",
+               "desfechos", "recursos", "guardrails", "invariantes", "alcadas", "agencia", "limites")
+
+
 def _normalize_header(text: str, aop_id: str, revision: int) -> str:
+    """Fixes identifier and version, and dedents top-level header keys a model indented by mistake."""
+    head, sep, body = text.strip().partition("\npassos:")
+    head = re.sub(rf"^[ \t]+(({'|'.join(HEADER_KEYS)}):)", r"\1", head, flags=re.M)
+    text = head + sep + body
     text = re.sub(r"^aop: .*$", f"aop: {aop_id}", text.strip() + "\n", count=1, flags=re.M)
     return re.sub(r"^versao: .*$", f"versao: {revision}", text, count=1, flags=re.M)
 

@@ -22,7 +22,8 @@ def _subtree(st: Any, run_id: str, call_id: str) -> set[str]:
     return Harness(st).subtree(run_id, call_id)
 
 
-def _gap(st: Any, run_id: str, call_id: str) -> tuple[list[Any], Any]:
+def _gap(st: Any, run_id: str, call_id: str, declared: bool = False) -> tuple[list[Any], Any]:
+    """Events at the address of the gap in the call's subtree; with `declared`, also a declared plan node's."""
     calls = _subtree(st, run_id, call_id)
     events = st.trail.events(run_id)
     gaps = [e for e in events if e.type in ("gap_detected", "diagnosis_started") and e.call_id in calls]
@@ -31,22 +32,27 @@ def _gap(st: Any, run_id: str, call_id: str) -> tuple[list[Any], Any]:
         if auth:
             gap_addr = tuple(auth[-1].data.get("gap") or ())
             gaps = [e for e in events if (e.call_id, e.step_id, e.iteration) == gap_addr and e.type in ("gap_detected", "diagnosis_started")]
+    if not gaps and declared:
+        gaps = [e for e in events if e.type == "plan_requested" and e.call_id in calls]
     if not gaps:
-        fail(f"não há lacuna nem diagnóstico em {call_id}")
+        fail(f"não há lacuna nem diagnóstico em {call_id}" + (" nem plano declarado" if declared else ""))
     g = gaps[0]
     addr = (g.call_id, g.step_id, g.iteration)
     return [e for e in events if (e.call_id, e.step_id, e.iteration) == addr], g
 
 
 def print_plan(st: Any, run_id: str, call_id: str, revision: int | None = None) -> None:
-    evs, gap = _gap(st, run_id, call_id)
+    evs, gap = _gap(st, run_id, call_id, declared=True)
     from aopkb.station.reading import line_of
 
     cls = next((e for e in evs if e.type == "failure_classified"), None)
     text = line_of(st, gap.revision_id, gap.line)
     started = next((e for e in st.trail.events(run_id) if e.type == "call_started" and e.call_id == gap.call_id), None)
     name = started.data["aop"].rsplit("/", 1)[1] + f".v{started.data['version']}" if started else ""
-    typer.echo(f"Lacuna · {run_id} · {gap.call_id} {name} · linha {gap.line}\n  {text}")
+    if gap.type == "plan_requested":
+        typer.echo(f"Plano declarado · {run_id} · {gap.call_id} {name}\n  objetivo: {gap.data.get('objetivo')}")
+    else:
+        typer.echo(f"Lacuna · {run_id} · {gap.call_id} {name} · linha {gap.line}\n  {text}")
     if cls:
         typer.echo(f"  classificação: {cls.data['class'].replace('_', ' ')} · {cls.data['rule']}")
     diag = next((e for e in evs if e.type == "diagnosis_finished"), None)
@@ -250,7 +256,9 @@ def register(app: typer.Typer) -> None:
             fail("candidatos de conversa chegam na fase 1c")
         if not (execucao and chamada):
             fail("informe --execucao e --chamada")
-        pid = asyncio.run(Candidates(c.st).generate_from_run(execucao, chamada, c.actor))
+        from aopkb.studio.studio import Studio
+
+        pid = asyncio.run(Candidates(c.st).generate_from_run(execucao, chamada, c.actor, check_aop=Studio(c.st).check_text))
         _print_proposal(Proposals(c.st).get(pid))
 
     @proposta.command("editar")

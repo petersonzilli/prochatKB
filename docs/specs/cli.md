@@ -90,7 +90,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb ajustar <run> <call> --linha <N> --instrucao "<texto>" --justificativa "<texto>"` | Local adjustment of a pending adjustable step; only records. |
 | `aopkb lacuna ver <run> <call>` | Failure classification, diagnosis, hypotheses and evidence, investigation actions. |
 | `aopkb lacuna diagnosticar <run> <call> [--orientacao "<texto>"]` | Asks the agent for a diagnosis and a plan on a call paused by its handling or waiting at an interrupt (genuine gap), within the AOP's agency policy; the guidance steers the investigation. `operador`. |
-| `aopkb plano ver <run> <call> [--revisao <n>]` | The plan presented for authorization ([agency.md](agency.md) §6.6). |
+| `aopkb plano ver <run> <call> [--revisao <n>]` | The plan presented for authorization ([agency.md](agency.md) §6.6): an extension's, with its gap and diagnosis, or a declared plan node's. |
 | `aopkb plano revisar <run> <call> --pedido "<texto>"` | Asks the agent for a revised plan. |
 | `aopkb plano autorizar <run> <call> --justificativa "<texto>" [--acordo "<referencia>"]` | Authorizes within the actor's level; a four-eyes level waits for the other role. |
 | `aopkb plano recusar <run> <call> --justificativa "<texto>"` | Refuses the plan. |

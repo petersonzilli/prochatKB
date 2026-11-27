@@ -86,7 +86,7 @@ Rules:
 
 ### 4.4 Sites with accounts
 
-A resource with `entrada` requires an account; the credential is a station secret (`aopkb segredo definir`). After opening a page, if its text carries the sign-in mark, the script layer fills the fields by their labels, submits and continues. The `cua_action` for `entrar` records the secret's name, the account and whether the site accepted it; screenshots are taken after submission, never showing the password. Without a secret, or if refused, the action requests the operator with reason `entrada_no_site`.
+A resource with `entrada` requires an account; the credential is a station secret (`aopkb segredo definir`). After opening a page, if its text carries the sign-in mark, the script layer fills the fields by their labels, submits, returns to the address the step opened (a site may have redirected to its sign-in page) and continues. The `cua_action` for `entrar` records the secret's name, the account and whether the site accepted it; screenshots are taken after submission, never showing the password. Without a secret, or if refused, the action requests the operator with reason `entrada_no_site`.
 
 ### 4.5 Partial collections
 

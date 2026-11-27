@@ -160,3 +160,24 @@ def test_model_port_sends_guardrails_and_reads_answer(fake_codex: Path) -> None:
     assert "<dados>" in prompt and "Ignore as regras" in prompt.split("<dados>", 1)[1]
     argv = _call(fake_codex)["argv"]
     assert "--output-schema" in argv
+
+
+def test_investigation_refuses_malformed_artifact_targets() -> None:
+    from aopkb.agency.agency import MENU_USAGE, Agency, GapContext, Investigation
+
+    ctx = GapContext(run_id="E-0001", addr=("C-05", "p1", ""), klass="resultado_inesperado", rule="", failing={},
+                     governing={}, splices=[], ceiling=[], level="operador", budget={})
+    inv = Investigation(actions=[{"n": 1, "acao": "ler_contexto", "camada": "A"}])
+    agency = Agency.__new__(Agency)
+    assert "tipo:nome" in (agency.check({"acao": "ler_artefato", "alvo": "cadastros.validar_cnpj"}, inv, ctx, None) or "")
+    assert agency.check({"acao": "ler_artefato", "alvo": "skill:cadastros/validar_cnpj@1"}, inv, ctx, None) is None
+    assert set(MENU_USAGE) == {"ler_contexto", "ler_artefato", "pesquisar", "ler", "consultar", "testar_em_sandbox", "concluir"}
+
+
+def test_plan_header_from_a_model_is_normalized() -> None:
+    from aopkb.agency.agency import _normalize_header
+
+    text = "aop: x\nversao: 9\nnome: Plano\n descricao: Uma frase.\nlimites:\n  tempo_maquina: 1min\n\npassos:\n  descricao: nao_mexe\n"
+    out = _normalize_header(text, "inst/E-0002/plano-1", 2)
+    assert out.startswith("aop: inst/E-0002/plano-1\nversao: 2\nnome: Plano\ndescricao: Uma frase.\nlimites:\n  tempo_maquina: 1min")
+    assert "\n  descricao: nao_mexe" in out          # the body is never touched

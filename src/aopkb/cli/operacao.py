@@ -563,6 +563,11 @@ def _print_proposal(p: dict[str, Any]) -> None:
             typer.echo(f"      {line}")
     origins = ", ".join(f"{o.get('execucao')} {o.get('chamada', '')} ({o.get('tipo')})" for o in p["origens"])
     typer.echo(f"  Origens: {origins}")
-    typer.echo(f"  Autor: {p['autor'].get('user')} ({p['autor'].get('role')})")
+    a = p["autor"]
+    if a.get("kind") == "agente":
+        by = a.get("gerado_por") or {}
+        typer.echo(f"  Autor: agente ({a.get('modelo')}) · gerada a pedido de {by.get('user')} ({by.get('role')})")
+    else:
+        typer.echo(f"  Autor: {a.get('user')} ({a.get('role')})")
     for pub in p.get("publicacoes", []):
         typer.echo(f"  Publicada em {pub['versao']} · commit {pub['commit'][:10]}")
