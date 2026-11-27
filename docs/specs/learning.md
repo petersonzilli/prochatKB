@@ -72,7 +72,12 @@ The agent also receives the current texts it must quote exactly (the integration
 - every replaced passage occurs in the current text;
 - every changed AOP compiles (the interface gives the compile check, so `learning` never imports the compiler);
 - a new skill version follows the skill format: the same keys as the published version, the next version number, the same contract, an entry `modulo:funcao` defined in its code, and its tests listed;
-- regression cases are added in new files; an existing case is never changed or replaced by a draft.
+- regression cases are added in new files; an existing case is never changed or replaced by a draft;
+- a changed AOP compiles against the catalog with the draft's own catalog changes applied, and its signature meets the domain's minimum for publication;
+- an approved answer or a conversation policy follows its format: path, name, sections, an owner in an existing domain, mandatory passages inside the text, known sources;
+- a candidate from a goal recovery changes the refused AOP itself: the path lives in its steps.
+
+A change's owner follows from its type; the agent never chooses it. An edit voids the decision of the change edited, and the proposal goes back to review. Publication is idempotent: an artifact already in the base with the same content is not committed again, so a publication interrupted halfway can be repeated.
 
 ### 4.2.1 From conversations
 

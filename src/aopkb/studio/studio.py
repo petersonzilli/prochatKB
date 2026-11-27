@@ -120,7 +120,18 @@ class Studio:
         reg = self.st.registry
         res = compile_text(text, catalog or self.st.catalog(), CandidateSource(reg, self.st.trail), published=reg.all_latest(),
                            distinct=reg.distinct_codes())
-        return "\n\n".join(p.render() for p in res.errors)
+        if res.blueprint is None:
+            return "\n\n".join(p.render() for p in res.errors)
+        return self.policy_problems(res)
+
+    def policy_problems(self, res: CompileResult) -> str:
+        """What stops a compiled AOP from being published under its domain's minimum signature, with the compiler's
+        findings that denied each missing extension; '' when it can be published."""
+        try:
+            self.check_signature_policy(res.blueprint, "publicar")  # type: ignore[arg-type]
+        except Refused as exc:
+            return "\n\n".join([str(exc)] + [p.render() for p in res.findings])
+        return ""
 
     def compile(self, name: str, *, write: bool = True) -> CompileResult:
         path = self.draft_path(name)

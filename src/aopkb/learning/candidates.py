@@ -100,10 +100,17 @@ class Candidates:
         for attempt in range(3):  # a draft and at most two corrections, as for plans
             out = await model("candidato", dict(context, erros_anteriores=errors or None, tentativa=attempt + 1))
             if not out.get("mudancas"):
-                raise AopkbError(f"o agente não propôs mudanças{': ' + str(out['erro']) if out.get('erro') else ''}")
+                if out.get("erro"):
+                    raise AopkbError(f"o agente não propôs mudanças: {out['erro']}")
+                errors = "nenhuma mudança proposta: a proposta precisa de ao menos uma mudança que se aplique e compile"
+                context["proposta_anterior"] = out
+                continue
             try:
                 out["mudancas"] = _checked_changes(out["mudancas"])
                 errors = self._preflight(out["mudancas"], check_aop)
+                if context.get("tipo") == "recuperacao" and not any(
+                        m["tipo"] == "aop" and m["artefato"] == f"aop:{context['aop']}" for m in out["mudancas"]):
+                    errors = (errors + "\n\n" if errors else "") + f"a proposta muda a AOP recusada (aop:{context['aop']}): é nela que o caminho fica"
             except AopkbError as exc:
                 errors = str(exc)
             if not errors:
@@ -116,6 +123,9 @@ class Candidates:
         an AOP text that does not compile."""
         problems = []
         catalog = self._catalog_with(changes)
+        if isinstance(catalog, str):
+            problems.append(catalog)
+            catalog = None
         for m in changes:
             try:
                 if m["tipo"] in ("resposta", "politica_conversa") and m.get("arquivos"):
@@ -179,7 +189,7 @@ class Candidates:
                     out.append(f"{rel}: chaves fora do formato das políticas: {', '.join(extra)}; seções: {', '.join(SECTIONS)}")
             if m["tipo"] == "resposta":
                 rid = str(data.get("resposta") or "")
-                if rid.split(".", 1)[0] != owner.split("/", 1)[0] or not rel == f"respostas/{rid.split('.', 1)[0]}/{rid.split('.', 1)[-1]}.v{data.get('versao')}.yaml":
+                if rid.split(".", 1)[0] != owner.split("/", 1)[0] or rel != f"respostas/{rid.split('.', 1)[0]}/{rid.split('.', 1)[-1]}.v{data.get('versao')}.yaml":
                     out.append(f"{rel}: a resposta {rid} fica em respostas/<dominio>/<id>.v<versão>.yaml, com o domínio do dono")
                 text = " ".join(str(data.get("texto") or "").split())
                 for t in data.get("trechos_literais") or []:
@@ -212,7 +222,9 @@ class Candidates:
                     target.write_text(apply_replacements(target.read_text(encoding="utf-8"), m["substituir"], m["arquivo"]),
                                       encoding="utf-8")
                 return load(root)
-            except Exception:  # noqa: BLE001 - a draft whose catalog change does not apply is reported by its own check
+            except AopkbError as exc:
+                return f"o catálogo com as mudanças não carrega: {exc}"
+            except Exception:  # noqa: BLE001 - a replacement that does not apply is reported by its own change
                 return None
 
     def _current_texts(self, spec: Any, aops: list[str]) -> dict[str, dict[str, str]]:

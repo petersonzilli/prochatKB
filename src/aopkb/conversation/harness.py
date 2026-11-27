@@ -46,6 +46,21 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _when(text: str) -> str | None:
+    """A Brazilian date or date-time as the customer writes it ("03/12/2026 às 06:00") in ISO 8601, in the station's
+    time zone; None when the text is not one (relative dates are asked again, never guessed)."""
+    from datetime import datetime
+
+    m = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})/(\d{4})(?:\s*(?:às|as|a)?\s*(\d{1,2})(?::|h)(\d{2})?)?\s*", text)
+    if not m:
+        return None
+    day, month, year, hour, minute = m.groups()
+    if hour is None:
+        return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+    tz = datetime.now().astimezone().tzinfo
+    return datetime(int(year), int(month), int(day), int(hour), int(minute or 0), tzinfo=tz).isoformat()
+
+
 def _human(name: str) -> str:
     """A field path or enumeration value as words: `limite.disponivel_agora` → `disponivel agora`."""
     return name.rsplit(".", 1)[-1].replace("_", " ")
@@ -224,7 +239,10 @@ class Conversations:
             return {"tipo": "escolha", "aop": pend.aop, "campo": pend.fields[0] if pend.fields else None,
                     "opcoes": len(pend.data.get("choices") or [])}
         if pend.kind == "pergunta":
-            return {"tipo": "pergunta", "aop": pend.aop, "campos": typ, "pergunta": pend.data.get("question")}
+            enums = {f: list(vocab.types[r.name].values) for f in pend.fields if f in vocab.fields
+                     and (r := vocab.fields[f].tipo).name in vocab.types and vocab.types[r.name].kind == "enum"}
+            return {"tipo": "pergunta", "aop": pend.aop, "campos": typ, "pergunta": pend.data.get("question"),
+                    **({"valores_possiveis": enums} if enums else {})}
         if pend.kind in ("confirmacao", "codigo"):
             return {"tipo": pend.kind, "aop": pend.aop}
         if pend.kind == "opcoes":
@@ -396,7 +414,7 @@ class Conversations:
         if v.get("numero") is not None:
             return Decimal(str(v["numero"]))
         if v.get("texto") is not None:
-            return v["texto"]
+            return _when(str(v["texto"])) or v["texto"]
         raise ValueProblem(f"sem valor para {v.get('campo')}")
 
     def companions(self, cv: str, cs: ConvState, path: str, missing: list[str], held: dict[str, Any]) -> None:
@@ -445,7 +463,9 @@ class Conversations:
             scored = []
             for c, text in zip(candidates, texts, strict=True):
                 tokens = set(re.findall(r"[a-z0-9]+", _plain(text)))
-                scored.append((sum(1 for w in words if w in tokens), c))
+                hit = sum(1 for w in words if w in tokens or (len(w) >= 4 and any(
+                    t.startswith(w) or (len(t) >= 4 and w.startswith(t)) for t in tokens)))
+                scored.append((hit, c))
             top_score = max((x for x, _ in scored), default=0)
             top = [c for x, c in scored if x == top_score and x > 0]
             return top[0] if len(top) == 1 else None
@@ -488,10 +508,12 @@ class Conversations:
         bp = self.st.registry.get(row["aop"], row["version"]) if row else None
         early = dict(cs.held.get((pend.run or "", "*", "*"), {}))
         for v in values:
-            f = v["campo"] if v["campo"] in wanted else (wanted[0] if len(wanted) == 1 and pend.kind != "entradas" else None)
+            f = v["campo"] if v["campo"] in wanted else (
+                wanted[0] if len(wanted) == 1 and pend.kind != "entradas" and len(values) == 1 else None)
             if f is None:
                 name = self.input_name(bp, v["campo"])
-                if bp is not None and name in bp.inputs and name not in self.given_inputs(pend.run or ""):
+                later = bp is not None and name in bp.inputs and name not in self.given_inputs(pend.run or "")
+                if later or (name in vocab.fields and pend.kind != "entradas"):
                     # a value for an input the instance will ask later: held until its question opens
                     early[name] = await self.value(cv, cs, v, None)
                     self.emit(cv, "input_values_held", {"execucao": pend.run, "chamada": "*", "passo": "*", "valores": early})
@@ -683,6 +705,15 @@ class Conversations:
         if pend.kind in ("escolha", "pergunta"):
             f = pend.fields[0] if pend.fields else ""
             cands = await self.candidates_async(cs, pend, f) if f else []
+            early = cs.held.get((pend.run or "", "*", "*"), {})
+            if pend.kind == "pergunta" and len(pend.fields) == 1 and f in early:
+                try:   # a value the customer gave before this question opened
+                    given = validate(early[f], vocab.field_type(f), vocab, f)
+                    if not cands or given in cands:
+                        self.ph.answer(pend.run or "", pend.call or "", self.customer(cs), {f: given})
+                        return [], True
+                except ContractError:
+                    pass
             known = cs.entry_of(f) if pend.kind == "escolha" and f else None
             if known is not None:
                 same = [c for c in cands if _plain(str(c)) == _plain(str(known.valor))]
@@ -837,8 +868,12 @@ class Conversations:
         results = pol.data.get("resultados") or {}
         options = [aop] + [a for a in results if a != aop]
         template, used = None, aop
-        for a in options:
-            t = (results.get(a) or {}).get(outcome)
+        tries = [(a, outcome) for a in options]
+        bp = self.st.registry.get(aop, self.st.registry.latest(aop))
+        if bp is not None and (bp.outcomes or {}).get(outcome) != "recusa":
+            tries += [(a, "concluido") for a in options if a != aop]   # an outcome of its own: what the calls achieved
+        for a, o in tries:
+            t = (results.get(a) or {}).get(o)
             if t is not None and self.resolves(str(t), values):
                 template, used = t, a
                 break

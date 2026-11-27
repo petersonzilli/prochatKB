@@ -88,7 +88,11 @@ def main() -> None:
         out = call("POST", "/admin/relogio", json={"agora": a.agora if a.acao == "definir" else None})
         print(f"relógio do simbanco: {out['relogio']} ({'fixado' if out['fixo'] else 'real'})")
     elif a.cmd == "codigo":
-        print(call("GET", f"/admin/codigo?cliente={a.cliente}")["codigo"])
+        out = call("GET", f"/admin/codigo?cliente={a.cliente}")
+        if "codigo" not in out:
+            print(out.get("motivo", "sem código"), file=sys.stderr)
+            sys.exit(1)
+        print(out["codigo"])
     elif a.cmd == "falha":
         print(call("POST", "/admin/falha", json={"sistema": a.sistema, "ligar": a.ligar}))
 

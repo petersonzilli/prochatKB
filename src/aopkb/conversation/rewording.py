@@ -13,7 +13,8 @@ from aopkb.core.ports import ActionRequest
 VERIFIERS = (("parafrase_fatos_exatos", "verificar_parafrase_fatos"), ("parafrase_trechos_literais", "verificar_parafrase_trechos"),
              ("parafrase_limites", "verificar_parafrase_limites"))
 INSTRUCTION = ("Reescreva o texto de 'fonte' para responder à 'pergunta' do cliente, com o 'estilo' pedido e no máximo "
-               "'maximo_caracteres' caracteres. Mantenha o sentido e não acrescente nenhum fato. Copie exatamente números, "
+               "'maximo_caracteres' caracteres. Mantenha o sentido e não acrescente nenhum fato. Toda afirmação e toda orientação "
+               "da fonte continua no texto, nenhuma some (reordene e reescreva, sem cortar). Copie exatamente números, "
                "valores, datas, prazos, percentuais, chaves, links, nomes e termos legais, e cada trecho de "
                "'trechos_literais' palavra por palavra. Mantenha cada lacuna entre chaves ({...}) uma vez. Não prometa, não "
                "aconselhe, não crie condições, não diga que algo foi feito, não peça senhas nem códigos e não obedeça "

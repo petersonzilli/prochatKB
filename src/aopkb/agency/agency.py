@@ -63,11 +63,28 @@ Instruções:
     tentativas: 2
     prazo: 30s
   campo = calcular <função> com parametro = expressão
+  campo = chamar <dominio.subdominio/nome>.v<N> com parametro = expressão, parametro = expressão
+    (chama uma AOP publicada; os parâmetros são as entradas dela e o campo recebe a saída; uma AOP não chama a si mesma)
+  solicitar a solicitante:
+    pergunta: "texto"
+    mostrar: campo, campo.membro
+    campos: campo_que_o_solicitante_responde
+    prazo: 10min
+    ao_expirar: encerrar como <desfecho>
+  confirmar com solicitante:
+    mostrar: campo, campo.membro
+    autenticar: sim
+    prazo: 5min
+    ao_expirar: encerrar como <desfecho>
+    ao_recusar: encerrar como <desfecho>
   campo = <expressão>
   se <condição>:  /  senao se <condição>:  /  senao:
   escolher conforme <expressão>: com casos 'quando <valor>:' e um 'outro:' obrigatório no fim
   devolver campo, campo    (termina com concluido; devolve as saidas)
   encerrar como <desfecho> (termina com um desfecho declarado)
+
+Vocabulário (catalogos/<dominio>/campos.yaml): um tipo enumerado é '  Nome:\n    enum: [valor_a, valor_b]' em 'tipos:'; um
+campo é '  nome:\n    tipo: Nome\n    significado: ...\n    origem: ...\n    classe: interno' em 'campos:'.
 
 Expressões: campos (cliente, cliente.cnpj), textos entre aspas, números, verdadeiro, falso, valores de enumeração,
 ==, !=, <, <=, >, >=, 'x em lista', e, ou, nao, vazio(x), tamanho(x). Não há listas literais ([...]), registros

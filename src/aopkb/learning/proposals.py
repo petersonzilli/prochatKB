@@ -46,6 +46,9 @@ class Proposals:
                 m = p["mudancas"][int(e["data"]["mudanca"]) - 1]
                 m.update(e["data"]["campos"])
                 m["editada_por"] = e["actor"]
+                decisions.pop(int(e["data"]["mudanca"]), None)   # an edit voids the change's decision
+                if state == "aprovada":
+                    state = "em_revisao"
         for i, m in enumerate(p["mudancas"], 1):
             m["estado"] = decisions.get(i, {}).get("decisao", "pendente")
             m["decisao"] = decisions.get(i)

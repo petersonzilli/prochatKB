@@ -21,16 +21,16 @@ The conversational harness runs the same published AOPs in a dialogue with custo
 For each customer turn:
 
 1. **Record** the turn (§11).
-2. **Route.** Run the router AOP `atendimento.roteamento/rotear` with the message, the **shape** of the pending item (its kind, its fields and their types, how many options; never the values nor the options' labels, which may carry personal or banking-secrecy data), the AOPs published for this channel and identity, and a summary of the context (entry names and types, no values). The router is the harness's own instance: no channel starts it. Its Interpret node returns a typed `Roteamento`: the dialogue act, the chosen AOP, the social message that came with the turn (`saudacao`, `agradecimento`, `despedida`) and the values, each a `ValorExtraido` naming its field and carrying the customer's text, a number, an option number, a reference to a context entry or a derivation. Its postcondition requires `aop` to be one of the eligible identifiers or empty.
+2. **Route.** Run the router AOP `atendimento.roteamento/rotear` with the message, the **shape** of the pending item (its kind, its fields and their types, how many options; never the values nor the options' labels, which may carry personal or banking-secrecy data), the AOPs published for this channel and identity, and a summary of the context (entry names and types, no values). The router is the harness's own instance: no channel starts it. Its Interpret node returns a typed `Roteamento`: the dialogue act, the chosen AOP, the social message that came with the turn (`saudacao`, `agradecimento`, `despedida`) and the values, each a `ValorExtraido` naming its field and carrying the customer's text, a number, an option number, a reference to a context entry or a derivation. Its postcondition requires `aop` to be one of the eligible identifiers or empty. The router also receives each eligible AOP's inputs with their types, so values name the right input, and the possible values of an enumerated pending field.
 3. **Act** on the dialogue act:
 
 | Act | Harness behavior |
 |---|---|
-| `resposta` | Resolves each value (an option number, a description matched against the candidates' shown labels and then their attributes, a context reference, a derivation), validates it against the pending field's type, answers the interrupt or fills the deferred inputs, and resumes the instance. A description that matches no single candidate is asked again. |
-| `nova_intencao` | Starts the chosen AOP with the values already given, pushes it on the focus stack and suspends the previous focus if it was waiting. |
+| `resposta` | Resolves each value (an option number, a description matched against the candidates' shown labels and then their attributes, a context reference, a derivation), validates it against the pending field's type, answers the interrupt or fills the deferred inputs, and resumes the instance. A description that matches no single candidate is asked again. A value for a field not asked yet is held and used when its question opens. |
+| `nova_intencao` | Starts the chosen AOP with the values already given, pushes it on the focus stack and suspends the previous focus if it was waiting. An intent for an AOP already in the agenda resumes that instance and takes the values as answers. |
 | `correcao` | Replaces a value given earlier: before the instance consumed it, updates the held value; after, abandons the instance and starts it again with the corrected value; never after a write was attempted. |
 | `cancelamento` | At a confirmation, refuses it (the AOP's cancellation outcome); at a question, abandons the instance if it attempted no write; with goal-recovery options open, closes them; pops the focus. |
-| `confirmacao` / `recusa` | Valid only when the focused instance waits for a confirmation and the turn explicitly confirms or refuses the shown parameters. |
+| `confirmacao` / `recusa` | Valid only when the focused instance waits for a confirmation and the turn explicitly confirms or refuses the shown parameters. A confirmation that comes with small talk ("ok, valeu") is small talk: the confirmation is shown again (`confirmation_ignored`). |
 | `informacao` | Starts `atendimento.duvidas/responder_duvida` with the question (§8). |
 | `social` | Answered from the channel policy; never changes any instance. |
 
@@ -49,7 +49,8 @@ For each customer turn:
 
 - When an instance completes, its outputs enter the context store as entries with origin (instance, AOP and version), time and validity. Values given by the customer and accepted by an AOP also enter, with the customer as origin.
 - References ("a primeira conta", "Thiago com H", "a metade") are resolved by the router's Interpret into typed references to entries or candidates.
-- A **derivation** ("a metade" of a balance) is returned as `Derivacao` (`fracao`, the entry path `saldo.disponivel`, `parametro` 0.5 or `parametro_referencia` another entry) and computed by the platform function `aplicar_derivacao`; the result is passed to the AOP as an input whose origin is the derivation and the entry it used (`derivation_computed`). The model never computes.
+- A **derivation** ("a metade" of a balance) is returned as `Derivacao` (`fracao`, the entry path `saldo.disponivel`, `parametro` 0.5 or `parametro_referencia` another entry) and computed by the platform function `aplicar_derivacao`; the result is passed to the AOP as an input whose origin is the derivation and the entry it used (`derivation_computed`). The model never computes. A record entry stands for its single amount member (`saldo` → `saldo.disponivel`), and a value taken from an entry brings its companions: a field still missing takes the value of the same type that the entry's instance used (the balance's account becomes the Pix's origin account, `context_value_used`).
+- Choices the customer made in an instance that did not conclude enter the context too; a later choice question for the same field is answered from it (an alternative's recipient is not asked again). Dates and times written as `03/12/2026 às 06:00` are accepted; relative dates are asked again, never guessed.
 - A value derived from a stale entry is stale; the AOP's own reads revalidate what matters (the Pix rereads the balance and the limit before transferring).
 
 ## 6. Input resolution
@@ -113,7 +114,7 @@ The rewording itself is a model action on `agente.reformular`. Both run on the m
 
 ### 7.2 Result templates
 
-A result is rendered from `resultados.<aop>.<desfecho>` of the policy, with slots filled from the instance's final values (inputs, deferred inputs, writes and outputs). When a version returns another output (a v2 that schedules instead of transferring), the first template of the same outcome whose slots all resolve is used, among the AOP's and the other AOPs' templates. An approved answer delivered by `responder_duvida` follows §7 and §7.1; an attendant's answer goes as written.
+A result is rendered from `resultados.<aop>.<desfecho>` of the policy, with slots filled from the instance's final values (inputs, deferred inputs, writes and outputs). When a version returns another output (a v2 that schedules instead of transferring), the first template of the same outcome whose slots all resolve is used, among the AOP's and the other AOPs' templates; for an outcome of its own that is not a refusal, a `concluido` template of another AOP whose slots resolve (what its calls achieved). An approved answer delivered by `responder_duvida` follows §7 and §7.1; an attendant's answer goes as written.
 
 ## 8. Questions without an approved answer
 
@@ -133,7 +134,7 @@ When the focused instance ends with a `recusa` outcome and the conversation goal
 1. The harness explains the refusal from the outcome's template and the refused instance's values (for a Pix limit: the limit in force now and when the next period starts).
 2. It asks agency for a **selection** over the AOPs published for the channel ([agency.md](agency.md) §6.5): options, each a list of calls whose arguments come from the refused instance's state, literals or derivations, and a label with slots (`{1.valor}`, `{2.quando|hora}`). The harness resolves the values and checks each option with the guardrail `nao_contornar_controle` (no wording that splits the operation; no option that calls the refused AOP twice or above what the control allows now); refused options are recorded and never offered.
 3. It offers the valid options, with labels the platform fills; the customer chooses; the first call starts and the others wait in the agenda's queue, each a normal instance with its own controls and confirmation.
-4. While the options are open, a request to run the refused AOP again ("então manda duas de 600 agora") is a circumvention: answered from the policy's `recuperacao.<aop>.<desfecho>.contorno`, never planned (`circumvention_refused`); the executor and the bank's systems would refuse it anyway.
+4. While the options are open, a request to run the refused AOP again is checked by the same guardrail, with the customer's words: "então manda duas de 600 agora" splits the operation and is a circumvention, answered from the policy's `recuperacao.<aop>.<desfecho>.contorno`, never planned (`circumvention_refused`); a request the control allows chooses the option that makes that call, or starts normally. A question asked while the options are open is answered first; the options return after it.
 5. A refusal the customer caused (a confirmation refused or expired, an abandonment) starts no recovery.
 
 Goal recovery is recorded with the options offered and chosen; recurring recoveries feed learning (a new published path in the AOP).

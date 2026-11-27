@@ -417,11 +417,13 @@ Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path and the `Alterna
 uv run aopkb proposta encaminhar P-0003 && uv run aopkb proposta encaminhar P-0004
 ```
 
+`proposta ver P-0003` numbers the changes; use the number of the `aop:pagamentos.pix/enviar_pix` change below (1 here). A live agent's draft varies: review it against the expected shape in [demos.md](demos.md) §5.2 and edit it to that shape (validation also refuses a version that the domain's minimum signature does not allow, such as limits too low for the new waits).
+
 ```bash
 como arq && uv run aopkb proposta editar P-0003 --mudanca 1
 ```
 
-Review `$AOPKB_HOME/rascunhos/enviar_pix.aop` against the expected shape in [demos.md](demos.md) §5.2, then:
+Review the file the command names in `$AOPKB_HOME/rascunhos/`, then:
 
 ```bash
 uv run aopkb proposta editar P-0003 --mudanca 1 --aplicar && uv run aopkb proposta validar P-0003
@@ -459,8 +461,10 @@ Expect: `conta_origem` resolved from the customer's single account; the same alt
 
 ## 11. Conversational policy
 
+The trail records real time (simbanco's clock is only the bank's), so the analysis starts on the day the demo runs:
+
 ```bash
-como ana && uv run aopkb aprendizado analisar --desde 2026-12-01
+como ana && uv run aopkb aprendizado analisar --desde "$(date +%F)"
 ```
 
 Expect: P-0005, a conversational candidate for the recipient disambiguation of `chat.pix`, from the clarification in CV-0001 (the customer told the recipients apart by the spelling of the name).

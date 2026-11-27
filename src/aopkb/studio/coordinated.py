@@ -124,7 +124,9 @@ async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
             candidates = []
             for name in drafts:
                 res = studio.compile(name)
-                report["compilacao"].append({"aop": name, "ok": res.blueprint is not None, "erros": res.render()})
+                blocked = Studio(station).policy_problems(res) if res.blueprint is not None else ""
+                report["compilacao"].append({"aop": name, "ok": res.blueprint is not None and not blocked,
+                                             "erros": blocked or res.render()})
                 if res.blueprint is not None:
                     candidates.append(res.blueprint)
             src = CandidateSource(tst.registry, tst.trail, candidates)
@@ -215,6 +217,10 @@ async def publish(station: Any, pid: str, actor: Actor) -> list[dict[str, Any]]:
                 raise AopkbError(f"o pedido {m['mudanca_id']} não foi aprovado e etiquetado")
             done.append({"artefato": m["artefato"], "versao": tag, "commit": station.skills.git.run("rev-list", "-n", "1", tag)})
         elif "arquivo" in m:
+            if (station.base / m["arquivo"]).read_text(encoding="utf-8") == m["novo"]:
+                done.append({"artefato": m["artefato"], "commit": station.registry.git.last_commit_of(m["arquivo"]),
+                             "por": owner.user, "ja_publicado": True})   # a retry after a partial publication
+                continue
             (station.base / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
             commit = pub.commit_files([m["arquivo"]], f"{m['tipo']}: {m['artefato']}", user=owner.user or "",
                                       role=owner.role or "", kind=m["tipo"], ref=m["artefato"], proposals=[pid])

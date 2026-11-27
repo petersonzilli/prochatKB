@@ -22,7 +22,7 @@ passos:
 
   # Escolher a resposta aprovada que responde exatamente à pergunta, ou nenhuma.
   escolha = interpretar pergunta:
-    objetivo: "Escolher, entre as respostas aprovadas candidatas, a que responde exatamente à pergunta do cliente; se nenhuma responder, não escolher nenhuma."
+    objetivo: "Escolher, entre as respostas aprovadas candidatas, a que responde exatamente à pergunta do cliente e devolver em resposta o id dela (um de candidatas.ids); se nenhuma responder, não escolher nenhuma."
     como: EscolhaResposta
     com: candidatas = candidatas
     pos_condicao: vazio(escolha.resposta) ou escolha.resposta em candidatas.ids

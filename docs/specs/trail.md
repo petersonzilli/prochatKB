@@ -78,6 +78,7 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `confirmation_code_sent`, `confirmation_code_checked`, `confirmation_code_dropped` | Strong confirmation: code issued; verified (valid or reason); abandoned. |
 | `handoff_requested`, `attendant_message` | Reason; attendant and text. |
 | `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
+| `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk. |
 
 ### 3.4 Learning
 
