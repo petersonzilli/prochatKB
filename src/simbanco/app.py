@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import signal
 from datetime import UTC, datetime
@@ -33,7 +34,8 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         return JSONResponse(data)
 
     async def body(request: Request) -> dict[str, Any]:
-        return await request.json()
+        raw = await request.body()
+        return json.loads(raw) if raw.strip() else {}
 
     async def saude(request: Request) -> Response:
         return JSONResponse({"servico": "simbanco", "pid": os.getpid(), "porta": port, "dados": str(home),
