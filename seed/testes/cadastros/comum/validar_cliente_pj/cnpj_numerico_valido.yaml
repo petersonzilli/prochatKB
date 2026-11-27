@@ -1,0 +1,7 @@
+caso: cnpj_numerico_valido
+aop: cadastros.comum/validar_cliente_pj
+entradas: {cnpj_informado: "31.415.926/0001-71"}
+modo: controlado
+espera:
+  desfecho: concluido
+  saidas: {cliente.cnpj: "31415926000171", cliente.situacao: ATIVA}

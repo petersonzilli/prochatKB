@@ -1,0 +1,30 @@
+aop: contas.limites/solicitar_ajuste_limite_noturno
+versao: 1
+nome: Solicitar ajuste do limite noturno do Pix
+descricao: Registra o pedido de um novo limite noturno de Pix para uma conta; o novo limite vale depois do prazo de segurança.
+canais: processo, conversa
+entradas: conta, novo_limite
+saidas: pedido_limite
+desfechos: nao_confirmado (recusa), cancelado (recusa)
+recursos: simbanco.pix
+limites:
+  tempo_maquina: 1min
+  espera_humana: 5min
+  chamadas_de_modelo: 0
+
+passos:
+  confirmar com solicitante:
+    mostrar: conta.apelido, novo_limite
+    autenticar: sim
+    prazo: 5min
+    ao_expirar: encerrar como nao_confirmado
+    ao_recusar: encerrar como cancelado
+
+  # O pedido fica registrado; o novo limite só vale depois do prazo de segurança informado pelo sistema.
+  pedido_limite = executar pix.solicitar_ajuste_limite:
+    com: conta = conta, novo_limite = novo_limite
+    pos_condicao: pedido_limite.novo_limite == novo_limite
+    tentativas: 2
+    prazo: 20s
+
+  devolver pedido_limite

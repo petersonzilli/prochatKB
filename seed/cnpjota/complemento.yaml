@@ -1,0 +1,129 @@
+# Complemento sintético do CNPJota: empresas fictícias das demonstrações.
+# CNPJs alfanuméricos com dígitos verificadores calculados pelo algoritmo da Receita.
+empresas:
+- cnpj: '31415926000171'
+  razao_social: Ferragens Boa Vista Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2011-03-14'
+  municipio: CAMPINAS
+  uf: SP
+  socios:
+  - nome: Helena Duarte Prado
+    qualificacao: Sócio-Administrador
+  - nome: Rafael Prado Neto
+    qualificacao: Sócio
+  sintetica: true
+- cnpj: '27182818000129'
+  razao_social: Padaria Nova Era
+  natureza_juridica: 213-5
+  natureza_descricao: Empresário (Individual)
+  situacao: ATIVA
+  data_abertura: '2016-08-02'
+  municipio: SOROCABA
+  uf: SP
+  socios:
+  - nome: Joaquim Era Lopes
+    qualificacao: Empresário
+  sintetica: true
+- cnpj: '16180339000157'
+  razao_social: Construtora Atlântico S.A.
+  natureza_juridica: 205-4
+  natureza_descricao: Sociedade Anônima Fechada
+  situacao: ATIVA
+  data_abertura: '2008-05-20'
+  municipio: SANTOS
+  uf: SP
+  socios:
+  - nome: Beatriz Atlântico Reis
+    qualificacao: Diretor
+  - nome: Caio Menezes Faria
+    qualificacao: Presidente
+  sintetica: true
+- cnpj: '14142135000104'
+  razao_social: Sementes do Vale Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2019-01-10'
+  municipio: RIBEIRAO PRETO
+  uf: SP
+  socios:
+  - nome: Joao Batista Ferreira
+    qualificacao: Sócio-Administrador
+  - nome: Lucia Vale Costa
+    qualificacao: Sócio
+  sintetica: true
+- cnpj: '26457513000110'
+  razao_social: Logística Horizonte S.A.
+  natureza_juridica: 205-4
+  natureza_descricao: Sociedade Anônima Fechada
+  situacao: ATIVA
+  data_abertura: '2014-11-03'
+  municipio: JUNDIAI
+  uf: SP
+  socios:
+  - nome: Marcos Horizonte Lima
+    qualificacao: Diretor
+  sintetica: true
+- cnpj: '17320508000170'
+  razao_social: Oficina Rota Sul Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2017-06-21'
+  municipio: CURITIBA
+  uf: PR
+  socios:
+  - nome: Paulo Rota Andrade
+    qualificacao: Sócio-Administrador
+  sintetica: true
+- cnpj: '22360679000162'
+  razao_social: Mercado Ponto Certo
+  natureza_juridica: 213-5
+  natureza_descricao: Empresário (Individual)
+  situacao: ATIVA
+  data_abertura: '2020-02-11'
+  municipio: LONDRINA
+  uf: PR
+  socios:
+  - nome: Sandra Ponto Alves
+    qualificacao: Empresário
+  sintetica: true
+- cnpj: 4BR7K2XQ000105
+  razao_social: Aurora Tecnologia Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2026-08-12'
+  municipio: SAO PAULO
+  uf: SP
+  socios:
+  - nome: Iara Aurora Campos
+    qualificacao: Sócio-Administrador
+  sintetica: true
+- cnpj: 9Z8Y7X6W000105
+  razao_social: Cometa Energia Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2026-09-01'
+  municipio: BELO HORIZONTE
+  uf: MG
+  socios:
+  - nome: Otavio Cometa Brito
+    qualificacao: Sócio-Administrador
+  sintetica: true
+- cnpj: '33221144000127'
+  razao_social: Comércio Extra Teste Ltda
+  natureza_juridica: 206-2
+  natureza_descricao: Sociedade Empresária Limitada
+  situacao: ATIVA
+  data_abertura: '2012-04-04'
+  municipio: SAO PAULO
+  uf: SP
+  socios:
+  - nome: Vera Extra Moura
+    qualificacao: Sócio-Administrador
+  sintetica: true

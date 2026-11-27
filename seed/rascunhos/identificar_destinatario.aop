@@ -1,0 +1,34 @@
+aop: pagamentos.pix/identificar_destinatario
+versao: 1
+nome: Identificar destinatário
+descricao: Encontra o destinatário de um Pix entre os contatos salvos do cliente e pede a escolha quando houver mais de um.
+entradas: cliente_id, destinatario_informado
+saidas: destinatario
+desfechos: destinatario_nao_encontrado (recusa)
+recursos: simbanco.dict
+limites:
+  tempo_maquina: 1min
+  espera_humana: 5min
+  chamadas_de_modelo: 0
+
+passos:
+  candidatos = executar contatos.buscar_destinatarios:
+    com: cliente_id = cliente_id, termo = destinatario_informado
+    tentativas: 2
+    prazo: 10s
+
+  se vazio(candidatos):
+    encerrar como destinatario_nao_encontrado
+
+  se tamanho(candidatos) == 1:
+    destinatario = calcular primeiro_destinatario com candidatos = candidatos
+  senao:
+    solicitar a solicitante:
+      pergunta: "Encontrei mais de um destinatário com esse nome. Qual deles?"
+      mostrar: candidatos
+      campos: destinatario
+      escolher_de: candidatos
+      prazo: 5min
+      ao_expirar: encerrar como destinatario_nao_encontrado
+
+  devolver destinatario

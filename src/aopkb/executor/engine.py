@@ -93,10 +93,17 @@ class Journal:
         self.by_call: dict[str, list[Event]] = {}
         self.children: dict[tuple[Any, ...], str] = {}
         self.last_id = 0
+        self.ids: set[int] = set()
+        self.read_mark = 0
         for e in events:
             self.add(e)
+        self.read_mark = self.last_id
 
     def add(self, e: Event) -> None:
+        if e.event_id is not None:
+            if e.event_id in self.ids:
+                return
+            self.ids.add(e.event_id)
         self.events.append(e)
         self.last_id = max(self.last_id, e.event_id or 0)
         self.by_addr.setdefault((e.call_id, e.step_id, e.iteration), []).append(e)
@@ -324,16 +331,20 @@ class Executor:
                                 data={"outcome": result.outcome, "outputs": result.outputs, "totals": dict(self.totals)}))
                 return self.report()
             # waiting: if acts arrived during the pass, walk again
-            self.refresh()
-            new_acts = [e for e in self.journal.events if (e.event_id or 0) > mark and e.type in _ACT_TYPES]
+            fresh = self.refresh()
+            new_acts = [e for e in fresh if e.type in _ACT_TYPES]
+            del mark
             if not new_acts:
                 return self.report()
 
     def refresh(self) -> list[Event]:
-        new = self.trail.events(self.run_id, after=self.journal.last_id)
-        for e in new:
+        """Reads events recorded since the last read, including acts of other commands recorded
+        between this conductor's own events."""
+        fresh = [e for e in self.trail.events(self.run_id, after=self.journal.read_mark) if e.event_id not in self.journal.ids]
+        for e in fresh:
             self.journal.add(e)
-        return new
+        self.journal.read_mark = self.journal.last_id
+        return fresh
 
     def report(self, error: str | None = None) -> RunReport:
         events = self.trail.events(self.run_id)
@@ -629,16 +640,19 @@ class Executor:
             origin = val["m"].get("origin", {})
             producer = origin.get("step")
             if origin.get("kind") == "passo" and origin.get("call") == frame.call_id and producer and origin.get("read"):
-                new = await self.refresh_value(frame, step, iteration, name, producer)
-                if new is not None:
+                got = await self.refresh_value(frame, step, iteration, name, producer)
+                if got is not None:
+                    new, obs = got
                     self.step_event("value_refreshed", frame, step, iteration,
-                                    {"field": name, "old": val, "new": new, "producer": producer})
+                                    {"field": name, "old": val, "new": new, "producer": producer,
+                                     "observation": obs.to_obj()})
                     frame.state[name] = new
                     continue
             raise _Pause("dado_vencido", f"o valor de {name} venceu ({validity}) e precisa ser informado de novo",
                          klass="entrada_ausente")
 
-    async def refresh_value(self, frame: Frame, step: Step, iteration: str, name: str, producer: str) -> dict[str, Any] | None:
+    async def refresh_value(self, frame: Frame, step: Step, iteration: str, name: str,
+                            producer: str) -> tuple[dict[str, Any], Observation] | None:
         prod = frame.bp.step(producer)
         starts = [e for e in self.journal.call_events(frame.call_id, "attempt_started") if e.step_id == producer]
         if not starts or not prod.integration:
@@ -648,7 +662,7 @@ class Executor:
         req = ActionRequest(integration=spec, inputs=inputs, timeout=float(to_seconds(prod.timeout or spec.prazo)),
                             idempotency_key=f"{self.run_id}:{frame.call_id}:{producer}:atualizacao",
                             data_mode=self.run.get("data_mode", "controlado"), actor=self.run_actor(),
-                            run_id=self.run_id, call_id=frame.call_id, step_id=producer)
+                            run_id=self.run_id, call_id=frame.call_id, step_id=producer, scope=sorted(frame.scope))
         obs = await self.invoke_port(spec, req)
         if obs.result != "ok" or not obs.output:
             return None
@@ -659,7 +673,7 @@ class Executor:
         value = self.typed(name, obs.output[out_name])
         meta = self.meta_for({"kind": "passo", "call": frame.call_id, "step": producer, "read": True}, name,
                              obs.observed_at or _now_iso(self.decider.now()), obs.partial)
-        return {"v": value, "m": meta}
+        return {"v": value, "m": meta}, obs
 
     def run_actor(self) -> Actor:
         return Actor.from_obj(self.run.get("actor")) or EXECUTOR
@@ -825,7 +839,8 @@ class Executor:
                                     instruction=step.instruction, objective=step.objective,
                                     output_schema=self.output_schema(spec, step, output_type),
                                     guardrails=guardrails, recorder=_Recorder(self, frame, step, iteration),
-                                    resume_point=cycle["resume_point"], agentic=agentic or {})
+                                    resume_point=cycle["resume_point"], agentic=agentic or {},
+                                    scope=sorted(frame.scope))
                 obs = await self.invoke_port(spec, req)
             del start
             verdict = self.judge(frame, step, spec, obs, inputs, guardrails, output_type)
@@ -970,7 +985,8 @@ class Executor:
             vspec = self.contracts.integrations[spec.verificacao]
             req = ActionRequest(integration=vspec, inputs={"chave_idempotencia": key}, timeout=float(to_seconds(vspec.prazo)),
                                 idempotency_key=f"{key}:conferencia", data_mode=self.run.get("data_mode", "controlado"),
-                                actor=self.run_actor(), run_id=self.run_id, call_id=frame.call_id, step_id=step.id)
+                                actor=self.run_actor(), run_id=self.run_id, call_id=frame.call_id, step_id=step.id,
+                                scope=sorted(frame.scope))
             obs = await self.invoke_port(vspec, req)
             found = None
             if obs.result == "ok" and obs.output:

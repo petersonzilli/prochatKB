@@ -66,7 +66,11 @@ class ModelPort:
         import anthropic
 
         key = self.secret(res.segredo or "anthropic")
-        client = anthropic.AsyncAnthropic(api_key=key) if key else anthropic.AsyncAnthropic()
+        try:
+            client = anthropic.AsyncAnthropic(api_key=key) if key else anthropic.AsyncAnthropic()
+        except anthropic.AnthropicError as exc:
+            return Observation("falha", reason=f"sem credencial do provedor (segredo {res.segredo}): {exc}",
+                               error_kind="indisponivel")
         guard = "\n".join(f"- {g['name']}: {g['descricao']}" for g in req.guardrails) or "- nenhum"
         try:
             msg = await client.with_options(timeout=req.timeout, max_retries=0).messages.create(

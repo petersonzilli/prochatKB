@@ -1,0 +1,6 @@
+caso: cnpj_digito_errado
+aop: cadastros.comum/validar_cliente_pj
+entradas: {cnpj_informado: "31.415.926/0001-72"}
+modo: controlado
+espera:
+  desfecho: cnpj_invalido

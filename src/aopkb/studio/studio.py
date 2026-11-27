@@ -1,0 +1,511 @@
+"""Studio: authoring, compile, compare, test, publication, local adjustments.
+The only module that publishes (R6)."""
+
+from __future__ import annotations
+
+import difflib
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from aopkb.compiler.compiler import CompileResult, compatibility, compile_text
+from aopkb.core import jsonutil
+from aopkb.core.blueprint import Blueprint, from_yaml, revision_id, to_yaml, walk
+from aopkb.core.contracts import IntegrationSpec
+from aopkb.core.errors import AopkbError, Refused
+from aopkb.core.events import Actor, Event
+from aopkb.core.ids import parse_ref, short_name
+from aopkb.core.ports import ActionRequest, Revision
+from aopkb.core.types import parse_type
+from aopkb.language.errors import AopSyntaxError
+from aopkb.language.parser import read
+from aopkb.language.printer import print_text
+from aopkb.registry.publication import Publisher
+
+
+class CandidateSource:
+    """Registry plus candidate revisions: the compiler's BlueprintSource and the executor's RuntimeSource."""
+
+    def __init__(self, registry: Any, trail: Any, candidates: list[Blueprint] | None = None,
+                 resolve_override: dict[str, int] | None = None) -> None:
+        self.reg = registry
+        self.trail = trail
+        self.cands: dict[tuple[str, int], Revision] = {}
+        self.override = resolve_override or {}
+        for bp in candidates or []:
+            y = to_yaml(bp)
+            self.cands[(bp.aop, bp.version)] = Revision(revision_id(y), bp, print_text(bp)[0], origin="candidata")
+
+    def get(self, aop: str, version: int) -> Blueprint | None:
+        if (aop, version) in self.cands:
+            return self.cands[(aop, version)].blueprint
+        return self.reg.get(aop, version)
+
+    def resolve_compatible(self, caller: str, callee: str, min_version: int, caller_version: int | None = None) -> int:
+        if callee in self.override:
+            return self.override[callee]
+        return self.reg.resolve_compatible(caller, callee, min_version, caller_version)
+
+    def revision_for(self, aop: str, version: int) -> Revision:
+        if (aop, version) in self.cands:
+            return self.cands[(aop, version)]
+        return self.reg.revision_for(aop, version)
+
+    def revision(self, rid: str) -> Revision:
+        for rev in self.cands.values():
+            if rev.revision_id == rid:
+                return rev
+        return self.reg.revision(rid)
+
+    def resolutions(self, bp: Blueprint) -> dict[str, int]:
+        out: dict[str, int] = {}
+        seen: set[tuple[str, int]] = set()
+
+        def go(b: Blueprint) -> None:
+            if (b.aop, b.version) in seen:
+                return
+            seen.add((b.aop, b.version))
+            for c in b.calls:
+                v = c["version"]
+                if c["compatible"]:
+                    v = self.resolve_compatible(b.aop, c["aop"], c["version"], b.version)
+                    out[f"{b.aop}.v{b.version}>{c['aop']}"] = v
+                callee = self.get(c["aop"], v)
+                if callee is not None:
+                    go(callee)
+
+        go(bp)
+        return out
+
+
+@dataclass
+class CaseResult:
+    case: str
+    ok: bool
+    detail: str
+    run_id: str | None = None
+
+
+@dataclass
+class PublishResult:
+    blueprint: Blueprint
+    commit: str
+    compatible: bool | None
+    incompatibility: list[str] = field(default_factory=list)
+    cases: list[CaseResult] = field(default_factory=list)
+    homologations: list[dict[str, Any]] = field(default_factory=list)
+    dependents_opened: list[str] = field(default_factory=list)
+
+
+class Studio:
+    def __init__(self, station: Any) -> None:
+        self.st = station
+
+    # -- drafts ------------------------------------------------------------------------------------
+    def draft_path(self, name: str) -> Path:
+        p = Path(name)
+        if p.suffix == ".aop" and p.exists():
+            return p
+        n = name.rsplit("/", 1)[-1].removesuffix(".aop")
+        return self.st.drafts / f"{n}.aop"
+
+    def compile(self, name: str, *, write: bool = True) -> CompileResult:
+        path = self.draft_path(name)
+        if not path.exists():
+            raise AopkbError(f"rascunho não encontrado: {path}")
+        text = path.read_text(encoding="utf-8")
+        reg = self.st.registry
+        res = compile_text(text, self.st.catalog(), CandidateSource(reg, self.st.trail),
+                           published=reg.all_latest(), distinct=reg.distinct_codes())
+        if write and res.text is not None and res.text != text:
+            path.write_text(res.text, encoding="utf-8")
+        cand = path.with_suffix(".candidato.blueprint.yaml")
+        if write and res.blueprint is not None:
+            cand.write_text(to_yaml(res.blueprint), encoding="utf-8")
+        elif write and cand.exists():
+            cand.unlink()
+        return res
+
+    def compare(self, name: str) -> dict[str, Any]:
+        res = self.compile(name)
+        if res.blueprint is None:
+            raise AopkbError("o rascunho não compila:\n" + res.render())
+        bp = res.blueprint
+        reg = self.st.registry
+        versions = [r["version"] for r in reg.rows(bp.aop) if r["version"] < bp.version] or [r["version"] for r in reg.rows(bp.aop)]
+        if not versions:
+            return {"origem": None, "diff": "", "resumo": ["AOP nova: sem versão de origem"]}
+        old = reg.get(bp.aop, max(versions))
+        assert old is not None
+        old_text, new_text = print_text(old)[0], res.text or ""
+        diff = "".join(difflib.unified_diff(old_text.splitlines(True), new_text.splitlines(True),
+                                            f"{old.ref}", f"rascunho {bp.ref}"))
+        old_steps = {self._fp(s): s for s in walk(old.body)}
+        new_steps = {self._fp(s): s for s in walk(bp.body)}
+        added = [s for k, s in new_steps.items() if k not in old_steps]
+        removed = [s for k, s in old_steps.items() if k not in new_steps]
+        summary = [f"passos novos: {len(added)}", f"passos retirados: {len(removed)}"]
+        for label, a, b in (("contrato", (old.inputs, old.outputs, old.optional_outputs, old.outcomes),
+                             (bp.inputs, bp.outputs, bp.optional_outputs, bp.outcomes)),
+                            ("escopo", old.resource_names, bp.resource_names),
+                            ("limites", old.limits_computed, bp.limits_computed),
+                            ("assinatura", old.signature, bp.signature)):
+            summary.append(f"{label}: {'igual' if a == b else 'mudou'}")
+        ok, why = compatibility(bp, old, self.st.catalog().vocab)
+        summary.append("compatível com a versão anterior" if ok else "incompatível: " + "; ".join(why))
+        return {"origem": old.ref, "diff": diff, "resumo": summary}
+
+    @staticmethod
+    def _fp(s: Any) -> str:
+        d = {k: v for k, v in s.__dict__.items() if k not in ("id", "line", "comment", "branches", "body", "reads")}
+        return json.dumps(d, sort_keys=True, default=str)
+
+    def open_version(self, ref: str, new_version: bool = False) -> Path:
+        r = parse_ref(ref)
+        bp = self.st.registry.get(r.aop, r.version)
+        if bp is None:
+            raise AopkbError(f"versão não publicada: {ref}")
+        if new_version:
+            bp.version = (self.st.registry.latest(r.aop) or r.version) + 1
+        path = self.draft_path(short_name(r.aop))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(print_text(bp)[0], encoding="utf-8")
+        meta = path.with_suffix(".origem.yaml")
+        meta.write_text(yaml.safe_dump({"origem": ref}), encoding="utf-8")
+        return path
+
+    # -- regression cases and test runs ---------------------------------------------------------------
+    def cases(self, aop: str) -> list[tuple[Path, dict[str, Any]]]:
+        dom, rest = aop.split(".", 1)
+        sub, name = rest.split("/", 1)
+        folder = self.st.base / "testes" / dom / sub / name
+        return [(p, yaml.safe_load(p.read_text(encoding="utf-8"))) for p in sorted(folder.glob("*.yaml"))]
+
+    async def run_case(self, case: dict[str, Any], source: CandidateSource, bp: Blueprint, actor: Actor) -> CaseResult:
+        from aopkb.harness.process import Harness
+
+        h = Harness(self.st, poll_interval=0.05)
+        try:
+            rep = await h.start(bp.aop, bp.version, dict(case.get("entradas") or {}), actor, mode=case.get("modo", "controlado"),
+                                supervision="excecao", test=True, source=source, resolutions=source.resolutions(bp))
+        except AopkbError as exc:
+            return CaseResult(case.get("caso", "?"), False, f"não iniciou: {exc}")
+        expect = case.get("espera") or {}
+        if rep.state != "concluida":
+            return CaseResult(case.get("caso", "?"), False, f"a execução ficou {rep.state}", rep.run_id)
+        if expect.get("desfecho") and rep.outcome != expect["desfecho"]:
+            return CaseResult(case.get("caso", "?"), False, f"desfecho {rep.outcome}, esperado {expect['desfecho']}", rep.run_id)
+        for path, want in (expect.get("saidas") or {}).items():
+            got = _path(rep.outputs, path)
+            if jsonutil.normalized(got) != jsonutil.normalized(want):
+                return CaseResult(case.get("caso", "?"), False, f"{path} = {got!r}, esperado {want!r}", rep.run_id)
+        return CaseResult(case.get("caso", "?"), True, "confere", rep.run_id)
+
+    async def run_cases(self, bp: Blueprint, source: CandidateSource, actor: Actor) -> list[CaseResult]:
+        return [await self.run_case(c, source, bp, actor) for _, c in self.cases(bp.aop)]
+
+    async def test(self, name: str, inputs: dict[str, Any] | None, actor: Actor, case: str | None = None) -> Any:
+        from aopkb.harness.process import Harness
+
+        res = self.compile(name)
+        if res.blueprint is None:
+            raise AopkbError("o rascunho não compila:\n" + res.render())
+        bp = res.blueprint
+        src = CandidateSource(self.st.registry, self.st.trail, [bp])
+        mode = "controlado"
+        if case:
+            run_id, call_id = case.split("/", 1)
+            started = [e for e in self.st.trail.events(run_id) if e.type == "call_started" and e.call_id == call_id]
+            if not started:
+                raise AopkbError(f"chamada não encontrada: {case}")
+            inputs = {k: v["v"] for k, v in started[0].data["inputs"].items()}
+            mode = self.st.trail.run_row(run_id)["data_mode"]
+        h = Harness(self.st, poll_interval=0.1)
+        return await h.start(bp.aop, bp.version, inputs or {}, actor, mode=mode, supervision="excecao", test=True,
+                             source=src, resolutions=src.resolutions(bp))
+
+    # -- publication ------------------------------------------------------------------------------------
+    def _require(self, actor: Actor, role: str, what: str) -> None:
+        if actor.role != role:
+            raise Refused(f"{what} pede o papel {role}; o papel ativo é {actor.role}", "papel")
+
+    async def publish(self, name: str, actor: Actor, *, proposals: list[str] | None = None,
+                      open_dependents: bool = False) -> PublishResult:
+        self._require(actor, "arquiteto", "publicar uma AOP")
+        res = self.compile(name)
+        if res.blueprint is None:
+            raise AopkbError("o rascunho não compila:\n" + res.render())
+        bp = res.blueprint
+        reg = self.st.registry
+        latest = reg.latest(bp.aop)
+        expected = (latest or 0) + 1
+        if bp.version != expected:
+            raise AopkbError(f"a próxima versão de {bp.aop} é {expected}; o rascunho declara {bp.version}")
+        self.check_signature_policy(bp, "publicar")
+        props = list(proposals or [])
+        if props:
+            from aopkb.learning.proposals import Proposals
+            Proposals(self.st).check_publishable(props, bp)
+        compatible, why = None, []
+        if latest:
+            old = reg.get(bp.aop, latest)
+            assert old is not None
+            compatible, why = compatibility(bp, old, self.st.catalog().vocab)
+        src = CandidateSource(reg, self.st.trail, [bp])
+        cases = await self.run_cases(bp, src, actor)
+        failed = [c for c in cases if not c.ok]
+        if failed:
+            raise AopkbError("casos de regressão falharam:\n" + "\n".join(f"- {c.case}: {c.detail}" for c in failed))
+        pub = Publisher(reg)
+        commit = pub.publish_aop(bp, user=actor.user or "", role=actor.role or "", proposals=props,
+                                 summary=f"{bp.name} — versão {bp.version}")
+        result = PublishResult(bp, commit, compatible, why, cases)
+        # the publisher's own compatible calls resolve as the compiler resolved them
+        for c in bp.calls:
+            if c["compatible"]:
+                v = reg.resolve_compatible(bp.aop, c["aop"], c["version"])
+                pub.record_homologation(bp, c["aop"], v, True, [x.case for x in cases], "publicação do chamador")
+                result.homologations.append({"chamador": bp.ref, "chamada": c["aop"], "resolvida": v, "ok": True})
+        if compatible:
+            result.homologations += await self.homologate(bp, actor, pub)
+        if props:
+            from aopkb.learning.proposals import Proposals
+            Proposals(self.st).mark_published(props, bp.ref, commit, actor)
+        if open_dependents:
+            for d in reg.callers(bp.aop):
+                if d["mode"] == "fixa" and d["version"] == reg.latest(d["aop"]):
+                    path = self.open_version(f"{d['aop']}.v{d['version']}", new_version=True)
+                    text = path.read_text(encoding="utf-8").replace(f"{bp.aop}.v{latest}", f"{bp.aop}.v{bp.version}")
+                    path.write_text(text, encoding="utf-8")
+                    result.dependents_opened.append(str(path))
+        return result
+
+    async def homologate(self, callee: Blueprint, actor: Actor, pub: Publisher) -> list[dict[str, Any]]:
+        """Homologates a compatible new version for every caller with a compatible call (registry §3)."""
+        reg = self.st.registry
+        out = []
+        latest_callers: dict[str, int] = {}
+        for c in reg.callers(callee.aop):
+            if c["mode"] == "compativel":
+                latest_callers[c["aop"]] = max(latest_callers.get(c["aop"], 0), c["version"])
+        for caller_aop, caller_v in latest_callers.items():
+            caller = reg.get(caller_aop, caller_v)
+            assert caller is not None
+            src = CandidateSource(reg, self.st.trail, [], resolve_override={callee.aop: callee.version})
+            text = print_text(caller)[0]
+            comp = compile_text(text, self.st.catalog(), src, published=[b for b in reg.all_latest() if b.aop != caller.aop],
+                                distinct=reg.distinct_codes())
+            if comp.blueprint is None:
+                detail = "o chamador não compila com a nova versão"
+                pub.record_homologation(caller, callee.aop, callee.version, False, [], detail)
+                out.append({"chamador": caller.ref, "chamada": callee.aop, "resolvida": callee.version, "ok": False,
+                            "detalhe": detail})
+                continue
+            cases = await self.run_cases(caller, src, actor)
+            ok = all(c.ok for c in cases)
+            detail = "; ".join(f"{c.case}: {c.detail}" for c in cases if not c.ok) or "casos conferem"
+            pub.record_homologation(caller, callee.aop, callee.version, ok, [c.case for c in cases], detail)
+            out.append({"chamador": caller.ref, "chamada": callee.aop, "resolvida": callee.version, "ok": ok, "detalhe": detail,
+                        "casos": [c.case for c in cases]})
+        return out
+
+    def check_signature_policy(self, bp: Blueprint, purpose: str) -> None:
+        sup = self.st.catalog().supervision.get(bp.domain, {})
+        minimum = (sup.get("assinatura_minima") or {}).get(purpose)
+        if not minimum:
+            return
+        sig = bp.signature
+        if int(sig.get("fnf", 0)) < int(minimum.get("fnf", 4)):
+            raise Refused(f"a assinatura de {bp.ref} tem FNF-{sig.get('fnf')}; o mínimo para {purpose} é FNF-{minimum.get('fnf')}",
+                          "assinatura")
+        missing = set(minimum.get("extensoes") or []) - set(sig.get("extensions") or [])
+        if missing:
+            raise Refused(f"a assinatura de {bp.ref} não certifica {', '.join(sorted(missing))}, exigidas para {purpose}",
+                          "assinatura")
+
+    def distinct(self, code: str, justification: str, actor: Actor) -> None:
+        self._require(actor, "arquiteto", "declarar um par distinto")
+        if not justification.strip():
+            raise AopkbError("a justificativa é obrigatória")
+        Publisher(self.st.registry).declare_distinct(code, justification, actor.user or "", actor.role or "")
+
+    # -- local adjustment (HUM-04) --------------------------------------------------------------------------
+    def adjust(self, run_id: str, call_id: str, line: int, instruction: str, justification: str, actor: Actor) -> Event:
+        trail = self.st.trail
+        events = trail.events(run_id)
+        if any(e.type in ("run_finished", "run_failed") for e in events):
+            raise Refused("a execução já terminou", "estado")
+        from aopkb.harness.process import Harness
+
+        calls = Harness(self.st).subtree(run_id, call_id)
+        target_call, step = None, None
+        for cid in sorted(calls):
+            started = [e for e in events if e.type == "call_started" and e.call_id == cid]
+            if not started:
+                continue
+            rev = self.revision_in_force(events, cid, started[0].revision_id or "")
+            s = rev.blueprint.find_line(line)
+            if s is not None and not any(e.type == "step_started" and e.call_id == cid and e.step_id == s.id for e in events) \
+                    and not any(e.type == "call_finished" and e.call_id == cid for e in events):
+                target_call, step, base_rev = cid, s, rev
+                break
+        if step is None or target_call is None:
+            raise Refused(f"não há passo pendente na linha {line} em {call_id}", "estado")
+        if not step.adjustable_by or (step.instruction is None and step.objective is None):
+            raise Refused(f"o passo da linha {line} não é ajustável", "ajuste")
+        level = base_rev.blueprint.alcadas.get(step.adjustable_by, {})
+        if actor.role not in level.get("roles", []):
+            raise Refused(f"a alçada {step.adjustable_by} pede {', '.join(level.get('roles', []))}; o papel ativo é {actor.role}",
+                          "alcada")
+        if "\n" in instruction or not instruction.strip():
+            raise AopkbError("a nova instrução é uma linha de texto")
+        if not justification.strip():
+            raise AopkbError("a justificativa é obrigatória")
+        old_instruction = step.instruction if step.instruction is not None else step.objective
+        if instruction == old_instruction:
+            raise AopkbError("a nova instrução é igual à atual")
+        new_bp = from_yaml(to_yaml(base_rev.blueprint))
+        ns = new_bp.step(step.id)
+        if ns.instruction is not None:
+            ns.instruction = instruction
+        else:
+            ns.objective = instruction
+        text, lines = print_text(new_bp)
+        for s in walk(new_bp.body):
+            s.line = lines.get(s.id, s.line)
+        comp = compile_text(text, self.st.catalog(), CandidateSource(self.st.registry, trail),
+                            published=[b for b in self.st.registry.all_latest() if b.aop != new_bp.aop],
+                            distinct=self.st.registry.distinct_codes())
+        if comp.blueprint is None:
+            raise AopkbError("a revisão ajustada não compila:\n" + comp.render())
+        adjusted = comp.blueprint
+        a_obj, b_obj = json.loads(json.dumps(_strip(to_yaml(adjusted)))), json.loads(json.dumps(_strip(to_yaml(base_rev.blueprint))))
+        if _diff_paths(a_obj, b_obj) - {f"step:{step.id}:instruction", f"step:{step.id}:objective"}:
+            raise AopkbError("o ajuste mudaria mais que a instrução do passo")
+        y = to_yaml(adjusted)
+        rev = Revision(revision_id(y), adjusted, comp.text or text, origin="ajuste_local", base=base_rev.revision_id)
+        trail.put_revision(rev)
+        return trail.append(Event("local_adjustment", run_id=run_id, call_id=target_call, step_id=step.id, line=step.line,
+                                  revision_id=rev.revision_id, actor=actor.to_obj(), data={
+                                      "revision_id": rev.revision_id, "previous_revision": base_rev.revision_id,
+                                      "from_step": step.id, "level": step.adjustable_by, "justification": justification,
+                                      "before": old_instruction, "after": instruction}))
+
+    def revision_in_force(self, events: list[Event], call_id: str, rid: str) -> Revision:
+        adj = [e for e in events if e.type == "local_adjustment" and e.call_id == call_id]
+        rid = adj[-1].data["revision_id"] if adj else rid
+        rev = self.st.trail.get_revision(rid)
+        if rev is None:
+            raise AopkbError(f"revisão não encontrada: {rid}")
+        return rev
+
+    # -- draft from instructions (AUT-01) -----------------------------------------------------------------------
+    async def draft_from_instructions(self, instructions: str, domain: str, name: str, answers: list[str], actor: Actor,
+                                      mode: str = "ao_vivo") -> dict[str, Any]:
+        self._require(actor, "arquiteto", "rascunhar a partir de instruções")
+        cat = self.st.catalog()
+        if domain.split(".", 1)[0] not in cat.domains:
+            raise AopkbError(f"domínio desconhecido: {domain}")
+        if "." not in domain:
+            raise AopkbError("informe o domínio com o subdomínio: --dominio dominio.subdominio")
+        aop = f"{domain}/{name}"
+        if any(r["aop"] == aop for r in self.st.registry.rows()):
+            raise AopkbError(f"{aop} já está publicada; uma nova versão começa por aop abrir")
+        path = self.draft_path(name)
+        qfile = path.with_suffix(".perguntas.yaml")
+        questions = yaml.safe_load(qfile.read_text(encoding="utf-8")) if qfile.exists() else []
+        context = {
+            "aop": aop, "instrucoes": instructions,
+            "perguntas_e_respostas": [{"pergunta": q, "resposta": a} for q, a in zip(questions or [], answers, strict=False)],
+            "gramatica": GRAMMAR_SUMMARY,
+            "tipos": {n: t.kind for n, t in cat.vocab.types.items()},
+            "campos": {n: str(f.tipo) for n, f in cat.vocab.fields.items()},
+            "integracoes": {n: {"efeito": s.efeito, "recurso": s.recurso, "entradas": {k: str(v) for k, v in s.entradas.items()},
+                                "saidas": {k: str(v) for k, v in s.saidas.items()}} for n, s in cat.integrations.items()},
+            "recursos": list(cat.resources), "guardrails": list(cat.contracts.guardrails),
+            "exemplos": [r["text"] for r in self.st.registry.rows() if r["domain"] == domain.split(".", 1)[0]][-2:],
+        }
+        model = self.st.model_port()
+        spec = IntegrationSpec(name="modelo.redigir_rascunho_aop", via="modelo", efeito="model", acesso="leitura", recurso="modelo",
+                               saidas={"perguntas": parse_type("Lista[Texto]"), "rascunho": parse_type("Texto?")})
+        objective = ("Escreva o rascunho da AOP em Português Estruturado. Se faltar uma condição, um dado ou um caminho "
+                     "de exceção nas instruções, devolva só perguntas e nenhum rascunho.")
+        req = ActionRequest(integration=spec, inputs=context, timeout=180, idempotency_key=f"rascunho:{aop}", data_mode=mode,
+                            actor=actor, instruction=objective, output_schema={"perguntas": "Lista[Texto]", "rascunho": "Texto?"})
+        obs = await model.invoke(req)
+        if obs.result != "ok" or not obs.output:
+            raise AopkbError(f"o modelo não respondeu: {obs.reason}")
+        out = obs.output
+        if out.get("perguntas") and not out.get("rascunho"):
+            qfile.write_text(yaml.safe_dump(list(questions or []) + list(out["perguntas"]), allow_unicode=True), encoding="utf-8")
+            return {"perguntas": out["perguntas"], "rascunho": None}
+        draft = str(out.get("rascunho") or "")
+        path.write_text(draft, encoding="utf-8")
+        res = self.compile(name)
+        if res.blueprint is None:
+            req.inputs = dict(context, rascunho_anterior=draft, erros=res.render())
+            obs = await model.invoke(req)
+            if obs.result == "ok" and obs.output and obs.output.get("rascunho"):
+                path.write_text(str(obs.output["rascunho"]), encoding="utf-8")
+                res = self.compile(name)
+        if res.blueprint is None:
+            path.with_suffix(".erros.txt").write_text(res.render(), encoding="utf-8")
+        return {"perguntas": [], "rascunho": str(path), "compila": res.blueprint is not None, "erros": res.render()}
+
+
+GRAMMAR_SUMMARY = (
+    "Cabeçalho: aop, versao, nome, descricao, [compartilhada, canais], entradas, saidas, [saidas_condicionais, desfechos "
+    "(nome (recusa|encaminhado))], recursos, [guardrails, invariantes, alcadas, agencia], limites (tempo_maquina, "
+    "espera_humana, chamadas_de_modelo). Corpo após 'passos:' com recuo de dois espaços. Instruções: campo = executar "
+    "<integração>: com/instrucao/pre_condicao/pos_condicao/ajustavel/tentativas/prazo/ao_esgotar; campo = buscar; "
+    "campo = calcular <função> com a = x; campo = chamar dominio.sub/nome.vN[+] com a = x; solicitar a <papel|"
+    "solicitante|atendente>: pergunta/mostrar/campos/escolher_de/alcada/prazo/ao_expirar; confirmar com solicitante:; "
+    "se/senao se/senao; escolher conforme x: quando v: ... outro:; repetir ate c, no maximo N vezes:; lista = para cada i "
+    "em l, no maximo N itens[, em paralelo ate K]: ... coletar x; checkpoint \"n\"; devolver a; encerrar como d. "
+    "Expressões: ==, !=, <, <=, >, >=, em, e, ou, nao, vazio(x), tamanho(x); sem aritmética.")
+
+
+def _path(outputs: dict[str, Any], path: str) -> Any:
+    parts = path.split(".")
+    root = outputs.get(parts[0])
+    value = root.get("v") if isinstance(root, dict) and "v" in root else root
+    for p in parts[1:]:
+        if isinstance(value, list) and p.isdigit():
+            value = value[int(p)] if int(p) < len(value) else None
+        elif isinstance(value, dict):
+            value = value.get(p)
+        else:
+            return None
+    return value
+
+
+def _strip(y: str) -> dict[str, Any]:
+    d = yaml.safe_load(y)
+    d.pop("source", None)
+    return d
+
+
+def _diff_paths(a: Any, b: Any, prefix: str = "") -> set[str]:
+    """Keys that differ, named by step id when inside a step."""
+    out: set[str] = set()
+    if isinstance(a, dict) and isinstance(b, dict):
+        sid = a.get("id") if "kind" in a else None
+        for k in set(a) | set(b):
+            if k == "line":
+                continue
+            if sid and a.get(k) != b.get(k) and not isinstance(a.get(k), list | dict):
+                out.add(f"step:{sid}:{k}")
+            else:
+                out |= _diff_paths(a.get(k), b.get(k), f"{prefix}.{k}")
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for x, y in zip(a, b, strict=True):
+            out |= _diff_paths(x, y, prefix)
+    elif a != b:
+        out.add(prefix)
+    return out
+
+
+__all__ = ["AopSyntaxError", "CandidateSource", "Studio", "read"]

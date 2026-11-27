@@ -14,6 +14,9 @@ empresas:
   - {cnpj: "33221144000127", razao_social: Comércio Extra Teste Ltda, natureza_juridica: "206-2", natureza_descricao: Sociedade Empresária Limitada, situacao: ATIVA, data_abertura: "2012-04-04", municipio: SAO PAULO, uf: SP, socios: [{nome: Vera Extra Moura, qualificacao: Sócio-Administrador}]}
 
 solicitacoes:
+  "2026-11-29":
+    - {id: S-0091, cnpj_informado: "31.415.926/0001-71", razao_social_informada: Ferragens Boa Vista Ltda, gerente_comercial: gc.marina, documentos: [contrato_social, cartao_cnpj, documento_socios, comprovante_endereco]}
+    - {id: S-0092, cnpj_informado: "27.182.818/0001-29", razao_social_informada: Padaria Nova Era, gerente_comercial: gc.renato, documentos: [requerimento_empresario, cartao_cnpj, documento_titular, comprovante_endereco]}
   "2026-11-30":
     - {id: S-0101, cnpj_informado: "31.415.926/0001-71", razao_social_informada: Ferragens Boa Vista Ltda, gerente_comercial: gc.marina, documentos: [contrato_social, cartao_cnpj, documento_socios, comprovante_endereco]}
     - {id: S-0102, cnpj_informado: "27.182.818/0001-29", razao_social_informada: Padaria Nova Era, gerente_comercial: gc.renato, documentos: [requerimento_empresario, cartao_cnpj, documento_titular]}

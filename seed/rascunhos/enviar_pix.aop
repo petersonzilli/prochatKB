@@ -1,0 +1,52 @@
+aop: pagamentos.pix/enviar_pix
+versao: 1
+nome: Enviar Pix
+descricao: Transfere por Pix um valor de uma conta do cliente para um destinatário, com confirmação.
+canais: processo, conversa
+entradas: cliente_id, conta_origem, destinatario_informado, valor
+saidas: comprovante_pix
+desfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa)
+recursos: simbanco.dict, simbanco.pix, simbanco.contas
+invariantes:
+  valor_positivo: valor > 0
+limites:
+  tempo_maquina: 3min
+  espera_humana: 10min
+  chamadas_de_modelo: 0
+
+passos:
+  destinatario = chamar pagamentos.pix/identificar_destinatario.v1 com cliente_id = cliente_id, destinatario_informado = destinatario_informado
+
+  # Limite em vigor para a conta, o valor e o horário, conforme a política de Pix do banco.
+  limite = executar pix.consultar_limite:
+    com: conta = conta_origem, valor = valor
+    tentativas: 2
+    prazo: 10s
+
+  se nao limite.dentro_do_limite:
+    encerrar como limite_excedido
+
+  saldo = executar contas.consultar_saldo:
+    com: conta = conta_origem
+    tentativas: 2
+    prazo: 10s
+
+  se saldo.disponivel < valor:
+    encerrar como saldo_insuficiente
+
+  confirmar com solicitante:
+    mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido
+    autenticar: sim
+    prazo: 5min
+    ao_expirar: encerrar como nao_confirmado
+    ao_recusar: encerrar como cancelado
+
+  # Efetivar a transferência. Limite e saldo são conferidos de novo, com valores atuais.
+  comprovante_pix = executar pix.efetivar:
+    com: conta = conta_origem, chave = destinatario.chave, valor = valor
+    pre_condicao: limite.dentro_do_limite e saldo.disponivel >= valor
+    pos_condicao: comprovante_pix.valor == valor
+    tentativas: 1
+    prazo: 20s
+
+  devolver comprovante_pix

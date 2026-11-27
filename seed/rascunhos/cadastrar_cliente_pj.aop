@@ -1,0 +1,142 @@
+aop: cadastros.pj/cadastrar_cliente_pj
+versao: 1
+nome: Cadastrar cliente PJ
+descricao: Valida a empresa na Receita, confere documentos e listas restritivas e cadastra o cliente PJ solicitado pelo gerente comercial.
+entradas: solicitacao
+saidas: resultado_cadastro
+saidas_condicionais: atendimento_pedidos
+desfechos: cnpj_invalido (recusa), empresa_inapta (recusa), encaminhado_ao_manual (encaminhado), encaminhado_ao_compliance (encaminhado)
+recursos: skills.cadastros, receita.cnpjota, simbanco.listas, simbanco.cadastro, simbanco.gerentes, simbanco.comunicacao, processo_manual, modelo
+guardrails: sem_dados_pessoais_em_texto_gerado
+alcadas:
+  escolher_checklist: operador
+  decidir_lista_restritiva: operador
+  ajustar_parecer: operador
+  autorizar_pedido_complementar: operador
+  autorizar_extensao: operador + gerente
+agencia:
+  emergente: permitida
+  capacidades: receita.pesquisar_cnpj, receita.consultar_cnpj, manual.entregar_caso
+  autorizacao: autorizar_extensao
+  investigacao: tempo_maquina 10min, chamadas_de_modelo 20, acoes 30
+limites:
+  tempo_maquina: 40min
+  espera_humana: 72h
+  chamadas_de_modelo: 16
+
+passos:
+  # Validar o CNPJ e a situação na Receita. Trecho compartilhado com o Back Office Transacional.
+  cliente = chamar cadastros.comum/validar_cliente_pj.v1+ com cnpj_informado = solicitacao.cnpj_informado
+
+  # Guardar o comprovante de inscrição como evidência do cadastro.
+  comprovante = executar receita.emitir_comprovante:
+    com: cnpj = cliente.cnpj
+    pos_condicao: comprovante.cnpj == cliente.cnpj
+    tentativas: 2
+    prazo: 2min
+
+  # Cada natureza jurídica pede um checklist de documentos. Regras aprendidas entram como valores.
+  escolher conforme cliente.natureza_juridica:
+    quando "206-2":  # Sociedade Empresária Limitada
+      checklist = ltda
+    quando "213-5":  # Empresário (Individual)
+      checklist = empresario_individual
+    outro:
+      # Uma natureza jurídica sem checklist não é erro: é uma pergunta para a operação.
+      solicitar a operador:
+        pergunta: "Esta natureza jurídica ainda não tem checklist aprovado. Qual checklist aplicar?"
+        mostrar: cliente.razao_social, cliente.natureza_juridica, cliente.natureza_descricao
+        campos: checklist_escolhido, justificativa
+        alcada: escolher_checklist
+        prazo: 24h
+        ao_expirar: seguir com checklist_escolhido = manual, justificativa = "Prazo de orientação vencido."
+
+      se checklist_escolhido == manual:
+        protocolo = executar manual.entregar_caso:
+          com: caso = solicitacao, evidencias = comprovante, motivo = justificativa
+          tentativas: 3
+          prazo: 30s
+
+        encerrar como encaminhado_ao_manual
+
+      checklist = checklist_escolhido
+
+  pendencias = calcular conferir_documentos com solicitacao = solicitacao, checklist = checklist, quadro = cliente.quadro_societario
+
+  # Triagem de listas restritivas da empresa e dos sócios.
+  ocorrencias = executar listas.triar:
+    com: cnpj = cliente.cnpj, quadro = cliente.quadro_societario
+    tentativas: 3
+    prazo: 30s
+
+  se nao vazio(ocorrencias):
+    solicitar a operador:
+      pergunta: "A triagem encontrou correspondência em lista restritiva. Confirme se é a mesma pessoa ou empresa."
+      mostrar: ocorrencias
+      campos: decisao_lista, justificativa_lista
+      alcada: decidir_lista_restritiva
+      prazo: 24h
+      ao_expirar: seguir com decisao_lista = encaminhar_compliance, justificativa_lista = "Prazo de análise vencido."
+
+    se decisao_lista == encaminhar_compliance:
+      protocolo_compliance = executar manual.entregar_caso:
+        com: caso = solicitacao, evidencias = ocorrencias, motivo = justificativa_lista
+        tentativas: 3
+        prazo: 30s
+
+      encerrar como encaminhado_ao_compliance
+
+  # Registrar o cliente no sistema cadastral. A chave de idempotência evita registro em dobro.
+  registro = executar cadastros.registrar_cliente_pj:
+    com: cliente = cliente, checklist = checklist, solicitacao = solicitacao
+    pos_condicao: registro.cnpj == cliente.cnpj
+    tentativas: 3
+    prazo: 30s
+
+  resumo_cliente = calcular resumir_cliente com cliente = cliente, checklist = checklist, pendencias = pendencias
+
+  # Pedidos em texto livre nas observações: entender, avaliar e, se cabível, atender com autorização.
+  se nao vazio(solicitacao.observacoes):
+    pedidos = interpretar solicitacao.observacoes:
+      objetivo: "Identificar pedidos do solicitante além do cadastro, sem executar nenhum deles."
+      como: PedidosComplementares
+      tentativas: 2
+      prazo: 1min
+
+    avaliacao_pedidos = avaliar pedidos:
+      objetivo: "Decidir se os pedidos podem ser atendidos dentro das regras de cadastro e de sigilo."
+      criterios: politica_pedidos_complementares
+      decisoes: atender, recusar
+      com: resumo_cliente = resumo_cliente
+      tentativas: 2
+      prazo: 1min
+
+    se avaliacao_pedidos.decisao == atender:
+      atendimento_pedidos = planejar:
+        objetivo: "Atender os pedidos complementares aprovados na avaliação."
+        com: pedidos = pedidos, resumo_cliente = resumo_cliente, comprovante = comprovante
+        devolve: atendimento_pedidos
+        capacidades: gerentes.localizar_responsavel, comunicacao.enviar_documento_interno
+        autorizacao: autorizar_pedido_complementar
+        limites: tempo_maquina 5min, chamadas_de_modelo 4
+        prazo: 24h
+        ao_recusar: seguir com atendimento_pedidos = nao_atendido
+        ao_expirar: seguir com atendimento_pedidos = nao_atendido
+
+  # Parecer curto para o gerente comercial, sem nomes de pessoas.
+  parecer = executar modelo.redigir_parecer_cadastral:
+    com: resumo_cliente = resumo_cliente
+    instrucao: "Escreva em até três frases o parecer do cadastro desta empresa para o gerente comercial: situação na Receita, checklist aplicado e pendências documentais. Use só os dados recebidos e não cite nomes de pessoas."
+    ajustavel: ajustar_parecer
+    tentativas: 2
+    prazo: 1min
+
+  # Avisar o gerente comercial que o cadastro foi concluído.
+  aviso = executar comunicacao.notificar_gerente:
+    com: solicitacao = solicitacao, parecer = parecer, registro = registro
+    pos_condicao: aviso.entregue
+    tentativas: 3
+    prazo: 30s
+
+  resultado_cadastro = calcular montar_resultado_cadastro com cliente = cliente, registro = registro, checklist = checklist, pendencias = pendencias, parecer = parecer
+  devolver resultado_cadastro

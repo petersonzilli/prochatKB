@@ -1,0 +1,3 @@
+# Respostas roteirizadas do modelo determinístico (modo controlado), por integração e entradas.
+# Sem regra correspondente, o responder usa a resposta padrão de cada integração.
+regras: []

@@ -1,0 +1,28 @@
+aop: cadastros.pj/processar_fila_cadastro_pj
+versao: 1
+nome: Processar fila de cadastro PJ
+descricao: Lê as solicitações de cadastro de empresas pendentes na data e cadastra cada uma, em paralelo.
+entradas: data_referencia
+saidas: resultados
+recursos: simbanco.cadastro, skills.cadastros, receita.cnpjota, simbanco.listas, simbanco.gerentes, simbanco.comunicacao, processo_manual, modelo
+guardrails: sem_dados_pessoais_em_texto_gerado
+limites:
+  tempo_maquina: 10h
+  espera_humana: 72h
+  chamadas_de_modelo: 800
+
+passos:
+  # Ler as solicitações pendentes enviadas pelos gerentes comerciais.
+  solicitacoes = executar cadastros.listar_solicitacoes:
+    com: data = data_referencia
+    tentativas: 3
+    prazo: 30s
+
+  # A fila fica fechada antes dos cadastros.
+  checkpoint "fila_lida"
+
+  resultados = para cada solicitacao em solicitacoes, no maximo 50 itens, em paralelo ate 4:
+    resultado_cadastro = chamar cadastros.pj/cadastrar_cliente_pj.v1+ com solicitacao = solicitacao
+    coletar resultado_cadastro
+
+  devolver resultados

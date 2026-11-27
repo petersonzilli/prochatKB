@@ -108,7 +108,7 @@ class AoVivo:
                     r = await client.get(url, params={k: _q(v) for k, v in body.items()} if mode == "query" else None,
                                          headers=headers)
                 else:
-                    r = await client.post(url, content=json.dumps(dict(body, chave=key), default=str), headers={
+                    r = await client.post(url, content=json.dumps(dict(body, chave_idempotencia=key), default=str), headers={
                         **headers, "Content-Type": "application/json"})
         except httpx.TimeoutException:
             return Reply("indisponivel", status=504, reason="o sistema não respondeu no prazo")
@@ -151,6 +151,8 @@ class AoVivo:
             return Reply("indisponivel", status=504, reason="o site não respondeu no prazo")
         except httpx.HTTPError as exc:
             return Reply("indisponivel", status=503, reason=f"site indisponível: {exc}")
+        if r.status_code >= 500:
+            return Reply("indisponivel", status=503, reason=f"o site respondeu {r.status_code}")
         if r.status_code == 403 or "Verificação de acesso" in text:
             return Reply("assistencia", status=428, reason="verificacao_de_acesso", resume_point={"url": base + path})
         return r.status_code, text, base + path

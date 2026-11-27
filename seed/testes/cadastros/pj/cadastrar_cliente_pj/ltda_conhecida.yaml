@@ -1,0 +1,8 @@
+caso: ltda_conhecida
+aop: cadastros.pj/cadastrar_cliente_pj
+entradas:
+  solicitacao: {id: S-0091, data: "2026-11-29", cnpj_informado: "31.415.926/0001-71", razao_social_informada: Ferragens Boa Vista Ltda, gerente_comercial: gc.marina, documentos: [contrato_social, cartao_cnpj, documento_socios, comprovante_endereco]}
+modo: controlado
+espera:
+  desfecho: concluido
+  saidas: {resultado_cadastro.checklist: ltda, resultado_cadastro.razao_social: Ferragens Boa Vista Ltda}

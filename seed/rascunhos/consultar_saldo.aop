@@ -1,0 +1,20 @@
+aop: contas.saldos/consultar_saldo
+versao: 1
+nome: Consultar saldo
+descricao: Informa o saldo disponível de uma conta do cliente, com o instante da consulta.
+canais: processo, conversa
+entradas: conta
+saidas: saldo
+recursos: simbanco.contas
+limites:
+  tempo_maquina: 30s
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  saldo = executar contas.consultar_saldo:
+    com: conta = conta
+    tentativas: 2
+    prazo: 10s
+
+  devolver saldo

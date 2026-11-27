@@ -49,9 +49,18 @@ class Controlado:
         self.folder = folder
         self.manual_dir = manual_dir
         self.lock = threading.RLock()
-        self.data: dict[str, Any] = yaml.safe_load((folder / "dados.yaml").read_text(encoding="utf-8")) if (
-            folder / "dados.yaml").exists() else {}
+        self._data: dict[str, Any] = {}
+        self._mtime = -1.0
         self.state_path = folder / "estado.json"
+
+    @property
+    def data(self) -> dict[str, Any]:
+        path = self.folder / "dados.yaml"
+        mtime = path.stat().st_mtime if path.exists() else 0.0
+        if mtime != self._mtime:
+            self._data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+            self._mtime = mtime
+        return self._data
 
     # -- state ------------------------------------------------------------------------
     def state(self) -> dict[str, Any]:

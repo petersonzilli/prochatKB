@@ -145,3 +145,22 @@ def test_wrong_role_answer_is_refused(tmp_path: Path) -> None:
     assert rep2.state == "aguardando"
     rejected = [e for e in trail.events(rep.run_id) if e.type == "answer_rejected"]
     assert rejected and "alçada" in rejected[0].data["reason"]
+
+
+def test_replay_matches_without_contacting_anything(tmp_path: Path) -> None:
+    from aopkb.replay.engine import replay
+
+    cat, src, port, trail, ex = build(tmp_path)
+    rep = asyncio.run(ex.start(aop="cadastros.pj/processar_fila_cadastro_pj", version=1,
+                               inputs={"data_referencia": "2026-11-30"}, actor=ANA))
+    for p in rep.pending:
+        values = ({"checklist_escolhido": "sociedade_anonima", "justificativa": "S.A."} if "checklist" in p.reason
+                  else {"decisao_lista": "falso_positivo", "justificativa_lista": "Homônimo"})
+        trail.append(Event("answer_submitted", run_id=rep.run_id, call_id=p.call_id, step_id=p.step_id,
+                           iteration=p.iteration, actor=ANA.to_obj(), data={"values": values}))
+    asyncio.run(ex.conduct(rep.run_id))
+    calls_before = len(port.calls)
+    res = asyncio.run(replay(trail, rep.run_id, LocalFunctions()))
+    assert len(port.calls) == calls_before
+    assert res.matches, [s for s in res.steps if s.status != "confere"][:5]
+    assert res.counts().get("confere", 0) > 20

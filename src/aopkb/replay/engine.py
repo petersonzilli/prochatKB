@@ -1,0 +1,306 @@
+"""Replay (trail §9): reapplies an execution's logic over what was recorded and
+compares step by step. Contacts no system, site or model; never imports
+adapters, the gateway or agency (R5). Local functions are injected."""
+
+from __future__ import annotations
+
+import asyncio
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from aopkb.core import jsonutil
+from aopkb.core.contracts import Contracts
+from aopkb.core.events import Actor, Event
+from aopkb.core.ports import ActionRequest, Functions, Observation, Revision, StepObserver
+from aopkb.executor.engine import Decider, Executor
+from aopkb.trail.store import Trail
+
+OPENINGS = ("interrupt_opened", "confirmation_requested", "step_paused", "assistance_requested", "gate_opened",
+            "authorization_requested")
+ACTS = ("answer_submitted", "confirmation_given", "confirmation_refused", "retry_requested", "assistance_finished",
+        "gate_released", "authorization_granted", "authorization_refused", "plan_revision_requested",
+        "gap_diagnosis_requested")
+PRESEED = ("local_adjustment", "supervision_changed")
+
+
+@dataclass
+class StepCompare:
+    call_id: str
+    step_id: str
+    iteration: str
+    line: int | None
+    status: str  # confere | diverge | outra_versao | em_aberto
+    detail: str = ""
+
+
+@dataclass
+class ReplayResult:
+    run_id: str
+    steps: list[StepCompare] = field(default_factory=list)
+    outcome_recorded: str | None = None
+    outcome_replayed: str | None = None
+    state_recorded: str = ""
+    state_replayed: str = ""
+    error: str | None = None
+
+    @property
+    def matches(self) -> bool:
+        return self.error is None and not any(s.status == "diverge" for s in self.steps) and (
+            self.outcome_recorded == self.outcome_replayed)
+
+    def counts(self) -> dict[str, int]:
+        out: dict[str, int] = defaultdict(int)
+        for s in self.steps:
+            out[s.status] += 1
+        return dict(out)
+
+
+class ReplayTrail(Trail):
+    """In-memory trail that keeps the original identifiers and releases human acts
+    right after the opening event they answered."""
+
+    def __init__(self, original: Trail, run_id: str) -> None:
+        super().__init__(None)
+        self.original = original
+        self.orig_run_id = run_id
+        self.orig_calls = {(c["parent_call"], c["step_id"], c["iteration"] or "", c["item"]): c["call_id"]
+                           for c in original.call_rows(run_id)}
+        self.extra = 0
+        events = original.events(run_id)
+        self.acts_after: dict[tuple[Any, ...], list[Event]] = defaultdict(list)
+        occurrences: dict[tuple[Any, ...], int] = defaultdict(int)
+        last_open_in_call: dict[str | None, tuple[Any, ...]] = {}
+        last_open_at: dict[tuple[Any, ...], tuple[Any, ...]] = {}
+        for e in events:
+            if e.type in OPENINGS:
+                base = (e.type, e.call_id, e.step_id, e.iteration)
+                occurrences[base] += 1
+                key = base + (occurrences[base],)
+                last_open_in_call[e.call_id] = key
+                last_open_at[(e.call_id, e.step_id, e.iteration)] = key
+            elif e.type in ACTS:
+                key = last_open_at.get((e.call_id, e.step_id, e.iteration)) if e.step_id else None
+                key = key or last_open_in_call.get(e.call_id)
+                if key is None and e.call_id is None:
+                    key = next(reversed(last_open_in_call.values()), None) if last_open_in_call else None
+                if key is not None:
+                    self.acts_after[key].append(e)
+        self.preseed = [e for e in events if e.type in PRESEED]
+        self.seen: dict[tuple[Any, ...], int] = defaultdict(int)
+        for rev in original.revisions():
+            r = original.get_revision(rev["revision_id"])
+            if r is not None:
+                self.put_revision(r)
+
+    def new_run(self, data: dict[str, Any]) -> str:
+        with self.tx() as db:
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (self.orig_run_id, 1, data["aop"], data["version"], jsonutil.dumps(data.get("inputs", {})),
+                        jsonutil.dumps(data.get("actor")), data.get("channel", "processo"), data.get("data_mode"),
+                        data.get("supervision"), data.get("conversation_id"), 1 if data.get("test") else 0,
+                        data.get("domain"), datetime.now(UTC).isoformat()))
+        return self.orig_run_id
+
+    def new_call(self, run_id: str, data: dict[str, Any]) -> str:
+        key = (data.get("parent_call"), data.get("step_id"), data.get("iteration", "") or "", data.get("item"))
+        cid = self.orig_calls.get(key)
+        if cid is None:
+            self.extra += 1
+            cid = f"R-{self.extra:02d}"
+        with self.tx() as db:
+            db.execute("INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       (run_id, cid, 1000 + self.extra + len(self.call_rows(run_id)), data.get("parent_call"), data["aop"],
+                        data["version"], data.get("revision_id"), data.get("step_id"), data.get("iteration", ""),
+                        data.get("item"), datetime.now(UTC).isoformat()))
+        return cid
+
+    def append(self, event: Event, evidence: Any = None) -> Event:
+        if event.type == "run_started":
+            out = super().append(event, evidence)
+            for e in self.preseed:
+                super().append(_copy(e))
+            return out
+        out = super().append(event, evidence)
+        if event.type in OPENINGS:
+            base = (event.type, event.call_id, event.step_id, event.iteration)
+            self.seen[base] += 1
+            for act in self.acts_after.get(base + (self.seen[base],), []):
+                super().append(_copy(act))
+        return out
+
+
+def _copy(e: Event) -> Event:
+    return Event(e.type, run_id=e.run_id, call_id=e.call_id, step_id=e.step_id, iteration=e.iteration, line=e.line,
+                 revision_id=e.revision_id, actor=e.actor, data=dict(e.data), evidence=list(e.evidence),
+                 conversation_id=e.conversation_id, at=e.at)
+
+
+class RecordedPort:
+    """Every integration answers with the recorded observation of that attempt."""
+
+    def __init__(self, original: list[Event]) -> None:
+        self.queues: dict[str, deque[dict[str, Any]]] = defaultdict(deque)
+        for e in original:
+            if e.type == "attempt_finished" and not e.data.get("verified_by"):
+                key = f"{e.run_id}:{e.call_id}:{e.step_id}:{e.iteration}"
+                self.queues[key].append(e.data.get("observation") or {})
+            elif e.type == "uncertain_checked":
+                key = f"{e.run_id}:{e.call_id}:{e.step_id}:{e.iteration}:conferencia"
+                self.queues[key].append(e.data.get("observation") or {})
+            elif e.type == "value_refreshed":
+                key = f"{e.run_id}:{e.call_id}:{e.data.get('producer')}:atualizacao"
+                self.queues[key].append(e.data.get("observation") or {})
+        self.missing: list[str] = []
+
+    async def invoke(self, request: ActionRequest) -> Observation:
+        key = request.idempotency_key
+        q = self.queues.get(key)
+        if not q:
+            self.missing.append(key)
+            return Observation("falha", reason="sem observação gravada para esta tentativa", error_kind="sem_gravacao")
+        obs = Observation.from_obj(q.popleft())
+        return obs
+
+
+class ReplayDecider(Decider):
+    def __init__(self, original: list[Event]) -> None:
+        super().__init__(lambda: datetime(2000, 1, 1, tzinfo=UTC))
+        self.expired = {(e.call_id, e.step_id, e.iteration) for e in original
+                        if e.type == "interrupt_expired" or (e.type == "confirmation_closed" and e.data.get("result") == "expirado")}
+        self.refreshed = {(e.call_id, e.step_id, e.iteration, e.data.get("field")) for e in original if e.type == "value_refreshed"}
+
+    def deadline_passed(self, addr: tuple[Any, ...], opened: Event, timeout: str | None) -> bool:
+        return tuple(addr) in self.expired
+
+    def stale(self, addr: tuple[Any, ...], field_name: str, meta: dict[str, Any], validity: str) -> bool:
+        return (*addr, field_name) in self.refreshed
+
+    def replaying(self) -> bool:
+        return True
+
+
+async def replay(original: Trail, run_id: str, functions: Functions, observer: StepObserver | None = None) -> ReplayResult:
+    events = original.events(run_id)
+    run = original.run_row(run_id)
+    result = ReplayResult(run_id)
+    if run is None or not events:
+        result.error = f"execução não encontrada: {run_id}"
+        return result
+    started = next(e for e in events if e.type == "run_started")
+    contracts = Contracts.from_obj(jsonutil.loads(original.read_evidence(started.data["contracts"]).decode()))
+    rtrail = ReplayTrail(original, run_id)
+    port = RecordedPort(events)
+    source = _Source(original)
+    ex = Executor(trail=rtrail, source=source, contracts=contracts, ports={v: port for v in
+                  ("gateway", "skill", "navegador", "modelo", "local", "conhecimento")}, functions=functions,
+                  decider=ReplayDecider(events), observer=observer, poll_interval=0)
+    root = next(e for e in events if e.type == "call_started" and not e.data.get("parent_call"))
+    input_meta = {k: v["m"] for k, v in root.data["inputs"].items()}
+    try:
+        await ex.start(aop=started.data["aop"], version=started.data["version"], inputs=started.data["inputs"],
+                       actor=Actor.from_obj(started.actor) or Actor("executor"), channel=started.data.get("channel", "processo"),
+                       data_mode=started.data.get("data_mode", "controlado"), supervision=started.data.get("supervision", "excecao"),
+                       resolutions=started.data.get("resolutions"), test=bool(started.data.get("test")),
+                       conversation_id=started.conversation_id, contracts_evidence=started.data["contracts"],
+                       input_meta=input_meta)
+    except Exception as exc:  # replay reports, never raises
+        result.error = f"{type(exc).__name__}: {exc}"
+    replayed = rtrail.events(run_id)
+    compare(events, replayed, result)
+    if port.missing:
+        for key in port.missing:
+            _, call, step, it = (key.split(":") + ["", "", "", ""])[:4]
+            result.steps.append(StepCompare(call, step, it, None, "diverge", "tentativa sem observação gravada"))
+    return result
+
+
+class _Source:
+    def __init__(self, trail: Trail) -> None:
+        self.trail = trail
+
+    def revision_for(self, aop: str, version: int) -> Revision:
+        for r in self.trail.revisions():
+            if r["aop"] == aop and r["version"] == version and r["origin"] == "publicada":
+                rev = self.trail.get_revision(r["revision_id"])
+                if rev is not None:
+                    return rev
+        for r in self.trail.revisions():
+            if r["aop"] == aop and r["version"] == version:
+                rev = self.trail.get_revision(r["revision_id"])
+                if rev is not None:
+                    return rev
+        raise KeyError(f"revisão não gravada na trilha: {aop}.v{version}")
+
+    def revision(self, revision_id: str) -> Revision:
+        rev = self.trail.get_revision(revision_id)
+        if rev is None:
+            raise KeyError(revision_id)
+        return rev
+
+
+def _values(writes: dict[str, Any]) -> str:
+    return jsonutil.normalized({k: {"v": v.get("v"), "parcial": bool((v.get("m") or {}).get("partial"))}
+                                for k, v in (writes or {}).items()})
+
+
+def compare(original: list[Event], replayed: list[Event], result: ReplayResult) -> None:
+    def index(evs: list[Event], t: str) -> dict[tuple[Any, ...], Event]:
+        return {(e.call_id, e.step_id, e.iteration): e for e in evs if e.type == t}
+
+    of, rf = index(original, "step_finished"), index(replayed, "step_finished")
+    ob, rb = index(original, "branch_taken"), index(replayed, "branch_taken")
+    oc, rc = index(original, "failure_classified"), index(replayed, "failure_classified")
+    ostart = index(original, "step_started")
+    for addr, e in ostart.items():
+        line = e.line
+        if addr not in of:
+            status = "em_aberto" if addr not in rf else "diverge"
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], line, status,
+                                            "" if status == "em_aberto" else "replay concluiu um passo que a trilha não concluiu"))
+            continue
+        if addr not in rf:
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], line, "diverge", "replay não refez o passo"))
+            continue
+        o, r = of[addr], rf[addr]
+        diffs = []
+        if _values(o.data.get("writes")) != _values(r.data.get("writes")):
+            diffs.append(f"campos gravados: {_values(o.data.get('writes'))} ≠ {_values(r.data.get('writes'))}")
+        if jsonutil.normalized(o.data.get("flow")) != jsonutil.normalized(r.data.get("flow")) and \
+                _flow_outcome(o) != _flow_outcome(r):
+            diffs.append(f"fluxo: {o.data.get('flow')} ≠ {r.data.get('flow')}")
+        if addr in ob and (addr not in rb or ob[addr].data.get("branch") != rb[addr].data.get("branch")):
+            diffs.append("ramo diferente")
+        if addr in oc and (addr not in rc or oc[addr].data.get("class") != rc[addr].data.get("class")):
+            diffs.append("classificação diferente")
+        if diffs:
+            status = "outra_versao" if o.data.get("function_version") and o.data.get("function_version") != r.data.get(
+                "function_version") else "diverge"
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], line, status, "; ".join(diffs)))
+        else:
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], line, "confere"))
+    for addr, e in rf.items():
+        if addr not in of and addr not in ostart:
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], e.line, "diverge",
+                                            "passo concluído no replay que a trilha não tem"))
+    ocf = {e.call_id: e.data.get("outcome") for e in original if e.type == "call_finished"}
+    rcf = {e.call_id: e.data.get("outcome") for e in replayed if e.type == "call_finished"}
+    for cid, outcome in ocf.items():
+        if rcf.get(cid) != outcome:
+            result.steps.append(StepCompare(cid or "", "", "", None, "diverge", f"fim da chamada: {outcome} ≠ {rcf.get(cid)}"))
+    from aopkb.core.history import run_state
+    result.state_recorded, result.state_replayed = run_state(original), run_state(replayed)
+    ofin = [e for e in original if e.type == "run_finished"]
+    rfin = [e for e in replayed if e.type == "run_finished"]
+    result.outcome_recorded = ofin[-1].data.get("outcome") if ofin else None
+    result.outcome_replayed = rfin[-1].data.get("outcome") if rfin else None
+
+
+def _flow_outcome(e: Event) -> Any:
+    f = e.data.get("flow") or {}
+    return f.get("end") if "end" in f else ("return" if "return" in f else None)
+
+
+def replay_sync(original: Trail, run_id: str, functions: Functions) -> ReplayResult:
+    return asyncio.run(replay(original, run_id, functions))

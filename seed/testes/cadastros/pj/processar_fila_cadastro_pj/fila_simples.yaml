@@ -1,0 +1,7 @@
+caso: fila_simples
+aop: cadastros.pj/processar_fila_cadastro_pj
+entradas: {data_referencia: "2026-11-29"}
+modo: controlado
+espera:
+  desfecho: concluido
+  saidas: {resultados.0.razao_social: Ferragens Boa Vista Ltda, resultados.1.checklist: empresario_individual}

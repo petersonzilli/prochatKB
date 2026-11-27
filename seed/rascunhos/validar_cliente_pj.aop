@@ -1,0 +1,40 @@
+aop: cadastros.comum/validar_cliente_pj
+versao: 1
+nome: Validar cliente PJ
+descricao: Valida o CNPJ informado, consulta a situação cadastral na Receita e devolve o cliente conferido.
+compartilhada: sim
+canais: processo
+entradas: cnpj_informado
+saidas: cliente
+desfechos: cnpj_invalido (recusa), empresa_inapta (recusa)
+recursos: skills.cadastros, receita.cnpjota
+limites:
+  tempo_maquina: 3min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  # Normalizar o CNPJ informado e conferir os dígitos verificadores.
+  cnpj, validacao = executar cadastros.validar_cnpj:
+    com: cnpj_informado = cnpj_informado
+    tentativas: 2
+    prazo: 10s
+
+  se nao validacao.valido:
+    encerrar como cnpj_invalido
+
+  # Confirmar na Receita que a empresa existe e está ativa.
+  ficha = executar receita.consultar_cnpj:
+    com: cnpj = cnpj
+    pos_condicao: nao ficha.encontrado ou ficha.cnpj == cnpj
+    tentativas: 3
+    prazo: 45s
+
+  se nao ficha.encontrado:
+    encerrar como cnpj_invalido
+
+  se ficha.situacao != "ATIVA":
+    encerrar como empresa_inapta
+
+  cliente = calcular montar_cliente_pj com cnpj = cnpj, ficha = ficha
+  devolver cliente

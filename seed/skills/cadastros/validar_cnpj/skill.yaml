@@ -1,0 +1,9 @@
+skill: cadastros/validar_cnpj
+versao: 1
+dono: cadastros/engenharia
+descricao: Normaliza o CNPJ informado e confere os dígitos verificadores.
+entrada: validar_cnpj:executar
+contrato:
+  entradas: {cnpj_informado: Texto}
+  saidas: {cnpj: "Cnpj?", validacao: ValidacaoCnpj}
+testes: [test_validar_cnpj.py]

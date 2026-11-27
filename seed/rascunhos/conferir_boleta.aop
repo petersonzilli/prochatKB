@@ -1,0 +1,30 @@
+aop: transacional.capital_giro/conferir_boleta
+versao: 1
+nome: Conferir boleta de capital de giro
+descricao: Valida o cliente da boleta e confere a boleta contra o registro da operação de capital de giro.
+entradas: boleta
+saidas: conferencia
+desfechos: cnpj_invalido (recusa), empresa_inapta (recusa), divergente (recusa)
+recursos: skills.cadastros, receita.cnpjota, simbanco.operacoes
+limites:
+  tempo_maquina: 5min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  # Validar o cliente com o trecho compartilhado mantido por Cadastros.
+  cliente = chamar cadastros.comum/validar_cliente_pj.v1+ com cnpj_informado = boleta.cnpj_cliente
+
+  # Ler o registro da operação que a boleta cita.
+  operacao = executar operacoes.consultar_operacao:
+    com: numero = boleta.numero_operacao
+    tentativas: 3
+    prazo: 30s
+
+  conferencia = calcular conferir_boleta com boleta = boleta, operacao = operacao, cliente = cliente
+
+  # Uma divergência de valor, prazo ou cliente segue para a análise de divergências.
+  se nao conferencia.confere:
+    encerrar como divergente
+
+  devolver conferencia
