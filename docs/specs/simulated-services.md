@@ -23,14 +23,15 @@ A Starlette service (default port 8791) with one path prefix per system. All dat
 | Operações de crédito | `/operacoes` | Read a credit operation by number; list received working-capital tickets. | Transacional AOPs |
 | Clientes e contas | `/contas` | Customer identities (for the chat channel), list a customer's accounts, read a balance with its observation time. | Pix AOPs, conversation |
 | Pix | `/pix` | Read the limit in force for an account, amount and time; execute a transfer (write, irreversible); schedule a transfer; read a transfer by idempotency key (verification of uncertain results); request a limit change. | Pix AOPs |
-| DICT e contatos | `/dict` | List a customer's saved recipients matching a term; resolve a Pix key to a masked name and institution. | Pix AOPs |
+| DICT e contatos | `/dict` | List a customer's saved recipients matching a term (a full name or key matches only that contact); resolve a Pix key to a masked name and institution. | Pix AOPs |
+| Canal digital | `/canal` | Issue a one-time code of the strong confirmation to the customer's simulated app; verify a code (single use, valid for 5 minutes). | Conversation |
 | Conhecimento | `/conhecimento` | Full-text search and read over corporate documents (procedures, internal notices, service scripts). | Knowledge tier B |
 
 ### 2.1 Behavior that demonstrations depend on
 
 - **Clock.** simbanco has its own clock, real by default and fixable for demos: `simbanco relogio definir 2026-11-27T22:10-03:00` or `simbanco relogio real`. Pix limits use this clock.
 - **Pix limits.** Each account has a daytime limit and a nighttime limit with a nighttime window (fictitious defaults: R$ 1.000,00 between 20:00 and 06:00). A transfer above the limit in force is refused with reason `limite_excedido`, the limit available now and the start of the next period. Splitting a transfer within the same period counts against the same period's limit. A limit change request takes effect after a waiting term (configurable).
-- **Strong confirmation.** When a confirmation requires the channel's strong confirmation, simbanco issues a one-time code to the customer's simulated app; `simbanco codigo --cliente <id>` shows the last code, and the conversation accepts it as the customer's confirmation.
+- **Strong confirmation.** When a confirmation requires the channel's strong confirmation, the conversation asks simbanco to issue a one-time code to the customer's simulated app (`canal.emitir_codigo`); `simbanco codigo --cliente <id>` shows the last code, and the conversation accepts it as the customer's confirmation after verifying it (`canal.verificar_codigo`). In controlled mode, codes come from the controlled backend and `aopkb controlado codigo --cliente <id>` shows the last one; `aopkb controlado relogio --definir <instante>` fixes the controlled clock.
 - **Balances** carry their observation time; a transfer revalidates the balance itself and refuses with `saldo_insuficiente`.
 - **Restrictive lists** return a partial match for one fictitious partner name in the seed, to exercise operator review.
 - **Uncertain results.** A failure switch (`simbanco falha <sistema> --ligar`) makes a system accept a write and drop the response, to exercise `conferir` and `repetir_com_chave`.

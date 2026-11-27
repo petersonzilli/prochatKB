@@ -18,7 +18,7 @@ from aopkb.trail.store import utcnow
 
 from .proposals import OWNER, Proposals
 
-CheckAop = Callable[[str], str]  # AOP text → rendered compile errors ('' when it compiles); given by the interface
+CheckAop = Callable[[str, Any], str]  # (AOP text, catalog) → rendered compile errors ('' when it compiles); given by the interface
 
 
 def _spec_view(spec: Any) -> dict[str, Any] | None:
@@ -114,6 +114,7 @@ class Candidates:
         """Problems that would stop a change before any owner sees it: a passage that is not in the current text,
         an AOP text that does not compile."""
         problems = []
+        catalog = self._catalog_with(changes)
         for m in changes:
             try:
                 if m["tipo"] == "skill":
@@ -137,12 +138,35 @@ class Candidates:
                         problems.append(f"{m['artefato']}: AOP não publicada")
                         continue
                     new = apply_replacements(row["text"], m["substituir"], aop).replace(f"versao: {v}", f"versao: {v + 1}", 1)
-                    errs = check_aop(new) if check_aop else ""
+                    errs = check_aop(new, catalog) if check_aop else ""
                     if errs:
                         problems.append(f"{m['artefato']} não compila:\n{errs}")
             except (AopkbError, OSError) as exc:
                 problems.append(f"{m['artefato']}: {exc}")
         return "\n\n".join(problems)
+
+    def _catalog_with(self, changes: list[dict[str, Any]]) -> Any:
+        """The catalog with the draft's catalog changes applied, for compiling its AOPs; None when it has none or
+        they do not apply (that problem is reported by the change itself)."""
+        edits = [m for m in changes if m["tipo"] in ("vocabulario", "integracao") and m.get("arquivo")]
+        if not edits:
+            return None
+        import shutil
+        import tempfile
+
+        from aopkb.catalog.loader import load
+
+        with tempfile.TemporaryDirectory(prefix="aopkb-candidato-") as tmp:
+            root = Path(tmp) / "catalogos"
+            shutil.copytree(self.st.base / "catalogos", root)
+            try:
+                for m in edits:
+                    target = Path(tmp) / m["arquivo"]
+                    target.write_text(apply_replacements(target.read_text(encoding="utf-8"), m["substituir"], m["arquivo"]),
+                                      encoding="utf-8")
+                return load(root)
+            except Exception:  # noqa: BLE001 - a draft whose catalog change does not apply is reported by its own check
+                return None
 
     def _current_texts(self, spec: Any, aops: list[str]) -> dict[str, dict[str, str]]:
         """Texts a change must quote exactly: the integration domain's catalog files, the published

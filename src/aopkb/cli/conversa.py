@@ -55,6 +55,35 @@ def _wait_attendant(conv: Any, cv: str, timeout: float = 900.0) -> None:
         typer.echo("")
 
 
+def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None) -> None:
+    if turnos is not None:
+        for raw in turnos.read_text(encoding="utf-8").splitlines():
+            text = raw.strip()
+            if text in WAIT_MARKS or not text:
+                _wait_attendant(conv, cv)
+                continue
+            typer.echo(f"cliente> {text}")
+            _say(asyncio.run(conv.turn(cv, text)))
+        return
+    typer.echo("Digite as mensagens do cliente. /sair deixa a conversa aberta; /encerrar a encerra.")
+    while True:
+        try:
+            text = input("cliente> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            typer.echo("")
+            break
+        if not text:
+            continue
+        if text == "/sair":
+            break
+        if text == "/encerrar":
+            conv.end(cv, c.actor)
+            typer.echo(f"{cv} encerrada")
+            break
+        _say(asyncio.run(conv.turn(cv, text)))
+        _wait_attendant(conv, cv)
+
+
 def register(app: typer.Typer) -> None:
     conversa = typer.Typer(no_args_is_help=True, help="Conversas com clientes (harness conversacional).")
     atendimento = typer.Typer(no_args_is_help=True, help="Atendimento humano das conversas.")
@@ -78,32 +107,21 @@ def register(app: typer.Typer) -> None:
         conv = _conv(c)
         cv = conv.start(cliente, canal, c.actor, mode=modo)
         typer.echo(f"Conversa {cv} · cliente {cliente} · canal {canal} · modo {modo}")
-        if turnos is not None:
-            for raw in turnos.read_text(encoding="utf-8").splitlines():
-                text = raw.strip()
-                if text in WAIT_MARKS or not text:
-                    _wait_attendant(conv, cv)
-                    continue
-                typer.echo(f"cliente> {text}")
-                _say(asyncio.run(conv.turn(cv, text)))
-            return
-        typer.echo("Digite as mensagens do cliente. /sair deixa a conversa aberta; /encerrar a encerra.")
-        while True:
-            try:
-                text = input("cliente> ").strip()
-            except (EOFError, KeyboardInterrupt):
-                typer.echo("")
-                break
-            if not text:
-                continue
-            if text == "/sair":
-                break
-            if text == "/encerrar":
-                conv.end(cv, c.actor)
-                typer.echo(f"{cv} encerrada")
-                break
-            _say(asyncio.run(conv.turn(cv, text)))
-            _wait_attendant(conv, cv)
+        _dialogue(c, conv, cv, turnos)
+
+    @conversa.command("continuar")
+    @guard
+    def conversa_continuar(cv: str, turnos: Path = typer.Option(None, "--turnos", help="Um turno do cliente por linha; '—' espera o atendente."),
+                           papel: str = PAPEL) -> None:
+        """Retoma no terminal uma conversa aberta: entrega o que chegou (a resposta de um atendente) e segue o diálogo."""
+        c = ctx(papel)
+        conv = _conv(c)
+        cs = conv.state(cv)
+        if cs.status == "encerrada":
+            fail(f"{cv} está encerrada")
+        typer.echo(f"Conversa {cv} · cliente {cs.customer} · canal {cs.channel} · modo {cs.mode}")
+        _say(asyncio.run(conv.pump(cv)))
+        _dialogue(c, conv, cv, turnos)
 
     @conversa.command("listar")
     @guard

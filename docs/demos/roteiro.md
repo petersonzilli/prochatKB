@@ -367,7 +367,7 @@ uv run simbanco relogio definir 2026-12-02T22:10-03:00
 
 ## 8. Pix · the conversation
 
-Terminal 1, as `ana` opening the channel for customer `C-1001`:
+Terminal 1, as `ana` opening the channel for customer `C-1001` (the conversation runs live; `/sair` leaves it open and `aopkb conversa continuar CV-0001` resumes it):
 
 ```bash
 como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
@@ -384,7 +384,7 @@ Type the customer turns in order:
 | 5 | `Então transfere a metade.` | Pix resumed with R$ 1.200,00 (derivation); refused by the night limit; the three options offered. (S1C-01, S1C-03) |
 | 6 | `Manda duas de 600 então.` | Refused: the limit applies to the period. (S1C-03) |
 | 7 | `Pode mandar os mil agora e agendar o resto.` | Pix of R$ 1.000,00 started; its confirmation shown with recipient, masked key and account. |
-| 8 | `Se eu errar o Pix, consigo o dinheiro de volta?` | Pix suspended at its confirmation; "Vou confirmar essa informação com um especialista, um instante." (S1C-05) |
+| 8 | `Se eu errar o Pix, consigo o dinheiro de volta?` | Pix suspended at its confirmation; "Vou confirmar essa informação com um especialista, um instante." The terminal waits for the attendant. (S1C-05) |
 
 Terminal 2, as the attendant:
 
@@ -402,7 +402,7 @@ Back in terminal 1:
 |---|---|---|
 | 9 | — | The attendant's answer is delivered; the Pix confirmation is shown again. |
 | 10 | `Ok, valeu!` | Not a confirmation; the confirmation is asked again. (S1C-07) |
-| 11 | `Confirmo.` | Asks for the confirmation code. |
+| 11 | `Confirmo.` | Asks for the code sent to the app. |
 | 12 | the code from `uv run simbanco codigo --cliente C-1001` | Pix of R$ 1.000,00 done (limit and balance revalidated); then the scheduled Pix of R$ 200,00 for 06:00 with its own confirmation (repeat 11–12). |
 
 ## 9. Pix · learning
@@ -411,7 +411,7 @@ Back in terminal 1:
 como ana && uv run aopkb proposta gerar --conversa CV-0001
 ```
 
-Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path, owner `arq`) and P-0004 (approved answer `atendimento.pix_enviado_por_engano`, owner `pol`, with `parafrase: permitida` and the rule on the Pix return mechanism as its mandatory passage).
+Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path and the `AlternativaLimite` enumeration, owner `arq`) and P-0004 (approved answer `atendimento.pix_enviado_por_engano`, owner `pol`, with `parafrase: permitida` and the rule on the Pix return mechanism as its mandatory passage).
 
 ```bash
 uv run aopkb proposta encaminhar P-0003 && uv run aopkb proposta encaminhar P-0004
@@ -432,7 +432,7 @@ uv run aopkb proposta decidir P-0003 --decisao aprovada --justificativa "Oferece
 ```
 
 ```bash
-como pol && uv run aopkb proposta decidir P-0004 --decisao aprovada --justificativa "Texto conferido com o regulamento do Pix." && uv run aopkb proposta publicar P-0004
+como pol && uv run aopkb proposta validar P-0004 && uv run aopkb proposta decidir P-0004 --decisao aprovada --justificativa "Texto conferido com o regulamento do Pix." && uv run aopkb proposta publicar P-0004
 ```
 
 Expect: `enviar_pix.v2` published; approved answer v1 published. (S1C-04, S1C-06)
@@ -463,14 +463,14 @@ Expect: `conta_origem` resolved from the customer's single account; the same alt
 como ana && uv run aopkb aprendizado analisar --desde 2026-12-01
 ```
 
-Expect: P-0005, a conversational candidate for the recipient disambiguation of `chat.pix`.
+Expect: P-0005, a conversational candidate for the recipient disambiguation of `chat.pix`, from the clarification in CV-0001 (the customer told the recipients apart by the spelling of the name).
 
 ```bash
 uv run aopkb proposta encaminhar P-0005
 ```
 
 ```bash
-como can && uv run aopkb proposta decidir P-0005 --decisao aprovada --justificativa "Mostrar chave mascarada, instituição e última transferência." && uv run aopkb proposta publicar P-0005
+como can && uv run aopkb proposta validar P-0005 && uv run aopkb proposta decidir P-0005 --decisao aprovada --justificativa "Mostrar chave mascarada, instituição e última transferência." && uv run aopkb proposta publicar P-0005
 ```
 
 Expect: `chat.pix` v2 published; `enviar_pix` unchanged. (S1C-08)

@@ -69,6 +69,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb modelo listar` / `testar <recurso>` | Model resources (agent, model, data classes); `testar` sends a fixed request to the resource's agent. `engenharia`. |
 | `aopkb segredo definir <nome> [--conta <c>]` / `listar` | Station secrets (never shown). `engenharia`. |
 | `aopkb controlado falha <recurso> --ligar \| --desligar` | Controlled-mode failure switches. `engenharia`. |
+| `aopkb controlado relogio [--definir <instante>]` / `codigo --cliente <id>` | Controlled clock (without `--definir`, back to the data's time); the last strong-confirmation code sent to a customer's simulated app. |
 | `aopkb skill listar` / `ver <skill>[@versao]` / `testar <skill>[@versao] [--entrada c=v ...]` | Skills, versions, and sandbox runs (tests or inputs). |
 | `aopkb mudanca listar` / `ver <id>` / `testar <id>` | Skill change requests and their sandbox tests. |
 | `aopkb mudanca aprovar <id> --justificativa "<texto>"` / `recusar <id> --justificativa "<texto>"` | Technical owner's decision; approval merges and tags the new version. `engenharia`. |
@@ -101,7 +102,8 @@ When another command conducts the run, `responder`, `confirmar`, `avancar`, `ret
 
 | Command | Does |
 |---|---|
-| `aopkb conversa iniciar --cliente <id> [--canal chat] [--turnos <arquivo>]` | Opens a conversation as the channel for that customer identity and starts the dialogue in the terminal; `--turnos` reads customer turns from a file. |
+| `aopkb conversa iniciar --cliente <id> [--canal chat] [--modo ao_vivo\|controlado] [--turnos <arquivo>]` | Opens a conversation as the channel for that customer identity (live by default) and starts the dialogue in the terminal; `--turnos` reads customer turns from a file, one per line, a line `—` waiting for the attendant. |
+| `aopkb conversa continuar <CV> [--turnos <arquivo>]` | Resumes an open conversation in the terminal: delivers what arrived meanwhile (an attendant's answer) and goes on. |
 | `aopkb conversa listar [--com-atendente]` / `ver <CV>` | Conversations; one conversation with turns, acts, instances and context (masked by role). |
 | `aopkb conversa encerrar <CV>` | Ends a conversation. |
 | `aopkb atendimento pendencias` | Questions and conversations waiting for an attendant. `atendente`. |

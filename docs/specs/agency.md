@@ -89,7 +89,7 @@ The operator may ask for changes in natural language (AGT-08): add a check, avoi
 
 ### 6.5 Selection mode (λ2)
 
-For goal recovery in the conversational harness, agency produces a **selection**: a list of options, each a call to an AOP published for the channel with arguments from the context, with a short rationale. Each option is validated (the AOP is published for the channel, its inputs are resolvable, no known precondition is false) and checked by the guardrail `nao_contornar_controle`. Agency never executes a selection; the customer chooses and each chosen AOP runs with its own controls.
+For goal recovery in the conversational harness, agency produces a **selection**: a list of options, each a list of calls to AOPs published for the channel, with a label and a short rationale. The model receives the refused AOP and outcome, the refused instance's fields with their types (values only of the classes its resource accepts) and the published AOPs with their inputs. Each argument is a path into that state (`{de: limite.disponivel_agora}`), a literal or a derivation; the label names values only through slots (`{1.valor}`, `{2.quando|hora}`), so the platform writes every value. Agency checks each option's shape (AOP published for the channel, declared inputs, argument forms); the harness resolves the values and checks each option with the guardrail `nao_contornar_controle`. Agency never executes a selection; the customer chooses and each chosen AOP runs with its own controls.
 
 ### 6.6 Presentation for authorization
 

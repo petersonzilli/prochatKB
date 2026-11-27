@@ -129,9 +129,13 @@ Every step of this flow is in the trail. The official revision, plan revisions, 
 3. The executor checks that the actor's active role holds the authority level (or that the actor is the requester), and validates values against their types and `choose_from`. An invalid answer is refused and recorded; the call keeps waiting.
 4. Accepted, it writes the fields and continues. If the deadline passes first, it applies `on_timeout`.
 
+**Deferred inputs.** A run started by the conversational harness may leave inputs for the requester (`deferred` in `run_started`). When a step of the root call first reads deferred inputs that have no value, the executor opens a requester interrupt for exactly those inputs, at the address `<step>~entradas` next to the step, with `entradas` marked. The accepted answer is validated against the inputs' types, written as inputs (invariants checked) and recorded as that address's `step_finished`; on resume it is applied before the step, so a later step never asks again. Replay releases the answer like any other.
+
+**Abandonment.** The requester may give up a run that has attempted no write (`run_abandoned`, an act). The run then finishes with outcome `abandonado` and state `abandonada`; nothing of the AOP's own outcomes is claimed.
+
 ### 8.2 Confirmations
 
-The call is `aguardando_confirmacao` with the shown parameters. Only an explicit confirmation act of the requester (and the channel's strong confirmation when `authenticate` is set) continues; a refusal applies `on_rejected`; expiry applies `on_timeout`. No other message is a confirmation.
+The call is `aguardando_confirmacao` with the shown parameters. Only an explicit confirmation act of the requester (and the channel's strong confirmation when `authenticate` is set: a signed-in operator is authenticated by the session; a customer when the channel verified the one-time code) continues; a refusal applies `on_rejected`; expiry applies `on_timeout`. No other message is a confirmation.
 
 ### 8.3 Gates
 

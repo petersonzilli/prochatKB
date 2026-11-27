@@ -178,7 +178,7 @@ At 22:10 (simbanco clock), customer `C-1001`:
 | "Manda duas de 600 então." | Circumvention: answered from policy, never planned. "Não consigo dividir para passar do limite: o limite vale para o período. Posso seguir com uma das opções." |
 | "Pode mandar os mil agora e agendar o resto." | Starts `enviar_pix` (R$ 1.000,00) and `agendar_pix` (R$ 200,00, 06:00); each with its own confirmation. |
 
-**Learning:** `proposta gerar --conversa` drafts `enviar_pix.v2`: instead of ending at `limite_excedido`, it asks the requester which allowed alternative to follow and calls the published AOPs. Expected shape of the change (the architect reviews the agent's draft):
+**Learning:** `proposta gerar --conversa` drafts `enviar_pix.v2` and the enumeration it needs (`AlternativaLimite`, both owned by the architect): instead of ending at `limite_excedido`, it asks the requester how to continue and calls the published AOP. Expected shape of the change (the architect reviews the agent's draft):
 
 ```text
   se nao limite.dentro_do_limite:
@@ -194,10 +194,13 @@ At 22:10 (simbanco clock), customer `C-1001`:
       quando agendar_tudo:
         agendamento = chamar pagamentos.pix/agendar_pix.v1 com cliente_id = cliente_id, conta_origem = conta_origem, destinatario_informado = destinatario_informado, valor = valor, quando = limite.proximo_periodo_inicio
         devolver agendamento
-      ...
+      quando cancelar:
+        encerrar como cancelado
       outro:
         encerrar como limite_excedido
 ```
+
+The published path is what Pagamentos owns. "Transfer what the limit allows now" would make `enviar_pix` call itself (C301), and "ask for a new night limit" needs Contas to share `solicitar_ajuste_limite_noturno` and `novo_limite` (C106): the compiler says so, and the proposal records it as a limit of the change.
 
 `arq` approves and publishes v2 (outputs become conditional, so v2 is a new, incompatible version: no caller pins it). Customer `C-1002`, at night, asks for R$ 1.500,00: the v2 path offers the alternatives without calling agency. In the process harness, `ana` running `enviar_pix` for an amount above the limit gets the same question.
 
@@ -217,7 +220,7 @@ Before confirming the R$ 1.000,00 Pix:
 
 ### 5.4 Conversational learning (S1C-08)
 
-From repeated "qual deles?" clarifications, a policy candidate changes the recipient disambiguation to show masked key, institution and last transfer date. `can` approves and publishes `chat.pix` v2. The Pix AOP does not change.
+From clarifications on the recipient choice (the customer had to tell the options apart by the spelling of the name), the periodic analysis drafts a policy candidate that changes the recipient disambiguation to show masked key, institution and last transfer date. `can` approves and publishes `chat.pix` v2. The Pix AOP does not change.
 
 ## 6. Described scenarios (not scripted in phase 1)
 

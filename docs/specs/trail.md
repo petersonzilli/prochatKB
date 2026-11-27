@@ -72,8 +72,12 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `context_entry_added` | Entry, origin, validity. |
 | `derivation_computed` | Derivation, entry, result. |
 | `focus_changed` | Instance pushed, suspended, resumed or popped. |
-| `goal_recovery_offered`, `goal_recovery_chosen` | Options; choice. |
+| `input_values_held` | Values the customer gave for a deferred-input question still incomplete. |
+| `goal_recovery_offered`, `goal_recovery_chosen`, `goal_recovery_closed` | Options (each a list of calls with resolved inputs) and the ones the guardrail refused; choice; closing. |
+| `circumvention_refused` | A request to redo the refused AOP while options are open. |
+| `confirmation_code_sent`, `confirmation_code_checked`, `confirmation_code_dropped` | Strong confirmation: code issued; verified (valid or reason); abandoned. |
 | `handoff_requested`, `attendant_message` | Reason; attendant and text. |
+| `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
 
 ### 3.4 Learning
 

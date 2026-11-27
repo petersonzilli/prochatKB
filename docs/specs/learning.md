@@ -74,6 +74,17 @@ The agent also receives the current texts it must quote exactly (the integration
 - a new skill version follows the skill format: the same keys as the published version, the next version number, the same contract, an entry `modulo:funcao` defined in its code, and its tests listed;
 - regression cases are added in new files; an existing case is never changed or replaced by a draft.
 
+### 4.2.1 From conversations
+
+`aopkb proposta gerar --conversa <CV>` drafts one candidate per origin not yet served by a proposal:
+
+| Origin | Candidate |
+|---|---|
+| A goal recovery the customer resolved by choosing an alternative | The refused AOP's next version, which offers that published path (with any vocabulary it needs), owner the architect. |
+| An attendant's answer to a question without an approved answer | A new approved answer with the attendant's text, the draft's sources, `parafrase` and its mandatory passages, owner the policy owner. |
+
+`aopkb aprendizado analisar` also reads conversations: a choice the customer answered by describing it instead of picking an option is a **clarification**; for each field with clarifications, the agent drafts the next version of the channel policy that shows what distinguishes the options (a conversational candidate, owner the channel owner). Answer and policy changes are new files; validation checks that an answer contains its mandatory passages and cites existing sources, and that a policy renders confirmations only with `modelo_fixo`. The counterfactual replay runs only for extension origins.
+
 ### 4.3 Curation helpers
 
 - **Equivalent solution:** before opening, the engine searches the catalog (FNF-3 near copies, existing answers, existing cases of a choice) and links the candidate to an equivalent if found.

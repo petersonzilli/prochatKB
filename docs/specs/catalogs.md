@@ -102,8 +102,9 @@ campos:
 | `Avaliacao` | `decisao`, `justificativa`, `evidencias`, `alternativas` | `avaliar` |
 | `Diagnostico` | `hipoteses`, `evidencias`, `lacuna`, `proximos_passos`, `conclusivo` | `diagnosticar`, emergent Diagnose |
 | `EvidenciaRef` | `sha256`, `tipo`, `fonte`, `trecho` | every agentic node |
-| `Roteamento` | `ato`, `aop`, `resposta`, `valores`, `referencias` | the router |
-| `Derivacao` | `operacao` (`fracao`, `percentual`, `soma`, `diferenca`, `igual`), `referencia`, `parametro` | Interpret in the conversational harness |
+| `Roteamento` | `ato`, `aop`, `social` (`saudacao`, `agradecimento`, `despedida`), `valores` (a list of `ValorExtraido`), `referencias` | the router |
+| `ValorExtraido` | `campo` and one of `texto`, `numero`, `opcao`, `referencia` (a context entry path), `derivacao` | the router |
+| `Derivacao` | `operacao` (`fracao`, `percentual`, `soma`, `diferenca`, `igual`), `referencia`, `parametro` or `parametro_referencia` | Interpret in the conversational harness |
 | `RascunhoResposta` | `texto`, `fontes`, `limitacoes` | answer drafting |
 
 ## 3. Integrations (`integracoes.yaml`)
@@ -324,13 +325,24 @@ dono: atendimento/politica
 ```yaml
 politica: chat.pix
 versao: 1
+dono: atendimento/canal
 perguntas:
+  destinatario: "Encontrei {opcoes}. Qual deles?"
   valor: "Qual valor você quer transferir?"
-  conta_origem: "De qual conta? {opcoes}"
+  conta_origem: "De qual conta? {opcoes}?"
 desambiguacao:
-  destinatario: {mostrar: [nome_exibicao, chave_mascarada, ultima_transferencia]}
+  destinatario: {mostrar: [nome_exibicao]}
 confirmacoes:
   pagamentos.pix/enviar_pix: "Confirma um Pix de {valor} da {conta_origem.apelido} para {destinatario.nome_exibicao} ({destinatario.chave_mascarada})?"
+resultados:
+  pagamentos.pix/enviar_pix:
+    concluido: "Pix de {comprovante_pix.valor} enviado para {destinatario.nome_exibicao}. Comprovante {comprovante_pix.id}."
+    limite_excedido: "Esse valor passa do seu limite para este horário: até {limite.disponivel_agora} agora; o próximo período começa às {limite.proximo_periodo_inicio|hora}."
+recuperacao:
+  pagamentos.pix/enviar_pix:
+    limite_excedido:
+      oferta: "Posso: {opcoes}."
+      contorno: "Não consigo dividir para passar do limite: o limite vale para o período. Posso seguir com uma das opções."
 renderizacao:
   perguntas: modelo          # pode reescrever com naturalidade, sob guardrails
   confirmacoes: modelo_fixo  # sempre o modelo de texto acima, com os campos tipados
@@ -341,8 +353,10 @@ parafrase:
   estilo: Tom cordial e direto, na segunda pessoa, sem gírias.
   maximo_caracteres: 600
   termos_proibidos: [garantimos, sem risco, com certeza, prometo]
-conversa_social: {saudacao: "Oi! Como posso ajudar?"}
+conversa_social: {saudacao: "Oi! Tudo bem por aqui."}
 ```
+
+Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` lists the candidates), `desambiguacao` (the attributes each option shows), `confirmacoes` (per AOP), `resultados` (per AOP and outcome; slots read the instance's final values, with filters `hora`, `data`, `data_hora`, `moeda`), `recuperacao` (per AOP and outcome: the offer and the circumvention answer), `renderizacao`, `parafrase`, and the channel's own texts in `conversa_social`, `atendimento` and `confirmacao_forte`. A channel's policies merge, `<canal>.geral` first; each policy is versioned, and a new version replaces the old one for new turns.
 
 `renderizacao` takes `literal`, `modelo` (questions), `parafrase` (answers, results and errors, social messages) and `modelo_fixo`, the only value confirmations accept. `parafrase` bounds every rewording of the channel. Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
 

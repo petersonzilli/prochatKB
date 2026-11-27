@@ -114,10 +114,11 @@ class Studio:
         n = name.rsplit("/", 1)[-1].removesuffix(".aop")
         return self.st.drafts / f"{n}.aop"
 
-    def check_text(self, text: str) -> str:
-        """Compile errors of an AOP text against the published base, rendered for a person or an agent; '' when it compiles."""
+    def check_text(self, text: str, catalog: Any = None) -> str:
+        """Compile errors of an AOP text against the published base (or the given catalog, such as one with a
+        draft's vocabulary applied), rendered for a person or an agent; '' when it compiles."""
         reg = self.st.registry
-        res = compile_text(text, self.st.catalog(), CandidateSource(reg, self.st.trail), published=reg.all_latest(),
+        res = compile_text(text, catalog or self.st.catalog(), CandidateSource(reg, self.st.trail), published=reg.all_latest(),
                            distinct=reg.distinct_codes())
         return "\n\n".join(p.render() for p in res.errors)
 
