@@ -1317,7 +1317,7 @@ class Executor:
                 if verdict == "recusado":
                     raise _Pause("lacuna", "o plano foi recusado; a chamada aguarda a operação", klass=klass)
                 ext = self.emit(Event("extension_applied", call_id=splice[0], step_id=splice[1], iteration=splice[2],
-                                      revision_id=data.get("revision_id"),
+                                      revision_id=data.get("revision_id"), line=(data.get("ponto") or {}).get("linha"),
                                       data={"aop": data.get("aop"), "revision_id": data.get("revision_id"),
                                             "revisao": data.get("revisao"), "gap": list(addr),
                                             "replaces": "step" if splice == addr else "call",

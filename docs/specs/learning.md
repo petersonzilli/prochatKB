@@ -123,7 +123,9 @@ Rules: an owner decides only the changes they own; nobody decides a proposal the
 2. Catalog validation with the changes applied.
 3. Skill change requests: the skill's unit tests and the request's tests in the sandbox.
 4. Regression cases of every impacted AOP, in controlled mode.
-5. **Counterfactual replay:** the candidate blueprints run over the recorded executions of the origin cases and of a sample of past executions of the impacted AOPs. Recorded observations are reused when the same integration is called with the same inputs; actions with no recording run in controlled mode or are reported as "requires a live test". The report states, per execution, whether the outcome is the same, improved (for example: resolved without agency) or different, and why.
+5. **Counterfactual replay:** each origin case runs again with the candidate, from the inputs its call recorded, in controlled mode. The report states, per execution, whether the outcome is the same, improved (for example: resolved without agency) or different, and why.
+
+Validation runs in a temporary copy of the station with the whole change set applied (catalog files, cases, the change request's branch tagged in the copy, candidate AOPs), so nothing reaches the base until publication.
 
 A failed validation blocks approval of the affected changes.
 

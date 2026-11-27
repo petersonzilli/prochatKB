@@ -116,6 +116,7 @@ The classification, its evidence and the rule that produced it are recorded in `
 5. With a plan: the call waits for authorization (`aguardando_autorizacao`) at the authority level in `agencia.autorizacao` (§9). Without a plan: the call pauses with the diagnosis for the operator.
 6. Once authorized, the plan is registered as an instance extension: a new effective revision of the call at the splice point (origin `extensao`) whose replaced step becomes `call inst/<run>/ext-<n>`. The executor runs the ephemeral call. If the splice point is an enclosing call step, the replaced child call ends with the system outcome `substituido`.
 7. The extension's outputs are written as the replaced step's writes, or its outcome ends the replaced call; execution continues from there.
+8. A genuine gap for which agency finds no plan leaves the call waiting as it was (at its question or pause), with the diagnosis on record.
 
 Every step of this flow is in the trail. The official revision, plan revisions, authorization, extension and the path actually taken remain separate records.
 

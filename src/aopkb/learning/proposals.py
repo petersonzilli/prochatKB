@@ -42,6 +42,10 @@ class Proposals:
                 decisions[int(e["data"]["mudanca"])] = {**e["data"], "por": e["actor"]}
             elif e["type"] == "publicacao":
                 pubs.append(e["data"])
+            elif e["type"] == "edicao":
+                m = p["mudancas"][int(e["data"]["mudanca"]) - 1]
+                m.update(e["data"]["campos"])
+                m["editada_por"] = e["actor"]
         for i, m in enumerate(p["mudancas"], 1):
             m["estado"] = decisions.get(i, {}).get("decisao", "pendente")
             m["decisao"] = decisions.get(i)

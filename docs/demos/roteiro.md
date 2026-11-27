@@ -237,7 +237,7 @@ uv run aopkb proposta gerar --execucao E-0002 --chamada C-05
 uv run aopkb proposta ver P-0002
 ```
 
-Expect: author `agente`; four changes: 1 change request `M-0001` (skill v2), 2 vocabulary `Cnpj`, 3 skill pin, 4 regression cases; applicability and limits stated; masked test data.
+Expect: author `agente`; five changes: 1 change request `M-0001` (skill v2, tests already run in the sandbox), 2 vocabulary `Cnpj`, 3 skill pin, 4 regression cases, 5 the shared AOP `validar_cliente_pj` v2 (description and comment; compatible); applicability and limits stated; fictitious test data.
 
 ```bash
 uv run aopkb impacto tipo:Cnpj
@@ -278,10 +278,14 @@ uv run aopkb proposta decidir P-0002 --mudanca 4 --decisao aprovada --justificat
 ```
 
 ```bash
+uv run aopkb proposta decidir P-0002 --mudanca 5 --decisao aprovada --justificativa "A AOP compartilhada declara os dois formatos."
+```
+
+```bash
 uv run aopkb proposta publicar P-0002
 ```
 
-Expect: joint validation passes; commits for the skill pin, the vocabulary and the cases, each with its owner; `cadastros/validar_cnpj@2` tagged; P-0002 `publicada`. (S1B-05)
+Expect: joint validation passes; commits for the skill pin, the vocabulary, the cases and `validar_cliente_pj.v2`, each with its owner; `cadastros/validar_cnpj@2` tagged; `cadastrar_cliente_pj` and `conferir_boleta` homologated for v2; P-0002 `publicada`. (S1B-05)
 
 **Negative (optional):** `ana` trying `proposta decidir P-0002` is refused (exit `3`): she opened it, and the operator role owns none of its changes. (S1B-08)
 

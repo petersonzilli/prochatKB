@@ -65,7 +65,11 @@ def audit_summary(st: Station, run_id: str) -> dict[str, Any]:
         "answer_submitted", "answer_accepted", "answer_rejected", "gate_released", "retry_requested", "assistance_finished",
         "local_adjustment", "confirmation_given", "confirmation_refused", "supervision_changed", "act_refused",
         "interrupt_expired")]
-    agency = [_ev(st, e) for e in events if e.type in ("failure_classified", "gap_detected", "step_paused")]
+    agency = [_ev(st, e) for e in events if e.type in (
+        "failure_classified", "gap_detected", "step_paused", "diagnosis_finished", "investigation_action_executed",
+        "investigation_action_checked", "plan_compiled", "agency_no_plan", "plan_revision_requested", "authorization_requested",
+        "authorization_granted", "authorization_refused", "authorization_rejected", "authorization_closed", "extension_applied",
+        "attempt_finished") and (e.type != "attempt_finished" or e.data.get("integration", "").startswith("agente."))]
     return {**view, "codigo": started.data.get("code"), "contratos": started.data.get("contracts"), "revisoes": revs,
             "intervencoes": interventions, "agencia": agency, "custodia": st.trail.custody()}
 

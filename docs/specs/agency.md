@@ -59,7 +59,7 @@ Diagnose receives the objective (declared) or the gap (emergent), the instance c
 
 ### 5.3 Record
 
-The executed actions form an ephemeral AOP `inst/<run>/diag-<n>`: a sequence of the actions actually run, in Structured Portuguese, with their observations. Replay re-walks it over the recorded observations. The `Diagnostico` cites the evidence of those observations.
+Every proposal, check and execution is an event at the gap's address, each execution with its observation as evidence, and the whole sequence is kept as a readable record (evidence of `diagnosis_finished`). Each agency call records one numbered batch of events; replay re-appends the recorded batch instead of calling a model. The `Diagnostico` cites only evidence of the executed actions; a hypothesis without evidence is never confirmed.
 
 ## 6. Plan
 
@@ -78,7 +78,7 @@ The body is compiled in plan mode ([compiler.md](compiler.md) §3.13). If it fai
 
 ### 6.3 Splice point (emergent)
 
-For an emergent gap, agency considers the failed step first (the plan must produce that step's writes) and then each enclosing call step on the route up to the run's root (the plan must produce that call step's writes or end that call with one of its declared outcomes). The plan states its splice point; the compiler checks it.
+The policy that governs a gap is the one of the nearest call on the route whose AOP permits emergent agency (its capabilities are the ceiling, its authority level authorizes, its budget bounds the investigation). Agency considers the failed step when that AOP governs it (the plan must produce that step's writes) and then each enclosing call step on the route up to the governing call (the plan must produce that call step's writes or end that call with one of its declared outcomes). The plan states its splice point; the compiler checks it. A failure inside an instance extension never starts another extension: the call pauses for the operator. Each revision of a plan keeps the ephemeral identifier and takes the revision number as its version (`inst/E-0002/ext-1.v2`).
 
 ### 6.4 Revision
 

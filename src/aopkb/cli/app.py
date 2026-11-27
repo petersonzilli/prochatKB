@@ -40,6 +40,9 @@ for name, sub in (("estacao", estacao), ("gateway", gateway), ("usuario", usuari
                   ("controlado", controlado), ("skill", skill)):
     app.add_typer(sub, name=name)
 operacao.register(app)
+from . import agencia  # noqa: E402
+
+agencia.register(app)
 
 PAPEL = typer.Option(None, "--papel", help="Papel ativo entre os papéis do usuário.")
 JSON = typer.Option(False, "--json", help="Saída em JSON.")

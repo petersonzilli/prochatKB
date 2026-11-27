@@ -95,6 +95,9 @@ def call_states(events: list[Event]) -> dict[str, str]:
     for ev, kind in open_items(events):
         if ev.call_id and states.get(ev.call_id) != "concluida":
             states[ev.call_id] = WAIT_STATES[kind]
+    for e in events:  # a call whose gap waits for agency or authorization waits too
+        if e.type == "gap_detected" and e.call_id and states.get(e.call_id) == "em_andamento":
+            states[e.call_id] = "aguardando"
     # a call whose children wait, waits too
     parents = {e.call_id: e.data.get("parent_call") for e in events if e.type == "call_started"}
     for cid, st in list(states.items()):

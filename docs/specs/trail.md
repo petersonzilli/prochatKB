@@ -143,7 +143,7 @@ A divergence means the recomputed logic does not reproduce the record: replay sh
 
 ### 9.4 Counterfactual replay
 
-The same machinery runs a **candidate** revision over a recorded execution ([learning.md](learning.md) §7): recorded observations are reused where the same integration is called with the same inputs; other actions run in controlled mode or are reported. Counterfactual results are evidence of a proposal, never part of the original execution's record.
+A **candidate** runs again over the inputs of a recorded call, in controlled mode, in a temporary copy of the station ([learning.md](learning.md) §7). Counterfactual results are evidence of a proposal, never part of the original execution's record.
 
 ### 9.5 Limits
 

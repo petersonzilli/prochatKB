@@ -131,16 +131,17 @@ The next day's queue (01/12):
 | Change request `M-0001` | Skill `cadastros/validar_cnpj` v2: computes check digits over `ASCII − 48` values with weights 5…2,9…2 and 6…2,9…2; refuses letters in the check digits; unit tests for numeric, alphanumeric and invalid. Tests run in the sandbox. | `eng` |
 | Vocabulary | Type `Cnpj`: `formato` from `'^[0-9]{14}$'` to `'^[0-9A-Z]{12}[0-9]{2}$'`, with the meaning "identificador alfanumérico; nunca tratar como número". | `arq` |
 | Skill pin | Integration `cadastros.validar_cnpj`: `skill: cadastros/validar_cnpj@2`. | `eng` |
-| Regression cases | `validar_cliente_pj`: numeric valid, alphanumeric valid (Receita's example 12.ABC.345/01DE-35), alphanumeric with a wrong check digit. | `arq` |
+| Regression cases | `validar_cliente_pj`: alphanumeric valid (Aurora, 4B.R7K.2XQ/0001-05) and alphanumeric with a wrong check digit, beside the existing numeric cases. The skill's unit tests use Receita's example 12.ABC.345/01DE-35. | `arq` |
+| Shared AOP | `validar_cliente_pj` v2: description and step comment state that the CNPJ may be numeric or alphanumeric; contract unchanged, so the version is compatible and its callers are homologated. | `arq` |
 
 - **Impact list** (`aopkb impacto tipo:Cnpj`): `validar_cliente_pj`, `cadastrar_cliente_pj`, `processar_fila_cadastro_pj`, `conferir_boleta` and the integrations whose contracts carry `Cnpj` (`receita.*`, `cadastros.registrar_cliente_pj`, `listas.triar`, `operacoes.consultar_operacao`). Each integration's technical owner confirms its system accepts the format.
 - **Validation:** every impacted AOP compiles; the regression cases pass; counterfactual replay of the Aurora case resolves it **without agency**; a sample of past executions is unchanged.
-- **Approvals:** `eng` approves the change request and the pin; `arq` approves vocabulary and cases. `ana`, who opened nothing here, cannot approve; the agent never approves.
-- **Coordinated publication:** skill tag, catalog pin, vocabulary and cases, validated together, one commit per owner.
+- **Approvals:** `eng` approves the change request and the pin; `arq` approves vocabulary, cases and the AOP v2. `ana`, who opened nothing here, cannot approve; the agent never approves.
+- **Coordinated publication:** skill tag, catalog pin, vocabulary, cases and `validar_cliente_pj.v2`, validated together, one commit per owner; `cadastrar_cliente_pj` and `conferir_boleta` are homologated for v2.
 
 ### Act 4 · Another area already knows the way (S1B-06)
 
-- Transacional checks ticket CG-2026-0457 for Cometa Energia (9Z.8Y7.X6W/0001-05). `conferir_boleta` calls `validar_cliente_pj.v1+`; the shared sub-AOP now runs the skill v2; the check passes, without rediscovery and without any change in Transacional's AOP.
+- Transacional checks ticket CG-2026-0457 for Cometa Energia (9Z.8Y7.X6W/0001-05). `conferir_boleta` calls `validar_cliente_pj.v1+`, which now resolves to the homologated v2 running the skill v2; the check passes, without rediscovery and without any change in Transacional's AOP.
 - **Negative:** ticket CG-2026-0458 with 4B.R7K.2XQ/0001-06 ends `cnpj_invalido`: format validity is still checked, and validity never replaces the other checks.
 
 ### Act 5 · Audit (S1B-09, S1A-13)
