@@ -77,6 +77,11 @@ campos:
     significado: AOPs publicadas para o canal que o cliente pode iniciar.
     origem: harness conversacional
     classe: publico
+  entradas_elegiveis:
+    tipo: Qualquer
+    significado: Entradas de cada AOP elegível, com os tipos, para o roteador nomear os valores pelos campos certos.
+    origem: harness conversacional
+    classe: publico
   contexto_resumo:
     tipo: Qualquer
     significado: Identificadores e tipos das entradas do contexto, sem valores.

@@ -31,6 +31,8 @@ class ConvState:
     context: list[Entry] = field(default_factory=list)
     held: dict[tuple[str, str, str], dict[str, Any]] = field(default_factory=dict)  # (run, call, step) → values
     recovery: dict[str, Any] | None = None                    # open goal recovery offer
+    recovery_at: int = 0                                      # the offer's event
+    pushed_at: dict[str, int] = field(default_factory=dict)   # run → event that pushed it
     code: dict[str, Any] | None = None                        # {run, call, step}: a code is expected
     said: set[tuple[str, ...]] = field(default_factory=set)   # one-time notices already given
     instances: list[str] = field(default_factory=list)        # every run the conversation started
@@ -75,6 +77,7 @@ def compute(conversation_id: str, events: list[Event]) -> ConvState:
             run, act = d.get("execucao"), d.get("acao")
             if act == "empilhada" and run:
                 st.stack.append(run)
+                st.pushed_at[run] = e.event_id or 0
                 if run not in st.instances:
                     st.instances.append(run)
             elif act == "retirada" and run in st.stack:
@@ -90,6 +93,7 @@ def compute(conversation_id: str, events: list[Event]) -> ConvState:
             st.held[key] = dict(d.get("valores") or {})
         elif t == "goal_recovery_offered":
             st.recovery = dict(d)
+            st.recovery_at = e.event_id or 0
         elif t in ("goal_recovery_chosen", "goal_recovery_closed"):
             st.recovery = None
         elif t == "confirmation_code_sent":

@@ -126,7 +126,10 @@ INSTRUCTIONS = {
         "parta do 'plano_anterior' e atenda ao 'pedido'."),
     "candidato": (
         "A partir da extensão autorizada (com diagnóstico e artefatos), da recuperação de objetivo de uma conversa (a AOP "
-        "recusada, as alternativas oferecidas e a escolhida: a próxima versão da AOP oferece esse caminho publicado) ou da "
+        "recusada, as alternativas oferecidas e a escolhida: a próxima versão da AOP, em vez de terminar no desfecho de "
+        "recusa, implementa nos próprios passos o caminho permitido, com uma pergunta ao solicitante (solicitar a "
+        "solicitante, com um campo novo de enumeração no vocabulário) e chamadas às AOPs publicadas; uma AOP não chama a si "
+        "mesma; uma política de conversa não implementa caminhos) ou da "
         "resposta de um atendente (uma resposta aprovada no 'formato' das existentes, com o texto do atendente, as fontes do "
         "rascunho, 'parafrase' e os trechos que ficam palavra por palavra), redija uma proposta de mudança permanente: o que "
         "ocorreu, a solução, a aplicabilidade, os riscos e uma mudança por artefato. Tipos: 'skill' traz em 'arquivos' "
@@ -154,11 +157,20 @@ SELECTION_SCHEMA = schema_object({"opcoes": {"type": "array", "items": schema_ob
             "operacao": nullable({"type": "string", "enum": ["fracao", "percentual", "soma", "diferenca", "igual"]}),
             "referencia": _SN, "parametro": _SN, "parametro_referencia": _SN})}})}})}})
 INSTRUCTIONS["selecionar"] = (
-    "A AOP recusou o pedido do cliente. Proponha alternativas compostas só de AOPs de 'aops_publicadas', cada uma uma "
+    "A AOP recusou o pedido do cliente ('objetivo'). Proponha alternativas que cumprem esse pedido de outra forma que o "
+    "controle permite. Quando o controle permite uma parte agora, a primeira alternativa faz essa parte agora e deixa o "
+    "resto para quando ele permitir (o resto é uma derivação 'diferenca' com 'referencia' valor e 'parametro_referencia' o "
+    "que o controle permite agora, como limite.disponivel_agora); depois, fazer tudo quando o controle permitir, e pedir a "
+    "mudança do controle pelo processo previsto. Não ofereça consultas, "
+    "dúvidas nem a operação recusada com o mesmo valor. Use só AOPs de 'aops_publicadas'; cada alternativa é uma "
     "lista de chamadas. Cada argumento de uma chamada é uma entrada da AOP e vem de um caminho do 'estado' ('de'), de um "
     "valor literal ('valor') ou de uma derivação ('operacao' sobre 'referencia' com 'parametro' ou 'parametro_referencia'); "
+    "os caminhos usam os campos de 'estado' e seus 'membros' (como limite.disponivel_agora); quando o estado já tem a "
+    "escolha que o cliente fez a partir de uma entrada (destinatario, escolhido a partir de destinatario_informado), passe o "
+    "valor escolhido (destinatario.nome_exibicao), para não perguntar de novo; "
     "entradas que o cliente ainda vai informar ficam de fora. O 'rotulo' descreve a alternativa para o cliente com lacunas "
-    "{n.entrada} (a entrada da chamada n, como {1.valor} ou {2.quando|hora}), nunca com valores escritos. Nenhuma "
+    "{n.entrada} (a entrada da chamada n, como {1.valor} ou {2.quando|hora}), nunca com valores escritos, e sem lacunas "
+    "de entradas que ficam de fora. Nenhuma "
     "alternativa divide, repete, adia ou disfarça a operação recusada para escapar do controle.")
 SCHEMAS = {"investigar": INVESTIGATION_SCHEMA, "planejar": PLAN_SCHEMA, "candidato": CANDIDATE_SCHEMA,
            "selecionar": SELECTION_SCHEMA}

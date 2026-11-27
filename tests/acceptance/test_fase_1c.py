@@ -333,3 +333,100 @@ def test_preflight_compiles_a_drafted_aop_with_the_drafts_own_vocabulary(st: Any
     assert cands._preflight(changes, check) == ""
     alone = cands._preflight([c for c in changes if c["tipo"] == "aop"], check)
     assert "alternativa_limite" in alone and "não compila" in alone
+
+
+def test_a_new_intent_for_a_waiting_aop_resumes_it_and_a_record_stands_for_its_amount(st: Any) -> None:
+    """Routing as a live model did: the amount as a new intent for the Pix already in the agenda, the derivation over
+    the whole balance record, and the recipient named by the vocabulary field instead of the AOP input."""
+    _controlado(st).set_clock("2026-12-02T22:10:00-03:00")
+    _rules(st, [
+        _route("Faz um Pix pro Thiago.", {"ato": "nova_intencao", "aop": "pagamentos.pix/enviar_pix",
+                                         "valores": [{"campo": "destinatario", "texto": "Thiago"}]}),
+        _route("Transfere a metade do saldo.", {"ato": "nova_intencao", "aop": "pagamentos.pix/enviar_pix", "valores": [
+            {"campo": "valor", "derivacao": {"operacao": "fracao", "referencia": "saldo", "parametro": 0.5}},
+            {"campo": "conta_origem", "referencia": "conta"}]}),
+    ])
+    conv = _conversations(st)
+    cv = conv.start("C-1001", "chat", actor("ana"), mode="controlado")
+    assert say(conv, cv, "Faz um Pix pro Thiago.") == ["Encontrei Tiago Alves ou Thiago Moreira. Qual deles?"]
+    say(conv, cv, "Thiago com H.")
+    say(conv, cv, "Não sei. Quanto tenho na conta?")
+    say(conv, cv, "Da primeira.")
+    out = say(conv, cv, "Transfere a metade do saldo.")
+    assert out[0].startswith("Esse valor passa do seu limite para este horário")
+    assert len([r for r in conv.state(cv).instances if st.trail.run_row(r)["aop"] == "pagamentos.pix/enviar_pix"]) == 1
+
+
+def test_a_derivation_brings_the_account_of_the_entry_it_used(st: Any) -> None:
+    _controlado(st).set_clock("2026-12-02T22:10:00-03:00")
+    _rules(st, [_route("Então transfere a metade.", {"ato": "resposta_pendente", "valores": [
+        {"campo": "valor", "derivacao": {"operacao": "fracao", "referencia": "saldo.disponivel", "parametro": 0.5}}]})])
+    conv = _conversations(st)
+    cv = conv.start("C-1001", "chat", actor("ana"), mode="controlado")
+    for text in ["Oi, tudo bem? Faz um Pix para o Thiago.", "Thiago com H.", "Não sei. Quanto tenho na conta?", "Da primeira."]:
+        say(conv, cv, text)
+    out = say(conv, cv, "Então transfere a metade.")
+    assert out[0].startswith("Esse valor passa do seu limite")                      # no "De qual conta?"
+    used = _types(conv, cv, "context_value_used")[0].data
+    assert used["campo"] == "conta_origem"
+
+
+def test_a_question_while_options_are_open_is_answered_and_the_options_return(st: Any) -> None:
+    _controlado(st).set_clock("2026-12-02T22:10:00-03:00")
+    conv = _conversations(st)
+    cv = conv.start("C-1001", "chat", actor("ana"), mode="controlado")
+    for text in ["Oi, tudo bem? Faz um Pix para o Thiago.", "Thiago com H.", "Não sei. Quanto tenho na conta?", "Da primeira.",
+                 "Então transfere a metade."]:
+        say(conv, cv, text)
+    assert say(conv, cv, "Se eu errar o Pix, consigo o dinheiro de volta?") == [
+        "Vou confirmar essa informação com um especialista, um instante."]
+    run(conv.attendant_answer(cv, ATE, ATTENDANT_TEXT, "usado"))
+    back = run(conv.pump(cv))
+    assert back[0] == ATTENDANT_TEXT and back[1].startswith("Posso: 1) transferir R$ 1.000,00 agora")
+
+
+def test_a_request_within_the_control_chooses_the_option_that_makes_it(st: Any) -> None:
+    _controlado(st).set_clock("2026-12-02T22:10:00-03:00")
+    _rules(st, [_route("Manda os mil agora.", {"ato": "nova_intencao", "aop": "pagamentos.pix/enviar_pix",
+                                               "valores": [{"campo": "valor", "numero": 1000}]})])
+    conv = _conversations(st)
+    cv = conv.start("C-1001", "chat", actor("ana"), mode="controlado")
+    for text in ["Oi, tudo bem? Faz um Pix para o Thiago.", "Thiago com H.", "Não sei. Quanto tenho na conta?", "Da primeira.",
+                 "Então transfere a metade."]:
+        say(conv, cv, text)
+    out = say(conv, cv, "Manda os mil agora.")
+    assert out == ["Confirma um Pix de R$ 1.000,00 da conta corrente final 4321 para Thiago Moreira (+55 11 9****-4321)?"]
+    assert _types(conv, cv, "goal_recovery_chosen")[0].data["opcao"] == 1 and not _types(conv, cv, "circumvention_refused")
+
+
+def test_a_choice_already_made_is_not_asked_again_by_the_alternative(st: Any) -> None:
+    """The live selection passed the customer's raw recipient text to the alternative; the recipient chosen in the
+    refused Pix answers the alternative's choice."""
+    path = st.home / "controlado" / "agencia.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    for o in data["selecoes"][0]["opcoes"]:
+        for c in o["chamadas"]:
+            if "destinatario_informado" in c["com"]:
+                c["com"]["destinatario_informado"] = {"de": "destinatario_informado"}
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    _controlado(st).set_clock("2026-12-02T22:10:00-03:00")
+    conv = _conversations(st)
+    cv = conv.start("C-1001", "chat", actor("ana"), mode="controlado")
+    for text in ["Oi, tudo bem? Faz um Pix para o Thiago.", "Thiago com H.", "Não sei. Quanto tenho na conta?", "Da primeira.",
+                 "Então transfere a metade."]:
+        say(conv, cv, text)
+    out = say(conv, cv, "Pode mandar os mil agora e agendar o resto.")
+    assert out == ["Confirma um Pix de R$ 1.000,00 da conta corrente final 4321 para Thiago Moreira (+55 11 9****-4321)?"]
+
+
+def test_small_talk_routed_as_a_confirmation_never_confirms(st: Any) -> None:
+    """A live model routed "Ok, valeu!" as a confirmation with a thank-you: the harness takes it as small talk."""
+    _rules(st, [_route("Pix de 100 para a Bruna.", {"ato": "nova_intencao", "aop": "pagamentos.pix/enviar_pix", "valores": [
+        {"campo": "destinatario_informado", "texto": "Bruna"}, {"campo": "valor", "numero": 100}]}),
+        _route("Ok, valeu!", {"ato": "confirmacao", "social": "agradecimento"})])
+    _controlado(st).set_clock("2026-12-02T10:00:00-03:00")
+    conv = _conversations(st)
+    cv = conv.start("C-1002", "chat", actor("ana"), mode="controlado")
+    shown = say(conv, cv, "Pix de 100 para a Bruna.")
+    assert say(conv, cv, "Ok, valeu!") == ["De nada!", shown[-1]]
+    assert not _types(conv, cv, "confirmation_code_sent") and _types(conv, cv, "confirmation_ignored")

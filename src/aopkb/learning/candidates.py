@@ -72,6 +72,7 @@ def apply_replacements(text: str, subs: list[dict[str, str]], what: str) -> str:
 class Candidates:
     def __init__(self, station: Any) -> None:
         self.st = station
+        self.failures: list[str] = []  # candidates the agent could not draft, with the last problems
 
     def _script(self, integration: str | None) -> dict[str, Any] | None:
         path = self.st.home / "controlado" / "aprendizado.yaml"
@@ -117,7 +118,9 @@ class Candidates:
         catalog = self._catalog_with(changes)
         for m in changes:
             try:
-                if m["tipo"] == "skill":
+                if m["tipo"] in ("resposta", "politica_conversa") and m.get("arquivos"):
+                    problems += [f"{m['artefato']}: {x}" for x in self._file_problems(m)]
+                elif m["tipo"] == "skill":
                     from aopkb.skills.changes import ChangeRequests
 
                     skill = m["artefato"].split(":", 1)[1]
@@ -144,6 +147,50 @@ class Candidates:
             except (AopkbError, OSError) as exc:
                 problems.append(f"{m['artefato']}: {exc}")
         return "\n\n".join(problems)
+
+    def _file_problems(self, m: dict[str, Any]) -> list[str]:
+        """An approved answer or a policy file in the format of the existing ones."""
+        need = ANSWER_KEYS if m["tipo"] == "resposta" else ("politica", "versao", "dono")
+        out = []
+        for rel, content in m["arquivos"].items():
+            data = _mapping(content)
+            if data is None:
+                out.append(f"{rel} não é um YAML com as chaves do formato ({', '.join(need)})")
+                continue
+            missing = [k for k in need if k not in data]
+            if missing:
+                out.append(f"{rel}: faltam as chaves {', '.join(missing)}")
+            domains = set(self.st.catalog().domains)
+            owner = str(data.get("dono") or "")
+            if owner.split("/", 1)[0] not in domains:
+                out.append(f"{rel}: dono {owner!r} fora dos domínios ({', '.join(sorted(domains))}); o dono é <dominio>/"
+                           + ("politica" if m["tipo"] == "resposta" else "canal"))
+            if m["tipo"] == "politica_conversa":
+                from aopkb.conversation.policy import SECTIONS
+
+                parts = rel.split("/")
+                name = str(data.get("politica") or "")
+                if len(parts) != 3 or parts[0] != "politicas_conversa" or not parts[2].endswith(f".v{data.get('versao')}.yaml"):
+                    out.append(f"{rel}: o arquivo é politicas_conversa/<canal>/<nome>.v<versão>.yaml")
+                elif name != f"{parts[1]}.{parts[2].rsplit('.v', 1)[0]}":
+                    out.append(f"{rel}: politica deve ser {parts[1]}.{parts[2].rsplit('.v', 1)[0]}")
+                extra = [k for k in data if k not in (*SECTIONS, "politica", "versao", "dono", "descricao")]
+                if extra:
+                    out.append(f"{rel}: chaves fora do formato das políticas: {', '.join(extra)}; seções: {', '.join(SECTIONS)}")
+            if m["tipo"] == "resposta":
+                rid = str(data.get("resposta") or "")
+                if rid.split(".", 1)[0] != owner.split("/", 1)[0] or not rel == f"respostas/{rid.split('.', 1)[0]}/{rid.split('.', 1)[-1]}.v{data.get('versao')}.yaml":
+                    out.append(f"{rel}: a resposta {rid} fica em respostas/<dominio>/<id>.v<versão>.yaml, com o domínio do dono")
+                text = " ".join(str(data.get("texto") or "").split())
+                for t in data.get("trechos_literais") or []:
+                    if " ".join(str(t).split()) not in text:
+                        out.append(f"{rel}: o trecho obrigatório não está no texto, palavra por palavra: {str(t)[:60]}")
+                sources = self.st.catalog().sources
+                out += [f"{rel}: fonte desconhecida {f}; fontes: {', '.join(sorted(sources))}" for f in data.get("fontes") or []
+                        if f not in sources]
+                if data.get("parafrase") not in ("permitida", "proibida"):
+                    out.append(f"{rel}: parafrase é permitida ou proibida")
+        return out
 
     def _catalog_with(self, changes: list[dict[str, Any]]) -> Any:
         """The catalog with the draft's catalog changes applied, for compiling its AOPs; None when it has none or
@@ -199,7 +246,7 @@ class Candidates:
         impact: dict[str, Any] = {}
         for m in draft["mudancas"]:
             kind = m["tipo"]
-            entry: dict[str, Any] = {"artefato": m["artefato"], "tipo": kind, "dono": m.get("dono") or OWNER[kind],
+            entry: dict[str, Any] = {"artefato": m["artefato"], "tipo": kind, "dono": OWNER[kind],  # by type, never the agent's say
                                      "domain": _domain(m["artefato"]), "justificativa": m.get("justificativa", "")}
             if kind == "skill":
                 skill = m["artefato"].split(":", 1)[1]
@@ -234,7 +281,7 @@ class Candidates:
                     diffs.append(unified(old, content, rel))
                 entry.update({"arquivos": files, "diff": "".join(diffs)})
                 if kind != "teste":
-                    owner = next((yaml.safe_load(c).get("dono") for c in files.values() if c.strip()), None)
+                    owner = next((d.get("dono") for d in (_mapping(c) for c in files.values()) if d), None)
                     entry["domain"] = str(owner).split("/", 1)[0] if owner else _domain(m["artefato"])
             elif kind == "aop":
                 aop = m["artefato"].split(":", 1)[1]
@@ -264,7 +311,8 @@ class Candidates:
         events = trail.conversation_events(cv)
         started = next(e for e in events if e.type == "conversation_started")
         mode = started.data.get("modo", "ao_vivo")
-        served = {(o.get("conversa"), o.get("evento")) for p in Proposals(self.st).list() for o in p["origens"]}
+        served = {(o.get("conversa"), o.get("evento")) for p in Proposals(self.st).list() if p["estado"] != "rejeitada"
+                  for o in p["origens"]}
         pids: list[str] = []
         for off in [e for e in events if e.type == "goal_recovery_offered" and e.data.get("opcoes")]:
             chosen = next((e for e in events if e.type == "goal_recovery_chosen"
@@ -279,7 +327,11 @@ class Candidates:
                                    "chamadas": [{"aop": c["aop"], "entradas": sorted(c["entradas"])} for c in o["chamadas"]]}
                                   for o in off.data["opcoes"]],
                        "textos": self._texts_for(aop, row["text"] if row else "")}
-            draft = await self._draft_conversation(context, mode, check_aop)
+            try:
+                draft = await self._draft_conversation(context, mode, check_aop)
+            except AopkbError as exc:
+                self.failures.append(f"recuperação de {aop} ({off.data['desfecho']}): {exc}")
+                continue
             pids.append(await self._open(draft, actor, mode, aop=aop, version=v, origins=[
                 {"tipo": "recuperacao", "conversa": cv, "evento": off.event_id, "execucao": off.data["execucao"],
                  "aop": aop, "versao": v, "escolha": chosen.event_id}], conversation=cv))
@@ -292,7 +344,11 @@ class Candidates:
                        "texto_atendente": msg.data.get("texto", ""), "uso_do_rascunho": msg.data.get("uso_do_rascunho") or "",
                        "rascunho": rascunho.get("texto"), "fontes": ", ".join(rascunho.get("fontes") or []),
                        "formato": self._answer_example()}
-            draft = await self._draft_conversation(context, mode, check_aop)
+            try:
+                draft = await self._draft_conversation(context, mode, check_aop)
+            except AopkbError as exc:
+                self.failures.append(f"resposta do atendente ({context['pergunta'][:60]}): {exc}")
+                continue
             pids.append(await self._open(draft, actor, mode, aop=None, version=None, origins=[
                 {"tipo": "atendimento", "conversa": cv, "evento": msg.event_id, "execucao": msg.data["execucao"]}],
                 conversation=cv))
@@ -321,7 +377,7 @@ class Candidates:
                     found.setdefault((row["channel"], str(pend.get("campo"))), []).append(
                         {"conversa": cv, "evento": e.event_id, "aop": pend.get("aop")})
         served = {(o.get("canal"), o.get("campo")) for p in Proposals(self.st).list() for o in p["origens"]
-                  if o.get("tipo") == "esclarecimentos" and p["estado"] not in ("recusada",)}
+                  if o.get("tipo") == "esclarecimentos" and p["estado"] != "rejeitada"}
         pids = []
         for (channel, f), hits in sorted(found.items()):
             if (channel, f) in served:
@@ -353,7 +409,7 @@ class Candidates:
 
     def _answer_example(self) -> str:
         found = sorted((self.st.base / "respostas").glob("**/*.yaml"))
-        return found[0].read_text(encoding="utf-8") if found else ""
+        return found[0].read_text(encoding="utf-8") if found else ANSWER_FORMAT
 
     def _run_values(self, run_id: str) -> dict[str, Any]:
         events = self.st.trail.events(run_id)
@@ -449,6 +505,33 @@ class Candidates:
         self.st.trail.append(Event("learning_event_captured", run_id=run_id, call_id=ext.call_id, step_id=ext.step_id,
                                    actor=actor.to_obj(), data={"proposta": pid, "origem": "extensao"}))
         return pid
+
+
+ANSWER_KEYS = ("resposta", "versao", "pergunta_canonica", "texto", "fontes", "classe", "canais", "parafrase", "dono")
+ANSWER_FORMAT = """# arquivo respostas/<dominio>/<id>.v1.yaml; artefato resposta:<dominio>.<id>
+resposta: <dominio>.<id>
+versao: 1
+pergunta_canonica: <a pergunta, como o cliente a faria>
+variacoes:
+  - <outra forma de perguntar>
+texto: <o texto aprovado da resposta, em uma linha ou em bloco com |>
+fontes: [<nomes de fontes do catálogo>]
+classe: publico
+canais: [conversa, processo]
+vigencia: {de: <AAAA-MM-DD>}
+parafrase: permitida
+trechos_literais:
+  - <frase do texto que nunca muda, copiada palavra por palavra>
+dono: <dominio>/politica
+"""
+
+
+def _mapping(content: str) -> dict[str, Any] | None:
+    try:
+        data = yaml.safe_load(content)
+    except yaml.YAMLError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def _domain(artifact: str) -> str:

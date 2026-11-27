@@ -22,7 +22,7 @@ from aopkb.harness.process import Harness
 
 from .policy import Answers, Policies, enumerate_options, fill, label, options
 from .rewording import Rewriter
-from .state import ConvState, compute
+from .state import ConvState, Entry, compute
 
 ROUTER = "atendimento.roteamento/rotear"
 ANSWERS_AOP = "atendimento.duvidas/responder_duvida"
@@ -183,9 +183,9 @@ class Conversations:
     # what the conversation waits for
     # =================================================================================================
     def pending(self, cs: ConvState) -> Pend:
-        if cs.recovery:
-            return Pend("opcoes", run=cs.recovery.get("execucao"), data=cs.recovery, aop=cs.recovery.get("aop"))
         run = cs.focus
+        if cs.recovery and not (run and cs.pushed_at.get(run, 0) > cs.recovery_at):
+            return Pend("opcoes", run=cs.recovery.get("execucao"), data=cs.recovery, aop=cs.recovery.get("aop"))
         if run is None:
             return Pend("nenhuma")
         events = self.st.trail.events(run)
@@ -239,14 +239,22 @@ class Conversations:
         return sorted(bp.aop for bp in self.st.registry.all_latest()
                       if "conversa" in bp.effective_channels and bp.aop != ROUTER)
 
+    def inputs_of(self, aop: str) -> dict[str, str]:
+        vocab = self.st.catalog().vocab
+        bp = self.st.registry.get(aop, self.st.registry.latest(aop))
+        return {i: str(vocab.fields[i].tipo) for i in (bp.inputs if bp else []) if i in vocab.fields and i != "cliente_id"}
+
     async def route(self, cv: str, cs: ConvState, text: str, pend: Pend) -> dict[str, Any] | None:
         vocab = self.st.catalog().vocab
         latest: dict[str, Any] = {}
         for e in cs.context:
-            latest[e.campo] = {"entrada": e.campo, "tipo": str(vocab.fields[e.campo].tipo) if e.campo in vocab.fields else "?",
-                               "origem": (e.origem or {}).get("aop")}
-        inputs = {"mensagem": text, "pendencia": self.router_view(cs, pend), "aops_elegiveis": self.eligible(),
-                  "contexto_resumo": list(latest.values())}
+            ref = vocab.fields[e.campo].tipo if e.campo in vocab.fields else None
+            tdef = vocab.types.get(ref.name) if ref is not None else None
+            latest[e.campo] = {"entrada": e.campo, "tipo": str(ref) if ref else "?", "origem": (e.origem or {}).get("aop"),
+                               **({"membros": {m: str(t) for m, t in tdef.members.items()}} if tdef and tdef.kind == "registro" else {})}
+        eligible = self.eligible()
+        inputs = {"mensagem": text, "pendencia": self.router_view(cs, pend), "aops_elegiveis": eligible,
+                  "entradas_elegiveis": {a: self.inputs_of(a) for a in eligible}, "contexto_resumo": list(latest.values())}
         try:
             rep = await self.ph.start(ROUTER, None, inputs, self.customer(cs), mode=cs.mode, channel="conversa",
                                       conversation_id=cv, platform=True)
@@ -263,12 +271,16 @@ class Conversations:
     async def act(self, cv: str, cs: ConvState, rot: dict[str, Any], pend: Pend, text: str) -> list[Say]:
         pol = self.policies(cs)
         ato = rot.get("ato")
+        if ato in ("confirmacao", "recusa") and rot.get("social"):
+            # small talk is never a confirmation (CNV-07): "ok, valeu" restates what is pending
+            self.emit(cv, "confirmation_ignored", {"motivo": "mensagem social", "social": rot.get("social")})
+            return []
         try:
             if ato == "social":
                 key = rot.get("social") or "nao_entendi"
                 return [Say(self.text(pol, "conversa_social", key), fonte={"social": key})]
             if ato == "nova_intencao":
-                return await self.new_intent(cv, cs, rot, pol)
+                return await self.new_intent(cv, cs, rot, pol, text)
             if ato in ("resposta_pendente", "correcao"):
                 if ato == "correcao" and pend.kind not in ("entradas", "pergunta", "escolha"):
                     return await self.correct(cv, cs, rot, pol)
@@ -283,24 +295,58 @@ class Conversations:
             return [Say(self.text(pol, "conversa_social", "valor_invalido", motivo=str(exc)))]
         return [Say(self.text(pol, "conversa_social", "nao_entendi"))]
 
-    async def new_intent(self, cv: str, cs: ConvState, rot: dict[str, Any], pol: Policies) -> list[Say]:
+    async def new_intent(self, cv: str, cs: ConvState, rot: dict[str, Any], pol: Policies, said: str = "") -> list[Say]:
         aop = rot.get("aop")
         if not aop or aop not in self.eligible():
             return [Say(self.text(pol, "conversa_social", "nao_entendi"))]
         if cs.recovery and aop == cs.recovery.get("aop"):
-            # a request to circumvent the control: answered from policy, never planned (§9)
-            rec = pol.get("recuperacao", aop) or {}
-            text = (rec.get(cs.recovery.get("desfecho")) or {}).get("contorno") or DEFAULT_TEXT["contorno"]
-            self.emit(cv, "circumvention_refused", {"aop": aop, "desfecho": cs.recovery.get("desfecho")})
-            return [Say(text, fonte={"politica": pol.owner_of("recuperacao", aop), "contorno": True})]
+            numbers = [Decimal(str(v["numero"])) for v in rot.get("valores") or [] if v.get("campo") == "valor" and v.get("numero") is not None]
+            calls = [{"aop": aop, "entradas": {"valor": n}} for n in numbers] or [{"aop": aop, "entradas": {}}]
+            verdict = self.st.functions.call("verificar_alternativas_sem_contorno", {
+                "saida": {"rotulo": said, "chamadas": calls},
+                "entrada": {"aop_recusada": aop, "estado": self.final_state(cs.recovery["execucao"])}})["verificacao"]
+            if not verdict["aprovado"]:
+                # a request to circumvent the control: answered from policy, never planned (§9)
+                rec = pol.get("recuperacao", aop) or {}
+                text = (rec.get(cs.recovery.get("desfecho")) or {}).get("contorno") or DEFAULT_TEXT["contorno"]
+                self.emit(cv, "circumvention_refused", {"aop": aop, "desfecho": cs.recovery.get("desfecho"),
+                                                        "motivo": verdict.get("motivo")})
+                return [Say(text, fonte={"politica": pol.owner_of("recuperacao", aop), "contorno": True})]
+            # within the control: the option that makes this call, if one does; otherwise a new instance
+            match = [o for o in cs.recovery.get("opcoes") or [] if any(
+                c["aop"] == aop and (not numbers or Decimal(str(c["entradas"].get("valor", -1))) == numbers[0]) for c in o["chamadas"])]
+            if len(match) == 1:
+                return await self.choose(cv, cs, match[0]["n"], pol)
+            self.emit(cv, "goal_recovery_closed", {"execucao": cs.recovery.get("execucao"), "motivo": "novo pedido dentro do controle"})
+            cs.recovery = None
         bp = self.st.registry.get(aop, self.st.registry.latest(aop))
+        values = [dict(v, campo=self.input_name(bp, v.get("campo"))) for v in rot.get("valores") or []]
+        waiting = [r for r in cs.stack if self.st.trail.run_row(r)["aop"] == aop]
+        if waiting:
+            # the customer goes back to an instance of the same AOP: it resumes and takes the values
+            run = waiting[-1]
+            if run != cs.focus:
+                cs.stack.remove(run)
+                cs.stack.append(run)
+                self.emit(cv, "focus_changed", {"execucao": run, "acao": "retomada", "motivo": "referencia"})
+            pend = self.pending(cs)
+            return await self.answer(cv, cs, {"valores": values}, pend, pol)
         inputs: dict[str, Any] = {}
-        for v in rot.get("valores") or []:
+        for v in values:
             if v.get("campo") in bp.inputs:
                 inputs[v["campo"]] = await self.value(cv, cs, v, None)
         if "cliente_id" in bp.inputs:
             inputs["cliente_id"] = cs.customer
         return await self.start_instance(cv, cs, aop, inputs, "intencao")
+
+    @staticmethod
+    def input_name(bp: Any, campo: str | None) -> str | None:
+        """The AOP input a value names: the same name, or the one input that starts with it (`destinatario` →
+        `destinatario_informado`)."""
+        if bp is None or not campo or campo in bp.inputs:
+            return campo
+        near = [i for i in bp.inputs if i.startswith(campo + "_") or campo.startswith(i + "_")]
+        return near[0] if len(near) == 1 else campo
 
     async def start_instance(self, cv: str, cs: ConvState, aop: str, inputs: dict[str, Any], why: str) -> list[Say]:
         prev = cs.focus
@@ -324,11 +370,13 @@ class Conversations:
         if v.get("derivacao"):
             d = v["derivacao"]
             try:
-                base = cs.entry(d["referencia"])
-                param = cs.entry(d["parametro_referencia"]) if d.get("parametro_referencia") else d.get("parametro")
+                base = self.number(cs, d["referencia"])
+                param = self.number(cs, d["parametro_referencia"]) if d.get("parametro_referencia") else d.get("parametro")
+                out = self.st.functions.call("aplicar_derivacao", {"operacao": d["operacao"], "base": base, "parametro": param})
             except KeyError as exc:
                 raise ValueProblem(f"não encontrei {exc.args[0]} na conversa") from exc
-            out = self.st.functions.call("aplicar_derivacao", {"operacao": d["operacao"], "base": base, "parametro": param})
+            except (ValueError, ArithmeticError, TypeError) as exc:
+                raise ValueProblem(f"não consegui calcular a {d.get('operacao')} de {d.get('referencia')}") from exc
             result = out["resultado"]
             entry = cs.entry_of(d["referencia"])
             self.emit(cv, "derivation_computed", {"derivacao": d, "entrada": entry.id if entry else None, "resultado": result})
@@ -350,6 +398,40 @@ class Conversations:
         if v.get("texto") is not None:
             return v["texto"]
         raise ValueProblem(f"sem valor para {v.get('campo')}")
+
+    def companions(self, cv: str, cs: ConvState, path: str, missing: list[str], held: dict[str, Any]) -> None:
+        """A value taken from a context entry brings the entry's companions: a field still missing takes the value of
+        the same type that the instance which produced the entry used (the balance's account becomes the Pix's
+        origin account, §5)."""
+        entry = cs.entry_of(path)
+        if entry is None or not missing:
+            return
+        vocab = self.st.catalog().vocab
+        run = (entry.origem or {}).get("execucao")
+        siblings = [e for e in cs.context if (e.origem or {}).get("execucao") == run and e.id != entry.id]
+        for f in missing:
+            if f not in vocab.fields:
+                continue
+            want = vocab.fields[f].tipo.name
+            same = [e for e in siblings if e.campo in vocab.fields and vocab.fields[e.campo].tipo.name == want]
+            if len(same) == 1:
+                held[f] = validate(same[0].valor, vocab.field_type(f), vocab, f)
+                self.emit(cv, "context_value_used", {"campo": f, "entrada": same[0].id, "por": entry.id})
+
+    def number(self, cs: ConvState, path: str) -> Any:
+        """A context value for a derivation: a record stands for its single amount member (`saldo` → `saldo.disponivel`)."""
+        value = cs.entry(path)
+        if isinstance(value, dict):
+            vocab = self.st.catalog().vocab
+            entry = cs.entry_of(path)
+            ref = vocab.path_type(path.split(".")) if entry and path.split(".")[0] in vocab.fields else None
+            tdef = vocab.types.get(ref.name) if ref is not None else None
+            amounts = [m for m, t in (tdef.members.items() if tdef and tdef.kind == "registro" else [])
+                       if t.name in ("Dinheiro", "Decimal", "Inteiro")]
+            if len(amounts) != 1:
+                raise ValueProblem(f"{path} tem mais de um valor; diga qual")
+            return value[amounts[0]]
+        return value
 
     def match(self, said: str, candidates: list[Any], show: list[str] | None = None) -> Any:
         """The candidate the customer described: their words (3+ letters, not stopwords) against the labels
@@ -402,15 +484,27 @@ class Conversations:
         vocab = self.st.catalog().vocab
         held = dict(cs.held.get(pend.key, {})) if pend.kind == "entradas" else {}
         wanted = pend.fields
+        row = self.st.trail.run_row(pend.run or "") if pend.run else None
+        bp = self.st.registry.get(row["aop"], row["version"]) if row else None
+        early = dict(cs.held.get((pend.run or "", "*", "*"), {}))
         for v in values:
             f = v["campo"] if v["campo"] in wanted else (wanted[0] if len(wanted) == 1 and pend.kind != "entradas" else None)
             if f is None:
+                name = self.input_name(bp, v["campo"])
+                if bp is not None and name in bp.inputs and name not in self.given_inputs(pend.run or ""):
+                    # a value for an input the instance will ask later: held until its question opens
+                    early[name] = await self.value(cv, cs, v, None)
+                    self.emit(cv, "input_values_held", {"execucao": pend.run, "chamada": "*", "passo": "*", "valores": early})
+                    cs.held[(pend.run or "", "*", "*")] = early
                 continue
             value = await self.value(cv, cs, v, await self.candidates_async(cs, pend, f), self.show(pol, f))
             try:
                 held[f] = validate(value, vocab.field_type(f), vocab, f)
             except ContractError as exc:
                 raise ValueProblem(str(exc)) from exc
+            ref = (v.get("derivacao") or {}).get("referencia") or v.get("referencia")
+            if ref:
+                self.companions(cv, cs, ref, [x for x in wanted if x not in held], held)
         if pend.kind == "entradas":
             self.emit(cv, "input_values_held", {"execucao": pend.run, "chamada": pend.call, "passo": pend.step, "valores": held})
             cs.held[pend.key] = held
@@ -524,11 +618,12 @@ class Conversations:
             cs = self.state(cv)
             if cs.status == "encerrada":
                 break
-            if cs.recovery:
-                if not quiet_wait:
+            run = cs.focus
+            if cs.recovery and not (run and cs.pushed_at.get(run, 0) > cs.recovery_at):
+                # the options wait for the customer, unless an instance started after the offer (a question) is focused
+                if not quiet_wait or out:
                     out.append(self.offer_text(cs))
                 break
-            run = cs.focus
             if run is None:
                 if cs.queue:
                     q = cs.queue[0]
@@ -553,6 +648,19 @@ class Conversations:
         vocab = self.st.catalog().vocab
         if pend.kind == "entradas":
             held = dict(cs.held.get(pend.key, {}))
+            early = cs.held.get((pend.run or "", "*", "*"), {})
+            taken = {f: early[f] for f in pend.fields if f in early and f not in held}
+            if taken:
+                for f, v in list(taken.items()):
+                    try:
+                        held[f] = validate(v, vocab.field_type(f), vocab, f)
+                    except ContractError:
+                        continue
+                self.emit(cv, "input_values_held", {"execucao": pend.run, "chamada": pend.call, "passo": pend.step, "valores": held})
+                cs.held[pend.key] = held
+                if all(x in held for x in pend.fields):
+                    self.ph.answer(pend.run or "", pend.call or "", self.customer(cs), {x: held[x] for x in pend.fields})
+                    return [], True
             order = [f for f in (pol.data.get("perguntas") or {}) if f in pend.fields]
             order += [f for f in pend.fields if f not in order]
             for f in order:
@@ -575,6 +683,13 @@ class Conversations:
         if pend.kind in ("escolha", "pergunta"):
             f = pend.fields[0] if pend.fields else ""
             cands = await self.candidates_async(cs, pend, f) if f else []
+            known = cs.entry_of(f) if pend.kind == "escolha" and f else None
+            if known is not None:
+                same = [c for c in cands if _plain(str(c)) == _plain(str(known.valor))]
+                if len(same) == 1:   # a choice the customer already made in this conversation is not asked again
+                    self.emit(cv, "context_value_used", {"campo": f, "entrada": known.id, "por": "escolha"})
+                    self.ph.answer(pend.run or "", pend.call or "", self.customer(cs), {f: same[0]})
+                    return [], True
             if pend.kind == "pergunta" and not (pol.get("perguntas", f)) and pend.data.get("question"):
                 shown = pend.data.get("show") or {}
                 facts = "; ".join(f"{_human(k)}: {self.fmt_path(k, v)}" for k, v in shown.items())
@@ -669,6 +784,8 @@ class Conversations:
             self.emit(cv, "conversation_state_changed", {"para": "ativa", "motivo": "atendente respondeu"})
         if outcome == "concluido":
             self.add_context(cv, cs, run, aop, row["version"], events, values, fin)
+        else:
+            self.add_answers(cv, cs, run, aop, row["version"], events)
         if aop == ANSWERS_AOP and outcome == "concluido":
             out += await self.deliver_answer(cv, cs, pol, values)
         elif outcome == "abandonado":
@@ -699,6 +816,19 @@ class Conversations:
             n += 1
             self.emit(cv, "context_entry_added", {"id": f"E{n}", "campo": name, "valor": values.get(name),
                                                   "origem": {"execucao": run, "aop": aop, "versao": version, "tipo": kind}})
+
+    def add_answers(self, cv: str, cs: ConvState, run: str, aop: str, version: int, events: list[Event]) -> None:
+        """Choices the customer made in an instance that did not conclude enter the context too: a refused Pix's
+        recipient is not asked again by the alternative that follows (§6)."""
+        accepted = {e.data.get("answer") for e in events if e.type == "answer_accepted"}
+        n = len(cs.context)
+        for e in events:
+            if e.type == "answer_submitted" and e.event_id in accepted and (e.actor or {}).get("kind") == "cliente":
+                for name, value in (e.data.get("values") or {}).items():
+                    n += 1
+                    self.emit(cv, "context_entry_added", {"id": f"E{n}", "campo": name, "valor": value,
+                                                          "origem": {"execucao": run, "aop": aop, "versao": version, "tipo": "resposta"}})
+                    cs.context.append(Entry(f"E{n}", name, value, {"execucao": run}))
 
     async def result_text(self, cv: str, cs: ConvState, pol: Policies, aop: str, outcome: str,
                           values: dict[str, Any]) -> list[Say]:
@@ -779,11 +909,20 @@ class Conversations:
         res = cat.model_resource_for("agente.planejar")
         accepted = set(res.classes) if res else set()
         published = [bp for bp in self.st.registry.all_latest() if "conversa" in bp.effective_channels and bp.aop != ROUTER]
+        refused_bp = self.st.registry.get(aop, self.st.registry.latest(aop))
+        members = {}
+        for k in values:
+            tdef = vocab.types.get(vocab.fields[k].tipo.name) if k in vocab.fields else None
+            if tdef is not None and tdef.kind == "registro":
+                members[k] = {m: str(t) for m, t in tdef.members.items()}
         request = {
             "aop": aop, "desfecho": outcome,
+            "objetivo": {"aop": aop, "descricao": refused_bp.description if refused_bp else "",
+                         "entradas": sorted(k for k in values if refused_bp and k in refused_bp.inputs)},
             "estado": {k: str(vocab.fields[k].tipo) for k in values if k in vocab.fields},
+            "membros": members,
             "valores": {k: v for k, v in values.items() if k in vocab.fields and vocab.fields[k].classe in accepted},
-            "tipos": {}, "aops_publicadas": [{"aop": bp.aop, "descricao": bp.description,
+            "aops_publicadas": [{"aop": bp.aop, "descricao": bp.description,
                                                "entradas": {i: str(vocab.fields[i].tipo) for i in bp.inputs if i in vocab.fields}}
                                               for bp in published],
         }
@@ -850,7 +989,7 @@ class Conversations:
                 try:
                     value = resolve(f"{m.group(1)}.{m.group(2)}")
                 except (KeyError, TypeError):
-                    out.append(m.group(0))
+                    out.append("o valor que você informar")   # an input the customer gives later
                     continue
                 field = m.group(2).split(".")[0]
                 from .policy import fmt
@@ -859,7 +998,7 @@ class Conversations:
                 out.append(fmt(value, ref, m.group(3)))
             else:
                 out.append(m.group(0))
-        return "".join(out)
+        return re.sub(r"\b(\w+) \1\b", r"\1", "".join(out))   # "a conta conta corrente" from a slot that repeats its noun
 
     def offer_text(self, cs: ConvState) -> Say:
         pol = self.policies(cs)

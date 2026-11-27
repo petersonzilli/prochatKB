@@ -256,11 +256,16 @@ def register(app: typer.Typer) -> None:
 
         check = Studio(c.st).check_text
         if conversa:
-            pids = asyncio.run(Candidates(c.st).generate_from_conversation(conversa, c.actor, check_aop=check))  # type: ignore[arg-type]
-            if not pids:
+            cands = Candidates(c.st)
+            pids = asyncio.run(cands.generate_from_conversation(conversa, c.actor, check_aop=check))  # type: ignore[arg-type]
+            if not pids and not cands.failures:
                 typer.echo(f"{conversa} não tem recuperação de objetivo nem resposta de atendente sem proposta.")
             for pid in pids:
                 _print_proposal(Proposals(c.st).get(pid))
+            for f in cands.failures:
+                typer.echo(f"Sem candidato: {f}", err=True)
+            if cands.failures:
+                raise typer.Exit(1)
             return
         if not (execucao and chamada):
             fail("informe --execucao e --chamada, ou --conversa")
