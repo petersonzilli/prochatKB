@@ -1,0 +1,3 @@
+conferir_boleta:
+  entradas: {boleta: BoletaCapitalGiro, operacao: OperacaoCredito, cliente: ClientePJ}
+  saidas: {conferencia: ConferenciaBoleta}

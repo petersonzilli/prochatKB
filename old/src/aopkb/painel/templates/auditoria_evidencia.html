@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Evidência {{ item.sha256[:12] }}{% endblock %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+<p><a href="/auditoria/{{ run.run_id }}/evidencias">← Evidências</a></p>
+<h2><code>{{ item.sha256 }}</code></h2>
+<p class="discreto">{{ item.kind }} · {{ item.media_type }} · {{ item.size }} bytes{% if item.label %} · {{ item.label }}{% endif %} · {{ evento.call_id or "—" }}, evento {{ evento.event_id }} ({{ evento.type.value }}) em {{ evento.at | local("%d/%m/%Y %H:%M:%S") }}</p>
+{% if imagem %}
+<img class="evidencia" src="/auditoria/{{ run.run_id }}/evidencias/{{ item.sha256 }}/conteudo" alt="Captura de tela da evidência {{ item.sha256[:12] }}">
+{% elif texto is not none %}
+<pre class="registro">{{ texto }}</pre>
+{% else %}
+<p>Arquivo: <code>{{ caminho }}</code></p>
+{% endif %}
+{% endblock %}

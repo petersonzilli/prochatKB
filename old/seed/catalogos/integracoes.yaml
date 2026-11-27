@@ -1,0 +1,205 @@
+# Catálogo de integrações. Mantido por Engenharia (INT-36).
+cadastro.consultar_cnpj:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: cnpjota
+  entradas: {cnpj: Cnpj}
+  saidas: {ficha: Ficha}
+  tentativas: 3
+  prazo: 45s
+  concorrencia: 2
+  resultado_incerto: repetir
+
+cadastro.listar_empresas:
+  via: cua
+  efeito: browser
+  acesso: leitura
+  recurso: cnpjota
+  roteiro: cnpjota.listar_empresas
+  entradas: {municipio: Texto, uf: Uf, abertura_de: Data, abertura_ate: Data, max_paginas: Inteiro}
+  saidas:
+    empresas: Lista[Empresa]
+    paginas_consultadas: Inteiro
+    total_informado: Inteiro?
+    coleta: Coleta
+  tentativas: 2
+  prazo: 3min
+  concorrencia: 1
+  resultado_incerto: repetir
+
+bombeiros_rs.buscar_nome:
+  via: gateway
+  efeito: file
+  acesso: leitura
+  recurso: bombeiros_rs.documento
+  entradas: {nome: Texto}
+  saidas: {correspondencias: "Lista[Correspondencia]"}
+  tentativas: 3
+  prazo: 60s
+  concorrencia: 2
+  resultado_incerto: repetir
+
+manual.entregar_caso:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: processo_manual
+  escrita_independente: true       # cada entrega grava um pacote proprio
+  entradas: {empresa: Empresa, ficha: Ficha, recorte: Recorte, justificativa: "Texto?"}
+  saidas: {protocolo: Texto}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 2
+  resultado_incerto: repetir_com_chave
+
+llm.extrair_socio:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {texto: Texto}
+  saidas: {extracao: Extracao}
+  tentativas: 2
+  prazo: 2min
+  concorrencia: 2
+  resultado_incerto: repetir
+
+llm.redigir_resultado:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {empresa: Empresa, rota: Rota, resultado: Resultado}
+  saidas: {apresentacao: Texto}
+  tentativas: 2
+  prazo: 2min
+  concorrencia: 2
+  resultado_incerto: repetir
+
+llm.resumir:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {consolidado: Consolidado}
+  saidas: {resumo: Texto}
+  tentativas: 2
+  prazo: 3min
+  concorrencia: 1
+  resultado_incerto: repetir
+
+# Autoria: usada só pelo studio, fora de uma execução. O modelo propõe um rascunho ou faz perguntas.
+llm.rascunhar_aop:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas:
+    instrucoes: Texto
+    aop: Texto
+    catalogos: Qualquer
+    exemplos: Lista[Texto]
+    respostas: Lista[Qualquer]
+    rascunho_anterior: Texto?
+    erros_de_compilacao: Lista[Texto]
+  saidas: {rascunho: "Texto?", perguntas: "Lista[Texto]"}
+  tentativas: 1
+  prazo: 5min
+  concorrencia: 1
+  resultado_incerto: repetir
+
+# Cálculos locais: funções puras, sem efeito externo. A trilha registra a versão.
+periodo_de_abertura:
+  via: local
+  efeito: none
+  entradas: {data: Data, dias: Inteiro}
+  saidas: {periodo: Periodo}
+
+deduplicar_empresas:
+  via: local
+  efeito: none
+  entradas: {empresas: "Lista[Empresa]", cnpj_referencia: Cnpj}
+  saidas: {empresas: "Lista[Empresa]"}
+
+montar_recorte:
+  via: local
+  efeito: none
+  entradas:
+    ficha: Ficha
+    periodo: Periodo
+    paginas_consultadas: Inteiro
+    total_informado: Inteiro?
+    coleta: Coleta
+    empresas: Lista[Empresa]
+  saidas: {recorte: Recorte}
+
+socios_administradores:
+  via: local
+  efeito: none
+  entradas: {ficha: Ficha}
+  saidas: {administradores: "Lista[Socio]", nome_administrador: "Texto?", precisa_extrair: Logico}
+
+administradores_da_extracao:
+  via: local
+  efeito: none
+  entradas: {extracao: Extracao}
+  saidas: {administradores: "Lista[Socio]", nome_administrador: "Texto?"}
+
+resultado_bombeiros:
+  via: local
+  efeito: none
+  entradas: {administradores: "Lista[Socio]", nome_administrador: "Texto?", correspondencias: "Lista[Correspondencia]?"}
+  saidas: {resultado: Resultado}
+
+perfil_da_empresa:
+  via: local
+  efeito: none
+  entradas: {empresa: Empresa, ficha: Ficha}
+  saidas: {resultado: Resultado}
+
+resultado_registro_profissional:
+  via: local
+  efeito: none
+  entradas: {conselho: Texto, administradores: "Lista[Socio]", precisa_extrair: Logico}
+  saidas: {resultado: Resultado}
+
+montar_analise:
+  via: local
+  efeito: none
+  entradas: {empresa: Empresa, ficha: Ficha, rota: Rota, resultado: Resultado, apresentacao: Texto}
+  saidas: {analise: Analise}
+
+consolidar:
+  via: local
+  efeito: none
+  entradas: {recorte: Recorte, empresas: "Lista[Empresa]", analises: "Lista[Qualquer]"}
+  saidas: {consolidado: Consolidado}
+
+local.sem_dados_pessoais:
+  via: local
+  efeito: none
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {aprovado: Logico, motivo: "Texto?"}
+
+# Camada de agente do navegador: usada só pelo adaptador `cua`, quando o roteiro para.
+# O modelo propõe uma ação. Quem confere e executa é o adaptador.
+llm.proxima_acao_navegador:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas:
+    objetivo: Texto
+    problema: Texto
+    endereco: Texto
+    titulo: Texto
+    texto: Texto
+    elementos: Lista[Qualquer]
+    acoes_anteriores: Lista[Qualquer]
+    dominios_permitidos: Lista[Texto]
+  saidas: {acao: Texto, elemento: "Inteiro?", endereco: "Texto?", motivo: Texto}
+  tentativas: 1
+  prazo: 2min
+  concorrencia: 1
+  resultado_incerto: repetir

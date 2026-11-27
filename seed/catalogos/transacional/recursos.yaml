@@ -1,0 +1,6 @@
+simbanco.operacoes:
+  tipo: sistema
+  descricao: Operações de crédito e boletas recebidas (simulado).
+  ao_vivo: http://127.0.0.1:8791/operacoes
+  controlado: "{controlado}/simbanco/operacoes"
+  classes: [publico, interno, confidencial, sigilo_bancario]

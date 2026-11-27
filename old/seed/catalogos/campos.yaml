@@ -1,0 +1,199 @@
+# Catálogo de campos do domínio cadastro.empresas.
+# Todo campo tem tipo, significado e origem (INT-02). "?" indica valor que pode faltar.
+tipos:
+  Rota:
+    enum: [bombeiros, perfil_basico, registro_profissional, manual]
+  RotaEscolhida:
+    enum: [bombeiros, perfil_basico, manual]
+  Socio:
+    registro:
+      nome: Texto
+      qualificacao: Texto
+  Ficha:
+    registro:
+      encontrado: Logico
+      motivo: Texto?
+      cnpj: Cnpj?
+      razao_social: Texto?
+      data_abertura: Data?
+      municipio: Texto?
+      uf: Uf?
+      tipo: Texto?
+      situacao: Texto?
+      cnae_principal: Texto?
+      cnae_descricao: Texto?
+      quadro_societario: Lista[Socio]?
+      quadro_societario_texto: Texto?
+      origem: Texto?
+      consultado_em: DataHora?
+  Empresa:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      data_abertura: Data?
+      municipio: Texto?
+      porte: Texto?
+      situacao: Texto?
+  Periodo:
+    registro:
+      inicio: Data
+      fim: Data
+  Coleta:
+    registro:
+      parcial: Logico
+      motivo: Texto?
+      ponto_de_retomada: Qualquer?
+  Recorte:
+    registro:
+      cnpj_referencia: Cnpj
+      razao_social_referencia: Texto
+      municipio: Texto
+      uf: Uf
+      abertura_de: Data
+      abertura_ate: Data
+      paginas_consultadas: Inteiro
+      total_informado: Inteiro?
+      total_coletado: Inteiro
+      coleta: Coleta
+  Extracao:
+    registro:
+      nome: Texto?
+      funcao: Texto?
+      trecho: Texto?
+  Correspondencia:
+    registro:
+      situacao: Texto
+      pagina: Inteiro
+      linha: Inteiro
+  Resultado:
+    registro:
+      tipo: Texto
+      texto: Texto
+      situacao: Texto?
+      nome_consultado: Texto?
+      pagina: Inteiro?
+      linha: Inteiro?
+      conferencia: Logico
+  Analise:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      data_abertura: Data?
+      cnae_principal: Texto?
+      cnae_descricao: Texto?
+      rota: Rota
+      resultado: Resultado
+      apresentacao: Texto
+  Consolidado:
+    registro:
+      recorte: Recorte
+      totais: Qualquer
+      itens: Lista[Qualquer]
+      pendencias: Lista[Texto]
+      parcial: Logico
+
+campos:
+  cnpj_referencia:
+    tipo: Cnpj
+    significado: CNPJ da empresa de referência, que define o município e o início do período do recorte.
+    origem: gatilho da execução
+  ficha:
+    tipo: Ficha
+    significado: Ficha cadastral de uma empresa, com origem e horário da consulta.
+    origem: cadastro.consultar_cnpj
+  periodo:
+    tipo: Periodo
+    significado: Período de abertura, do dia informado até o último dia contado, com as duas datas-limite incluídas.
+    origem: cálculo periodo_de_abertura
+  empresas_brutas:
+    tipo: Lista[Empresa]
+    significado: Empresas lidas na busca, antes da deduplicação.
+    origem: cadastro.listar_empresas
+  paginas_consultadas:
+    tipo: Inteiro
+    significado: Número de páginas lidas na busca.
+    origem: cadastro.listar_empresas
+  total_informado:
+    tipo: Inteiro?
+    significado: Total de empresas que a fonte informa para os filtros do recorte.
+    origem: cadastro.listar_empresas
+  coleta:
+    tipo: Coleta
+    significado: Situação da coleta. Diz se foi parcial, por que e de onde retomar.
+    origem: cadastro.listar_empresas
+  empresas:
+    tipo: Lista[Empresa]
+    significado: Empresas do recorte, sem duplicatas e sem a empresa de referência.
+    origem: cálculo deduplicar_empresas
+  recorte:
+    tipo: Recorte
+    significado: Os filtros, as páginas consultadas e os totais da busca.
+    origem: cálculo montar_recorte
+  empresa:
+    tipo: Empresa
+    significado: Uma empresa do recorte, com os dados coletados na listagem.
+    origem: cadastro.listar_empresas
+  rota:
+    tipo: Rota
+    significado: Encaminhamento de análise escolhido para a empresa.
+    origem: escolha pelo CNAE principal ou decisão do operador
+  rota_escolhida:
+    tipo: RotaEscolhida
+    significado: Encaminhamento escolhido pelo operador para um CNAE sem rota.
+    origem: resposta do operador
+  justificativa:
+    tipo: Texto
+    significado: Motivo da decisão do operador.
+    origem: resposta do operador
+  administradores:
+    tipo: Lista[Socio]
+    significado: Sócios-administradores identificados no quadro societário.
+    origem: cálculo socios_administradores ou llm.extrair_socio
+  nome_administrador:
+    tipo: Texto?
+    significado: Nome do sócio-administrador, quando há exatamente um.
+    origem: cálculo socios_administradores
+  precisa_extrair:
+    tipo: Logico
+    significado: Indica que o quadro societário só existe em texto livre.
+    origem: cálculo socios_administradores
+  extracao:
+    tipo: Extracao
+    significado: Nome e função extraídos de texto livre, com o trecho que sustenta a extração.
+    origem: llm.extrair_socio
+  correspondencias:
+    tipo: Lista[Correspondencia]
+    significado: Linhas do documento dos Bombeiros compatíveis com o nome buscado.
+    origem: bombeiros_rs.buscar_nome
+  conselho:
+    tipo: Texto
+    significado: Conselho profissional que registra a atividade da empresa.
+    origem: AOP que chama a conferência de registro profissional
+  resultado:
+    tipo: Resultado
+    significado: Resultado da análise de uma empresa.
+    origem: AOP de análise especializada ou cálculo local
+  apresentacao:
+    tipo: Texto
+    significado: Texto de apresentação do resultado de uma empresa.
+    origem: llm.redigir_resultado
+  protocolo:
+    tipo: Texto
+    significado: Protocolo de entrega do caso ao processo manual.
+    origem: manual.entregar_caso
+  analise:
+    tipo: Analise
+    significado: Rota, resultado e apresentação de uma empresa.
+    origem: cálculo montar_analise
+  analises:
+    tipo: Lista[Analise]
+    significado: Análises das empresas, na ordem da lista preparada.
+    origem: AOP analisar_empresa, uma chamada por empresa
+  consolidado:
+    tipo: Consolidado
+    significado: Totais, lista final e pendências que afetam a leitura do resultado.
+    origem: cálculo consolidar
+  resumo:
+    tipo: Texto
+    significado: Resumo consolidado da execução.
+    origem: llm.resumir

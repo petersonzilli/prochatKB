@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Backup{% endblock %}
+{% block content %}
+<p><a href="/estacao">← Estação</a></p>
+<h1>Fazer backup</h1>
+<p class="discreto">Leva a trilha, as evidências, a base, os rascunhos, o cadastro de usuários e, cifrados, os segredos. Ficam fora o perfil do Chrome, os logins dos agentes e o CNPJota. O backup é recusado enquanto um comando conduz uma execução.</p>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+<form method="post" action="/estacao/backup" class="cartao" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Pasta de destino, fora da estação <input name="destino" value="{{ valores.get('destino', '') }}" placeholder="~/Backups/aopkb" required></label>
+  {% if tem_segredos %}
+  <label class="em-linha"><input type="checkbox" name="segredos" value="1" checked> levar os segredos, cifrados com uma frase-senha</label>
+  <label>Frase-senha dos segredos <input type="password" name="frase" autocomplete="new-password"></label>
+  <label>Repita a frase-senha <input type="password" name="frase_repetida" autocomplete="new-password"></label>
+  {% else %}<p class="discreto">A estação não tem segredos.</p>{% endif %}
+  <button type="submit">Fazer backup</button>
+</form>
+
+<section class="cartao">
+  <h2>Backup automático</h2>
+  <p class="discreto">Enquanto o painel está aberto, ele faz o backup quando o último, manual ou automático, passou do intervalo, e confere o pacote. Vai sem os segredos, porque não há quem digite a frase-senha. Uma falha aparece no alto de todas as telas.</p>
+  {% if ultima_automatica %}<p class="{{ 'erro' if ultima_automatica.resultado == 'falhou' else 'discreto' }}">Última tentativa: {{ ultima_automatica.resultado }}{% if ultima_automatica.arquivo %} · {{ ultima_automatica.arquivo }}{% endif %}{% if ultima_automatica.motivo %} · {{ ultima_automatica.motivo }}{% endif %} · {{ ultima_automatica.em }}</p>{% endif %}
+  {% if erro_auto %}<p class="erro" role="alert">{{ erro_auto }}</p>{% endif %}
+  <form method="post" action="/estacao/backup/automatico" autocomplete="off">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Pasta de destino, fora da estação, de preferência em outro disco <input name="destino_auto" value="{{ automatico.destino if automatico else '' }}" placeholder="/Volumes/Backup/aopkb" required></label>
+    <label>Intervalo, em horas <input name="intervalo_horas" inputmode="numeric" value="{{ automatico.intervalo_horas if automatico else 24 }}" required></label>
+    <button type="submit">{% if automatico %}Salvar{% else %}Ligar{% endif %}</button>
+  </form>
+  {% if automatico %}<form method="post" action="/estacao/backup/automatico">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="acao" value="desligar">
+    <p class="discreto">Ligado por {{ automatico.por.usuario }} ({{ automatico.por.papel }}).</p>
+    <button type="submit">Desligar</button>
+  </form>{% endif %}
+</section>
+{% endblock %}

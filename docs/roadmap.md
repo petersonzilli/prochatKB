@@ -1,0 +1,138 @@
+# Roadmap
+
+The build order, the scope of each phase and the acceptance scenarios that close it. This is the only document that changes with progress: each phase's status changes in the same commit as the work that justifies it.
+
+Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and what unblocks it). A phase is `done` only when every scenario passes and the evidence (test command and commit) is filled in.
+
+| Phase | Delivers | Depends on | Status |
+|---|---|---|---|
+| 1a | Core CLI | — | in progress |
+| 1b | Agency and learning | 1a | not started |
+| 1c | Conversational harness in the CLI | 1b | not started |
+| 2 | Departments | 1c | not started |
+| 3 | HTML cockpit | 2 | not started |
+| 4 | Platform | 3 | not started |
+
+Why this order: phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds what differentiates the product: agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Departments come before the cockpit because the flagship's message is a cross-department one and ownership rules shape every screen. The data model carries domain ownership and the shared mark from phase 1a, so phase 2 enforces rules instead of migrating data. The distributed platform comes last.
+
+Acceptance scenarios run in controlled mode in the test suite and in live mode in the demo script ([demos/roteiro.md](demos/roteiro.md)). At the end of every acceptance scenario, each recorded execution is replayed and must match.
+
+## Phase 1a · Core CLI
+
+**Objective.** A station where AOPs written in Structured Portuguese are compiled, published, executed under supervision, intervened on, audited and replayed, entirely through the CLI, against the simulated bank and CNPJota.
+
+**Scope.**
+- `core`, `trail`, `replay`, `executor` with every non-agentic construct: actions, conditions, choices, bounded loops, parallel foreach, interrupts to roles and to the requester, confirmations, checkpoints, calls (pinned and compatible), returns, ends; value metadata; pre/postconditions and invariants; guardrail verifiers; limits; resume; conduction.
+- `catalog` with vocabulary (types, data classes, validity), integrations, resources, guardrails, functions, model resources, domains and roles; per-domain folders and the common folder.
+- `language` and `compiler`: names, FNF-1 to FNF-4 (exact copies), +B, +O, +C, +T, data classes, shared-mark check, compatibility check, signature with λ 0 and 1.
+- `registry` and `studio`: drafts (direct, staged, from instructions), compile, compare, test runs, publication with commits, dependents, homologation of compatible callers, catalog publication, local adjustments, proposals from interventions and their decision (LRN-02).
+- `adapters`, `gateway`, `browser`, `skills` runner: gateway integrations, browser layers with scripts and secrets, model access (provider API, CLI agents, deterministic), local functions, published skills in the sandbox.
+- `harness`: four supervision presets, gates, follow mode, batch runs, typed input parsing.
+- `users`, `station`, `cli`: users and sessions, role checks, station init, state, check, backup, restore, custody, archived stations.
+- `simbanco` and `cnpjota` with the synthetic complement.
+
+**Acceptance scenarios.**
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1A-01 | A draft is created from natural-language instructions; the assistant asks before writing when a condition is missing; one correction round against compiler errors. | AUT-01 |
+| S1A-02 | Each compiler error family is reported in Portuguese with code, line, excerpt and suggestion. | AOP-10, CMP-01 |
+| S1A-03 | Every seed AOP publishes as a commit; regenerating and recompiling each yields the same blueprint. | AUT-02, AUT-03 |
+| S1A-04 | Publishing a compatible version of a callee homologates it for a caller that passes its tests; a caller that fails keeps resolving the previous version; a pinned caller is untouched. | AOP-04, CMP-13 |
+| S1A-05 | Flagship act 1: a queue of onboarding requests with numeric CNPJs runs in parallel and deterministically; no model is invoked outside declared model nodes. | EXE-01, EXE-08 |
+| S1A-06 | A restrictive-list match pauses only that item's call; the other items complete; the output keeps the queue order; the operator's answer resumes the item. | EXE-08, HUM-03 |
+| S1A-07 | A legal nature without a checklist route asks the operator; the decision becomes a proposal; the architect approves and publishes v2; the next run routes without asking. | AOP-07, LRN-02 |
+| S1A-08 | The Receita proof is captured by the browser script; an access check calls the operator to the window; the agent layer recovers from the notices page without leaving the allowed domain. | INT-02 to INT-05 |
+| S1A-09 | A write without answer exhausts its attempts and pauses; after a restart, retry on the same run completes it with the same idempotency key and no duplicated record. | EXE-05 to EXE-07 |
+| S1A-10 | Manual handoff: one run resumes with a typed return; another ends `encaminhado_ao_manual` after confirmed delivery. | HUM-05 |
+| S1A-11 | Supervision: step-by-step opens a gate before every step; supervised only before writes and model nodes; exception-driven and autonomous open none, and mandatory interrupts still apply. | HUM-01, HUM-02 |
+| S1A-12 | A local adjustment of an adjustable model instruction applies only to that call; the auditor sees both revisions and the steps that used each. | HUM-04, AUD-03 |
+| S1A-13 | Audit shows summary, trail with lines, revisions and evidence; replay matches with the network off and without `base/`. | AUD-01 to AUD-09 |
+| S1A-14 | Login and sessions; an act outside the user's roles or the step's authority is refused with exit code 3 and recorded. | USR-01 to USR-04, GOV-01 |
+| S1A-15 | Backup and restore into an empty station; checks pass; replay still matches; custody shows both acts. | AUD-10 |
+| S1A-16 | The compiler rejects an AOP that sends a `pessoal` field to a model resource that does not accept it. | CMP-11 |
+
+## Phase 1b · Agency and learning
+
+**Objective.** The flagship end to end: the platform detects a gap it was never told about, investigates, proposes an authorized one-off path, turns the experience into a multi-artifact change and propagates it to another department's procedure.
+
+**Scope.**
+- `agency`: Interpret, Assess, Plan, Diagnose; failure classification integrated in the executor; emergent agency; investigation loop; plan generation, compilation and revision; one-off authorization with four-eyes levels; instance extensions; λ 2, 3L and 3E.
+- `knowledge`: knowledge sources and tiers, simbanco's corporate knowledge base, public source snapshots, read-only SQL views, catalog and past-case search.
+- `learning`: capture, generalization by the agent, change sets across artifacts, curation, per-owner approvals, counterfactual replay, skill change requests and sandbox tests, publication across artifacts, propagation, effectiveness indicators.
+- `compiler`: +R and FNF-3 near copies.
+
+**Acceptance scenarios.**
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1B-01 | Each failure class gets its handling: missing input asks, transient retries, control violation blocks, insufficient permission escalates, unexpected result and gap reach Diagnose. | AGT-03 |
+| S1B-02 | Flagship act 2: an alphanumeric CNPJ makes the legacy skill fail; the gap is diagnosed with recorded read-only investigation across tiers A to C; a compiled plan is proposed; operator and manager authorize; the extension verifies the identifier at the authoritative source and delivers the case to manual registration with the evidence, while the other items of the queue complete; official version, plan revisions, authorization, extension and path stay separate. | AGT-01 to AGT-07, KNW-01 to KNW-08 |
+| S1B-03 | A plan that uses a capability outside the scope ceiling, or violates an invariant, is blocked and cannot be authorized. | AGT-05, AGT-06, GOV-03 |
+| S1B-04 | The operator asks for a change to the plan in natural language; the revised plan is compiled again and both revisions are recorded. | AGT-08 |
+| S1B-05 | Flagship act 3: a candidate bundles a skill change request with patch and tests run in the sandbox, the vocabulary type change with its impact list, and the shared sub-AOP v2; counterfactual replay of the act-2 case passes; technical owner and architect approve; publication. | LRN-03 to LRN-10, AGT-09 |
+| S1B-06 | Flagship act 4: a Transacional ticket for a client with an alphanumeric CNPJ validates through the shared sub-AOP v2 without rediscovery; an invalid alphanumeric CNPJ is rejected. | AOP-04, LRN-10 |
+| S1B-07 | Notes beat: a request in the notes field is interpreted, assessed and planned; the operator authorizes it; an injected instruction is understood, not obeyed, blocked and recorded. | AGT-01, AGT-02, KNW-06 |
+| S1B-08 | A candidate is returned to investigation, another is rejected with justification; nobody approves their own proposal. | LRN-07, LRN-09 |
+| S1B-09 | Replay of the act-2 execution matches without contacting models or systems. | AUD-04, AUD-08 |
+| S1B-10 | Publishing an AOP that nearly copies a registered one reports the pair; the architect factors or declares it distinct. | CMP-04 |
+| S1B-11 | +R reports an unused computed value and an unreachable branch arm. | CMP-10 |
+
+## Phase 1c · Conversational harness in the CLI
+
+**Objective.** The same AOPs in a dialogue, with learning from conversations.
+
+**Scope.** `conversation` module; router AOP; dialogue acts; agenda and focus; context store; derivations; rendering with conversation policies; confirmations; goal recovery; attendant handoff; approved answers; conversational learning domain; channel publication; customer identities in `simbanco`.
+
+**Acceptance scenarios.**
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1C-01 | Pix base: greeting and intent; Tiago/Thiago disambiguation; missing amount; balance check suspends the Pix; account disambiguation; Pix resumes; "half" computed deterministically; critical parameters confirmed; balance revalidated before the transfer. | CNV-01 to CNV-08 |
+| S1C-02 | The balance AOP gives the same result and controls in the process harness. | AOP-09 |
+| S1C-03 | Night limit: Pix v1 refuses; the harness explains and offers channel-published alternatives; the customer completes one; a circumvention request is refused. | CNV-11 |
+| S1C-04 | Pix v2 publishes the limit path; another customer's conversation follows it without Plan; the process harness uses the same path. | LRN-04, LRN-10 |
+| S1C-05 | A question without an approved answer gets a sourced draft for the attendant, who answers; the Pix resumes. | CNV-12 |
+| S1C-06 | The policy owner publishes the reviewed answer; another customer's paraphrase receives it verbatim; the attendant sees it too. | KB-09, CNV-12 |
+| S1C-07 | A social message is never taken as confirmation; correction and cancellation are handled. | CNV-07 |
+| S1C-08 | The channel owner publishes a disambiguation policy change; the Pix AOP is unchanged. | LRN-13, LRN-14 |
+| S1C-09 | Replay of the conversation's instances matches. | AUD-08 |
+
+## Phase 2 · Departments
+
+**Objective.** Several departments on one station, each with its mandate, reusing what others share.
+
+**Scope.** Roles per department and active department; mandate checks per verb; shared AOPs and catalog items enforced across departments; catalog, skills and secrets per department; proposal routing to the owning department; visibility; indicators per department; department-aware CLI.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S2-01 | Cadastros owns and shares the client-validation sub-AOP; Transacional calls it; an unshared AOP cannot be called. | DEP-04, DEP-07 |
+| S2-02 | A question inside the borrowed sub-AOP is answered by Transacional; the proposal it originates goes to Cadastros' curation; Transacional is notified of the decision and the version. | DEP-05, DEP-06 |
+| S2-03 | Each user sees only their department's executions; audit sees all; the owner sees only the evidence linked to a proposal. | DEP-08 |
+| S2-04 | Secrets and browser profile per department; department and platform engineering keep their own items. | DEP-10 |
+| S2-05 | Indicators per department, with the use of shared AOPs by each caller. | DEP-11 |
+
+## Phase 3 · HTML cockpit
+
+**Objective.** Every CLI action also available in a local web cockpit, with the same services, role checks and conduction lock.
+
+**Scope.** Cockpit shell, sessions and active role and department; screens per role ([specs/cockpit.md](specs/cockpit.md)); background conduction; live follow of executions and conversations; step-by-step through the screen; audit and replay screens; automatic backup.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S3-01 | The demo script runs end to end in the cockpit. | — |
+| S3-02 | Security checks: local host only, cookies, form tokens, headers, no credential ever shown. | GOV-02 |
+
+## Phase 4 · Platform
+
+**Objective.** From a station to the bank's platform, in stages that each become entries here when they start.
+
+| Stage | Delivers | Requirements |
+|---|---|---|
+| 4.1 Process endpoints | Entries by API, form and e-mail; deliveries with receipt; long waits; responders outside the platform. | PLT-03, INT-12 |
+| 4.2 Control center and stations | One installation per company; control center with API, queue, policy, secrets and conduction leases; execution stations that pull work. | PLT-01, PLT-02, PLT-04 |
+| 4.3 Enterprise models | The company's cloud model providers, with data classes enforced. | PLT-05 |
+| 4.4 Long jobs | Steps that submit and await long jobs; the AutoResearch demonstration. | INT-11 |
+| 4.5 Windows and desktop | Control center and stations on Windows; desktop adapter with the browser's layers. | INT-10 |
+| 4.6 Corporate identity | Login through the bank's identity provider. | PLT-06 |
+| 4.7 SOP import | Word SOP as the starting point of a draft. | AUT-06 |

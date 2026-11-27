@@ -1,0 +1,70 @@
+aop: cadastro.empresas/analisar_empresa
+versao: 1
+nome: Analisar empresa
+descricao: Decide a rota de análise de uma empresa pelo CNAE principal e devolve o resultado.
+entradas: empresa, recorte
+saidas: analise
+saidas_condicionais: rota_escolhida, justificativa
+desfechos: encaminhado_ao_manual
+recursos: cnpjota, bombeiros_rs.documento, modelo, processo_manual
+guardrails: sem_dados_pessoais_no_resumo
+alcadas:
+  escolher_rota: operador
+  ajustar_apresentacao: operador
+limites:
+  tempo_maquina: 15min
+  espera_humana: 24h
+  chamadas_de_modelo: 4
+
+passos:
+  # O diretório do município não informa o CNAE. A ficha informa.
+  ficha = executar cadastro.consultar_cnpj:
+    com: cnpj = empresa.cnpj
+    tentativas: 3
+    prazo: 45s
+    ao_esgotar: pausar
+
+  # Uma regra aprendida entra como um valor a mais em um caso (INT-12).
+  escolher conforme ficha.cnae_principal:
+    quando "43.22-3-03":  # Instalações de sistema de prevenção contra incêndio
+      rota = bombeiros
+    quando "62.01-5-01", "69.20-6-01", "47.12-1-00":  # Atividades sem análise especializada
+      rota = perfil_basico
+    outro:
+      # Um CNAE sem caso não é erro: é uma pergunta para Operações.
+      solicitar a operador:
+        pergunta: "Este CNAE ainda não tem rota aprovada. Qual encaminhamento seguir?"
+        mostrar: empresa.razao_social, empresa.cnpj, ficha.cnae_principal, ficha.cnae_descricao
+        campos: rota_escolhida, justificativa
+        alcada: escolher_rota
+        prazo: 24h
+        ao_expirar: seguir com rota_escolhida = manual, justificativa = "Prazo de orientação vencido."
+
+      se rota_escolhida == manual:
+        # Transferência: a confirmação da entrega encerra a chamada.
+        protocolo = executar manual.entregar_caso:
+          com: empresa = empresa, ficha = ficha, recorte = recorte, justificativa = justificativa
+          tentativas: 3
+          prazo: 30s
+          ao_esgotar: pausar
+
+        encerrar como encaminhado_ao_manual
+
+      rota = rota_escolhida
+
+  escolher conforme rota:
+    quando bombeiros:
+      resultado = chamar cadastro.empresas/consultar_bombeiros.v1 com empresa = empresa, ficha = ficha
+    outro:
+      resultado = chamar cadastro.empresas/perfil_basico.v1 com empresa = empresa, ficha = ficha
+
+  apresentacao = executar llm.redigir_resultado:
+    com: empresa = empresa, rota = rota, resultado = resultado
+    instrucao: "Escreva em até três frases o resultado da análise desta empresa. Use só os dados recebidos."
+    ajustavel: ajustar_apresentacao
+    tentativas: 2
+    prazo: 2min
+    ao_esgotar: pausar
+
+  analise = calcular montar_analise com empresa = empresa, ficha = ficha, rota = rota, resultado = resultado, apresentacao = apresentacao
+  devolver analise

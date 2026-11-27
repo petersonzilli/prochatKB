@@ -1,0 +1,363 @@
+# Spec · Catalogs
+
+The catalogs are the controlled vocabulary and capability registry that AOPs reference. Module: `catalog`. They are YAML files in the `base/` Git repository; each change is a commit by its owner. Requirements: KB-01 to KB-10, CMP-11, DEP-01, DEP-09.
+
+## 1. Layout and ownership
+
+```text
+base/
+  catalogos/
+    comum/                      owned by the platform
+      campos.yaml               platform types and fields (Avaliacao, Diagnostico, Roteamento, ...)
+      recursos.yaml             platform resources (modelo, sandbox, conhecimento)
+      integracoes.yaml          agentic integrations (agente.*) and platform retrievals
+      funcoes.yaml              platform functions
+      modelos.yaml              model resources and access paths
+      dominios.yaml             domains (departments) and subdomains
+      papeis.yaml               roles
+    <dominio>/                  owned by the domain
+      campos.yaml  integracoes.yaml  recursos.yaml  guardrails.yaml  funcoes.yaml  fontes.yaml
+      supervisao.yaml           supervision defaults and progression (process-harness.md)
+      roteiros/<nome>.yaml      navigation scripts
+  respostas/<dominio>/<id>.v<N>.yaml
+  politicas_conversa/<canal>/<nome>.v<N>.yaml
+  fontes/<fonte>/...            snapshots of authorized public sources
+```
+
+- Every item belongs to the domain of its folder. A name is unique across all folders: one concept has one name in the company.
+- An item may be used by another domain only if marked `compartilhado: sim`.
+- Ownership by kind: vocabulary, sources and functions of a domain are maintained by its **architect**; integrations, resources, scripts and skills by its **engineering** (technical owner); guardrails, supervision defaults, approved answers and the criteria sources used by `avaliar` by its **policy owner**; conversation policies by the **channel owner**; `comum/` by platform engineering, except `modelos.yaml` and `papeis.yaml`, also platform engineering.
+- `aopkb catalogo publicar` commits only the files the active role owns, after validation.
+
+## 2. Vocabulary (`campos.yaml`)
+
+```yaml
+tipos:
+  Cnpj:
+    texto:
+      formato: '^[0-9]{14}$'          # 14 posições depois de retirar a pontuação
+      normalizar: sem_pontuacao
+    compartilhado: sim
+  NaturezaJuridica:
+    registro:
+      codigo: Texto
+      descricao: Texto
+  Checklist:
+    enum: [ltda, empresario_individual, sociedade_anonima, manual]
+  Socio:
+    registro:
+      nome: Texto
+      qualificacao: Texto
+      documento: Texto?
+  ClientePJ:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      natureza_juridica: Texto
+      natureza_descricao: Texto
+      situacao: Texto
+      data_abertura: Data
+      quadro_societario: Lista[Socio]
+    compartilhado: sim
+
+campos:
+  cnpj_informado:
+    tipo: Texto
+    significado: CNPJ como chegou na solicitação, antes de qualquer normalização.
+    origem: solicitação do gerente comercial
+    classe: interno
+  cliente:
+    tipo: ClientePJ
+    significado: Empresa validada e conferida na Receita.
+    origem: cadastros.comum/validar_cliente_pj
+    classe: pessoal                   # traz nomes de sócios
+    compartilhado: sim
+  saldo:
+    tipo: Saldo
+    significado: Saldo disponível de uma conta, com o instante da consulta.
+    origem: contas.consultar_saldo
+    classe: sigilo_bancario
+    validade: 1min
+  conta:
+    tipo: Conta
+    significado: Conta do cliente escolhida para a operação.
+    origem: entrada da execução
+    classe: sigilo_bancario
+    resolucao:
+      candidatos: contas.listar_contas   # integração que lista as opções do cliente
+      unica: usar                        # com uma só opção, usa sem perguntar
+```
+
+- **Basic types:** `Texto`, `Inteiro`, `Decimal`, `Dinheiro`, `Data`, `DataHora`, `Duracao`, `Logico`, `Qualquer`.
+- **Composites:** `enum`, `registro`, `Lista[T]`; `T?` marks a value that may be missing. A `texto` type adds a `formato` (regular expression after normalization) and a `normalizar` rule (`sem_pontuacao`, `maiusculas`, `aparar`).
+- **Field keys:** `tipo`, `significado`, `origem` and `classe` are mandatory; `validade`, `resolucao` and `compartilhado` are optional.
+- **Data classes:** `publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`. A record's class is the most restrictive of its parts unless the field declares one.
+- **Validity:** how long a value stays current after it was observed. A read after the validity is a stale read (see [executor.md](executor.md)).
+- **Resolution:** how a harness finds candidates for a missing input: an integration that lists options, and what to do with a single candidate (`usar` or `confirmar`). The listing integration receives the run's `cliente_id` input when present, otherwise the requester's customer identity.
+
+### Platform types (`comum/campos.yaml`)
+
+| Type | Fields | Produced by |
+|---|---|---|
+| `Avaliacao` | `decisao`, `justificativa`, `evidencias`, `alternativas` | `avaliar` |
+| `Diagnostico` | `hipoteses`, `evidencias`, `lacuna`, `proximos_passos`, `conclusivo` | `diagnosticar`, emergent Diagnose |
+| `EvidenciaRef` | `sha256`, `tipo`, `fonte`, `trecho` | every agentic node |
+| `Roteamento` | `ato`, `aop`, `resposta`, `valores`, `referencias` | the router |
+| `Derivacao` | `operacao` (`fracao`, `percentual`, `soma`, `diferenca`, `igual`), `referencia`, `parametro` | Interpret in the conversational harness |
+| `RascunhoResposta` | `texto`, `fontes`, `limitacoes` | answer drafting |
+
+## 3. Integrations (`integracoes.yaml`)
+
+```yaml
+cadastros.validar_cnpj:
+  via: skill
+  skill: cadastros/validar_cnpj@1
+  efeito: none
+  acesso: leitura
+  recurso: skills.cadastros
+  entradas: {cnpj_informado: Texto}
+  saidas: {cnpj: Cnpj, validacao: ValidacaoCnpj}
+  tentativas: 1
+  prazo: 10s
+  concorrencia: 8
+  resultado_incerto: repetir
+
+cadastros.registrar_cliente_pj:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.cadastro
+  entradas: {cliente: ClientePJ, checklist: Checklist, solicitacao: SolicitacaoCadastroPJ}
+  saidas: {registro: RegistroCliente}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  escrita_independente: sim
+
+pix.efetivar:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.pix
+  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro}
+  saidas: {comprovante_pix: ComprovantePix}
+  tentativas: 1
+  prazo: 20s
+  concorrencia: 1
+  resultado_incerto: conferir
+  idempotencia: chave
+  irreversivel: sim
+```
+
+| Key | Content |
+|---|---|
+| `via` | `gateway`, `navegador`, `modelo`, `local`, `skill`, `conhecimento` (the platform's knowledge index). |
+| `efeito` | `none`, `api`, `browser`, `desktop`, `file`, `model`, `retrieve`, `interpret`, `assess`, `plan`, `diagnose`. |
+| `acesso` | `leitura` or `escrita`. Diagnose may use only `leitura`. |
+| `recurso` | The resource that enters the AOP's scope. |
+| `entradas`, `saidas` | Typed contract. |
+| `tentativas`, `prazo` | Defaults, which an AOP may reduce. |
+| `concorrencia` | Maximum simultaneous calls in the station. |
+| `resultado_incerto` | `repetir`, `repetir_com_chave`, `conferir` (check the effect first) or `pedir_conferencia` (ask a person). |
+| `idempotencia` | `chave`: the executor sends a deterministic idempotency key. Mandatory for every write. |
+| `irreversivel` | `sim` marks an effect that cannot be undone (money movement, external communication). +T rules apply. |
+| `escrita_independente` | Each call writes its own record; allows the integration in a parallel loop. |
+| `compensacao` | Optional AOP that undoes the effect, when one exists. |
+| `roteiro` | For `via: navegador`, the navigation script. |
+| `skill` | For `via: skill`, the skill and its version in the skills repository. |
+
+### Agentic integrations (`comum/integracoes.yaml`)
+
+`agente.interpretar`, `agente.avaliar`, `agente.planejar` and `agente.diagnosticar` have `via: modelo`, effects `interpret`, `assess`, `plan`, `diagnose`, resource `modelo`, read access, and contracts filled per step by the compiler (`como`, `decisoes`, `devolve`). Generation integrations of domains (for example `modelo.redigir_parecer_cadastral`) have effect `model` and declare their typed output.
+
+### Skills
+
+A skill is domain code in the skills repository (`skills/<dominio>/<nome>/`) with a manifest (`skill.yaml`: contract, version, owner, entry point, tests), source and unit tests. The integration entry pins the version that runs (`skill: cadastros/validar_cnpj@1`). Changing the version is a catalog change by the technical owner, published only after the change request is approved and the dependents' regression tests pass ([learning.md](learning.md)). Skills run only in the sandbox ([integrations.md](integrations.md)).
+
+## 4. Resources (`recursos.yaml`)
+
+```yaml
+receita.cnpjota:
+  tipo: site
+  descricao: Site da Receita para consulta de CNPJ (CNPJota).
+  ao_vivo: http://cnpjota.localhost:8790
+  controlado: "{controlado}/cnpjota"
+  entrada: {segredo: cnpjota, pagina: Entre na sua conta, usuario: E-mail, senha: Senha, enviar: Entrar}
+  classes: [publico, interno]
+simbanco.cadastro:
+  tipo: sistema
+  descricao: Sistema cadastral do banco (simulado).
+  ao_vivo: http://127.0.0.1:8791/cadastro
+  controlado: "{controlado}/simbanco/cadastro"
+  classes: [publico, interno, confidencial, pessoal]
+skills.cadastros:
+  tipo: skills
+  descricao: Habilidades de código de Cadastros, executadas no sandbox.
+  classes: [publico, interno, confidencial, pessoal]
+```
+
+- `tipo`: `sistema`, `site`, `arquivo`, `modelo`, `skills`, `fonte`, `processo`.
+- Addresses per data mode; `{controlado}` is the gateway's fixture address.
+- `entrada` declares site sign-in by a named secret.
+- `classes`: data classes the resource may receive. The compiler checks every field sent.
+
+## 5. Model resources (`comum/modelos.yaml`)
+
+```yaml
+recursos:
+  modelo:
+    acesso: api
+    provedor: anthropic
+    modelo: claude-sonnet-5-5
+    segredo: anthropic
+    classes: [publico, interno, confidencial]
+  modelo_leve:
+    acesso: api
+    provedor: anthropic
+    modelo: claude-haiku-5-5
+    segredo: anthropic
+    classes: [publico, interno]
+  modelo_agente:
+    acesso: agente
+    agente: claude
+    classes: [publico, interno]
+por_integracao:
+  agente.interpretar: modelo
+  modelo.redigir_rascunho_resposta: modelo
+controlado: deterministico
+```
+
+- `acesso`: `api` (provider SDK, key in a station secret) or `agente` (command-line agent: `devin`, `claude`, `codex`, `pi`, with an optional `modelo`).
+- `classes` limits what may be sent to the resource.
+- `por_integracao` maps an integration to a resource; the default is `modelo`.
+- In controlled mode the deterministic responder answers every model action.
+
+## 6. Guardrails (`guardrails.yaml`)
+
+```yaml
+sem_dados_pessoais_em_texto_gerado:
+  descricao: O texto gerado não traz e-mail, telefone, CPF nem nomes de pessoas recebidos nos dados enviados ao modelo.
+  aplica_a: [model, interpret, assess, plan, diagnose]
+  verificador: verificar_sem_dados_pessoais
+nao_contornar_controle:
+  descricao: Uma alternativa oferecida ao cliente nunca divide, adia ou disfarça uma operação para escapar de um limite ou controle.
+  aplica_a: [plan]
+  verificador: verificar_alternativas_sem_contorno
+```
+
+A verifier is a function that receives the output and the input of an attempt and returns `aprovado` and `motivo`. A guardrail without a verifier is recorded as declared and not verified.
+
+## 7. Functions (`funcoes.yaml`)
+
+```yaml
+montar_cliente_pj:
+  entradas: {cnpj: Cnpj, ficha: FichaReceita}
+  saidas: {cliente: ClientePJ}
+conferir_documentos:
+  entradas: {solicitacao: SolicitacaoCadastroPJ, checklist: Checklist, quadro: "Lista[Socio]"}
+  saidas: {pendencias_documentais: "Lista[Texto]"}
+```
+
+Functions are pure Python in the platform (`adapters.local`), versioned in their code. They read no clock, network, file or randomness.
+
+## 8. Knowledge sources (`fontes.yaml`)
+
+```yaml
+conhecimento.procedimentos:
+  descricao: POPs e normas internas de Cadastros.
+  tipo: documentos
+  integracao: conhecimento.pesquisar_documentos
+  classificacao: interno
+  autoridade: corporativa
+  camada: B
+  canais: [processo]
+receita.cnpj_alfanumerico:
+  descricao: Documentação oficial da Receita Federal sobre o CNPJ alfanumérico e o cálculo do dígito verificador.
+  tipo: publico_oficial
+  local: fontes/receita.cnpj_alfanumerico/
+  origem: https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-alfanumerico
+  classificacao: publico
+  autoridade: oficial
+  camada: B
+  canais: [processo, conversa]
+cadastros.consultas_leitura:
+  descricao: Visões somente leitura do sistema cadastral.
+  tipo: sql_leitura
+  integracao: cadastros.consultar_sql_leitura
+  classificacao: confidencial
+  autoridade: operacional
+  camada: C
+  limites: {linhas: 200, tempo: 10s}
+politica_pedidos_complementares:
+  descricao: Regras para atender pedidos complementares em solicitações de cadastro.
+  tipo: documentos
+  local: fontes/politica_pedidos_complementares/
+  classificacao: interno
+  autoridade: corporativa
+  camada: A
+  uso: criterios
+```
+
+- `tipo`: `documentos`, `catalogo`, `casos` (past executions), `respostas`, `sql_leitura`, `publico_oficial`.
+- `camada`: the investigation tier (A instance context, B authorized search, C active investigation).
+- `autoridade`: `oficial`, `corporativa`, `operacional`; used to weigh evidence.
+- `uso: criterios` marks a source that `avaliar` may use as criteria; it is owned by the policy owner.
+- Public sources are snapshots in `base/fontes/`, with origin and retrieval date; the catalog may allow a read-only live fetch restricted to the source's domain.
+
+## 9. Approved answers (`respostas/`)
+
+```yaml
+resposta: atendimento.pix_enviado_por_engano
+versao: 1
+pergunta_canonica: Se eu fizer um Pix errado, consigo o dinheiro de volta?
+variacoes:
+  - Mandei Pix para a pessoa errada, como recupero?
+  - Pix errado tem devolução?
+texto: >
+  Um Pix enviado por engano não é devolvido automaticamente. Você pode pedir a devolução
+  ao destinatário. O mecanismo de devolução do Pix vale para casos de fraude ou falha
+  operacional, não para engano de quem enviou. Antes de confirmar, confira o nome e a
+  chave do destinatário.
+fontes: [bcb.regulamento_pix, conhecimento.atendimento_pix]
+classe: publico
+canais: [conversa, processo]
+vigencia: {de: 2026-12-01}
+dono: atendimento/politica
+```
+
+An answer is delivered verbatim. A new version replaces the old one for new conversations. (Example text is illustrative; real answers follow the bank's approved content.)
+
+## 10. Conversation policies (`politicas_conversa/`)
+
+```yaml
+politica: chat.pix
+versao: 1
+perguntas:
+  valor: "Qual valor você quer transferir?"
+  conta_origem: "De qual conta? {opcoes}"
+desambiguacao:
+  destinatario: {mostrar: [nome_exibicao, chave_mascarada, ultima_transferencia]}
+confirmacoes:
+  pagamentos.pix/enviar_pix: "Confirma um Pix de {valor} da {conta_origem.apelido} para {destinatario.nome_exibicao} ({destinatario.chave_mascarada})?"
+renderizacao:
+  perguntas: modelo          # pode reescrever com naturalidade, sob guardrails
+  confirmacoes: modelo_fixo  # sempre o modelo de texto acima, com os campos tipados
+  respostas: literal
+conversa_social: {saudacao: "Oi! Como posso ajudar?"}
+```
+
+Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
+
+## 11. Domains and roles
+
+`comum/dominios.yaml` lists domains (departments), subdomains and the architect of each. `comum/papeis.yaml` lists the roles: `operador`, `gerente`, `arquiteto`, `engenharia`, `politica`, `canal`, `atendente`, `auditoria`.
+
+## 12. Navigation scripts (`roteiros/`)
+
+A script describes how to perform a business action on a site: the steps `abrir`, `conferir`, `ler`, `repetir_por_pagina`, with values substituted by `{nome}` or `{nome|filtro}`; reading is done over the page's visible text; `objetivo` is given to the agent layer; `agente` caps the agent layer (`max_acoes`, `prazo`); `dominios_permitidos` bounds navigation. The full contract is in [integrations.md](integrations.md).
+
+## 13. Validation
+
+`aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources; every cross-domain reference targets a shared item; no name is defined twice. An inconsistent catalog is never published.

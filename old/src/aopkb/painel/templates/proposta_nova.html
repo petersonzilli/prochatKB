@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Nova proposta{% endblock %}
+{% block content %}
+<p><a href="/execucoes/{{ run_id }}">← Execução {{ run_id }}</a></p>
+<h1>Nova proposta · {{ run_id }}{% if call_id %} · {{ call_id }}{% endif %}</h1>
+<p class="discreto"><code>{{ draft.aop }}.v{{ draft.versao }}</code>{% if draft.passo %} · passo {{ draft.passo }} (linha {{ draft.linha }}){% endif %}. O texto vem da {% if manual %}conclusão manual do caso{% elif passo %}última intervenção neste passo{% else %}última intervenção da chamada{% endif %}. Revise antes de gravar.</p>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+<form method="post" action="/propostas/nova?execucao={{ run_id }}{% if call_id %}&chamada={{ call_id }}{% endif %}{% if passo %}&passo={{ passo }}{% endif %}{% if manual %}&manual=1{% endif %}" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>O que aconteceu <textarea name="ocorrido" rows="3" required>{{ draft.ocorrido }}</textarea></label>
+  <label>A solução adotada <textarea name="solucao" rows="3" required>{{ draft.solucao }}</textarea></label>
+  <label>A que casos se aplica <textarea name="aplica_se_a" rows="2" required>{{ draft.aplica_se_a }}</textarea></label>
+  <label>Alvo
+    <select name="alvo">{% for alvo in alvos %}<option value="{{ alvo }}"{% if alvo == draft.alvo %} selected{% endif %}>{{ alvo | estado }}</option>{% endfor %}</select>
+  </label>
+  <label>Mudança sugerida <textarea name="mudanca" rows="3">{{ mudanca }}</textarea></label>
+  <button type="submit">Abrir a proposta</button>
+</form>
+{% endblock %}

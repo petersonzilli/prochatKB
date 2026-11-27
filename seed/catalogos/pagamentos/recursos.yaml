@@ -1,0 +1,13 @@
+simbanco.dict:
+  tipo: sistema
+  descricao: DICT e contatos salvos do cliente (simulado).
+  ao_vivo: http://127.0.0.1:8791/dict
+  controlado: "{controlado}/simbanco/dict"
+  classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
+simbanco.pix:
+  tipo: sistema
+  descricao: Pix, limites e agendamentos (simulado).
+  ao_vivo: http://127.0.0.1:8791/pix
+  controlado: "{controlado}/simbanco/pix"
+  classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
+  compartilhado: sim

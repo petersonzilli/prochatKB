@@ -1,0 +1,44 @@
+tipos:
+  BoletaCapitalGiro:
+    registro:
+      numero: Texto
+      numero_operacao: Texto
+      cnpj_cliente: Texto
+      valor: Dinheiro
+      vencimento: Data
+      taxa_mensal: Decimal?
+  OperacaoCredito:
+    registro:
+      numero: Texto
+      cnpj_cliente: Texto
+      modalidade: Texto
+      valor: Dinheiro
+      vencimento: Data
+      taxa_mensal: Decimal?
+  ConferenciaBoleta:
+    registro:
+      numero: Texto
+      confere: Logico
+      divergencias: Lista[Texto]
+
+campos:
+  boleta:
+    tipo: BoletaCapitalGiro
+    significado: Boleta de capital de giro recebida para conferência.
+    origem: entrada da execução
+    classe: interno
+  operacao:
+    tipo: OperacaoCredito
+    significado: Registro da operação de crédito citada pela boleta.
+    origem: operacoes.consultar_operacao
+    classe: confidencial
+  conferencia:
+    tipo: ConferenciaBoleta
+    significado: Resultado da conferência da boleta contra a operação.
+    origem: conferir_boleta
+    classe: interno
+  numero_operacao:
+    tipo: Texto
+    significado: Número de uma operação de crédito.
+    origem: boleta
+    classe: interno

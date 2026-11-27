@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}AOPs{% endblock %}
+{% block content %}
+<h1>AOPs publicadas</h1>
+{% if grupos %}
+<table>
+  <thead><tr><th>AOP</th><th>Versão</th><th>Assinatura</th><th>Commit</th><th>Publicada em</th></tr></thead>
+  <tbody>
+  {% for aop, entradas in grupos.items() %}{% for entry in entradas %}
+    <tr><td>{% if loop.first %}<code>{{ aop }}</code>{% endif %}</td>
+        <td><a href="/aops/{{ aop }}/v{{ entry.ref.version }}">v{{ entry.ref.version }}</a></td>
+        <td>FNF-{{ entry.signature.fnf }}{% if entry.signature.extensions %} +{{ entry.signature.extensions | join("+") }}{% endif %} · IA {{ entry.signature.ai_level }}</td>
+        <td>{{ (entry.commit or "sem commit")[:10] }}</td><td>{{ entry.published_at | local }}</td></tr>
+  {% endfor %}{% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="vazio">Nenhuma AOP publicada.{% if ctx.papel == "arquiteto" %} <a href="/rascunhos">Publique um rascunho.</a>{% endif %}</p>{% endif %}
+{% endblock %}

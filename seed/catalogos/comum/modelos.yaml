@@ -1,0 +1,25 @@
+recursos:
+  modelo:
+    acesso: api
+    provedor: anthropic
+    modelo: claude-sonnet-5-5
+    segredo: anthropic
+    classes: [publico, interno, confidencial]
+  modelo_leve:
+    acesso: api
+    provedor: anthropic
+    modelo: claude-haiku-5-5
+    segredo: anthropic
+    classes: [publico, interno]
+  modelo_agente:
+    acesso: agente
+    agente: claude
+    classes: [publico, interno]
+por_integracao:
+  agente.interpretar: modelo
+  agente.avaliar: modelo
+  agente.planejar: modelo
+  agente.diagnosticar: modelo
+  modelo.redigir_parecer_cadastral: modelo
+  modelo.redigir_rascunho_resposta: modelo
+controlado: deterministico

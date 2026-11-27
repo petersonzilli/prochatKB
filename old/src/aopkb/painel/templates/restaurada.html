@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Estação restaurada{% endblock %}
+{% block solto %}
+<section class="cartao">
+  <h1>Estação restaurada</h1>
+  <p class="ok">Restaurada em <code>{{ restored.home }}</code>.</p>
+  <ul>
+    <li>Backup de {{ restored.manifest["criado_em"] | local }}, da máquina {{ restored.manifest["maquina"] }} · manifesto {{ restored.digest[:16] }}</li>
+    <li>Conferidos: {{ restored.manifest["arquivos"] | length }} arquivos pelo hash, {{ restored.manifest["contagens"]["evidencias"] }} evidências, o repositório base e o replay de {{ restored.manifest["replay"] | length }} execuções.</li>
+    <li>Segredos: {{ "restaurados" if restored.secrets else "não restaurados" }}.</li>
+    {% for run_id, statuses in restored.waiting.items() %}
+    <li>{{ run_id }} aguarda: {% for item in statuses %}{{ item.replace("_", " ") }}{% if not loop.last %}, {% endif %}{% endfor %}{% if "aguardando_assistencia" in statuses %}. A janela do navegador não veio junto: o operador age de novo nela antes de liberar.{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p>Confira esta máquina com <code>aopkb estacao conferir</code>.</p>
+  <p><a href="/entrar">Entrar</a></p>
+</section>
+{% endblock %}

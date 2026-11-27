@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Trilha {{ run.run_id }}{% endblock %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+<form method="get" action="/auditoria/{{ run.run_id }}/trilha" class="filtros">
+  <label class="em-linha">Chamada <select name="chamada"><option value="">todas</option>{% for item in chamadas %}<option value="{{ item }}"{% if item == filtro_chamada %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+  <label class="em-linha">Tipo <select name="tipo"><option value="">todos</option>{% for item in tipos %}<option value="{{ item }}"{% if item == filtro_tipo %} selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+  <button type="submit">Filtrar</button>
+</form>
+{% if linhas %}
+<table>
+  <thead><tr><th>#</th><th>Quando</th><th>Chamada</th><th>Tipo</th><th>Linha da AOP</th><th>Quem</th></tr></thead>
+  <tbody>
+  {% for row in linhas %}{% set event = row.event %}
+    <tr>
+      <td>{{ event.event_id }}</td><td>{{ event.at | local("%d/%m %H:%M:%S") }}</td><td>{{ event.call_id or "—" }}</td><td>{{ event.type.value }}</td>
+      <td>{% if row.linha %}<code>{{ row.linha }}</code>{% endif %}
+          {% if row.navegador %}<br><span class="discreto">{{ row.navegador }}</span>{% endif %}
+          {% for evidencia in event.evidence %}<br><a href="/auditoria/{{ run.run_id }}/evidencias/{{ evidencia.sha256 }}">{{ evidencia.kind }} {{ evidencia.sha256[:12] }}</a>{% endfor %}</td>
+      <td>{{ row.quem or "" }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="vazio">Nenhum evento com esses filtros.</p>{% endif %}
+{% endblock %}

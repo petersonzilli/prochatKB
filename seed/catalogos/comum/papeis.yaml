@@ -1,0 +1,9 @@
+papeis:
+  operador: Executa AOPs, responde interrupções na sua alçada, libera passos, ajusta e autoriza dentro da alçada, abre propostas.
+  gerente: Coautoriza extensões e decisões reservadas ao gerente; relaxa a supervisão quando a política permite.
+  arquiteto: Escreve, compila, testa e publica as AOPs do domínio; mantém vocabulário, fontes e casos de regressão.
+  engenharia: Dono técnico de integrações, recursos, roteiros, habilidades e segredos; administra usuários.
+  politica: "Dono de política: guardrails, critérios, supervisão, limites e respostas aprovadas."
+  canal: Dono das políticas de conversa do canal.
+  atendente: Responde conversas e perguntas encaminhadas pelo harness conversacional.
+  auditoria: Lê execuções, trilha, revisões e evidências; reproduz execuções.

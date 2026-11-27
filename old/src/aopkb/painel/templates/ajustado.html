@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Ajuste registrado{% endblock %}
+{% block content %}
+<h1>Ajuste local registrado</h1>
+<p class="ok">Na chamada {{ call_id }} de {{ run_id }}, a partir do passo {{ evento.step_id }} (linha {{ evento.line }}). Vale só para esta chamada. Nada foi publicado.</p>
+<div class="diferenca texto-aop">
+  <div class="antes">- {{ evento.data["instruction_before"] }}</div>
+  <div class="depois">+ {{ evento.data["instruction_after"] }}</div>
+</div>
+<p class="discreto">Revisão anterior {{ evento.data["previous_revision"][:12] }} · revisão ajustada {{ evento.data["new_revision"][:12] }} · alçada {{ evento.data["alcada"] }} · por {{ evento.actor.usuario }} ({{ evento.actor.papel }}) · justificativa: {{ evento.data["justificativa"] }}</p>
+<p>O ajuste só registra. Para a execução seguir, responda ou retome a pendência.</p>
+<p><a href="/execucoes/{{ run_id }}/chamadas/{{ call_id }}">Voltar à pendência</a></p>
+{% endblock %}

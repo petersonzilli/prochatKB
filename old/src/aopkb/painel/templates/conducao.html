@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Condução{% endblock %}
+{% block head %}{% if job.active %}<meta http-equiv="refresh" content="1">{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ job.kind | capitalize }}</h1>
+{% if job.active %}
+<p>Iniciando desde {{ job.started_at | local("%H:%M:%S") }}…</p>
+{% elif job.state == "recusado" %}
+<p class="erro" role="alert">Ato recusado: {{ job.error }}</p>
+<p>A recusa ficou na trilha, com o usuário, o papel e o motivo.</p>
+{% elif job.state == "falhou" %}
+<p class="erro" role="alert">Falhou: {{ job.error }}</p>
+{% elif job.state == "parou" %}
+<p>Parou a pedido. Nada foi perdido: a execução continua com “Retomar”.</p>
+{% else %}
+<p>Terminou{% if job.status %}: {{ job.status | estado }}{% endif %}.</p>
+{% endif %}
+{% if job.run_id %}<p><a href="/execucoes/{{ job.run_id }}">Ver a execução {{ job.run_id }}</a></p>{% endif %}
+<p><a href="/">Voltar ao início</a></p>
+{% endblock %}

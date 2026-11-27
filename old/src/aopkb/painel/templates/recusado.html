@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Recusado{% endblock %}
+{% block content %}
+<h1>Ato recusado</h1>
+<p class="erro">Não foi possível {{ ato }}: {{ motivo }}.</p>
+{% if exigidos %}<p>Papel exigido: {{ exigidos | join(" ou ") }}.</p>{% endif %}
+{% set possiveis = exigidos | select("in", ctx.user.papeis) | list %}
+{% if possiveis %}
+<form method="post" action="/papel">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="volta" value="{{ path }}">
+  <input type="hidden" name="papel" value="{{ possiveis[0] }}">
+  <button type="submit">Trocar para {{ possiveis[0] }}</button>
+</form>
+{% endif %}
+<p><a href="/">Voltar ao início</a></p>
+{% endblock %}

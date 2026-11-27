@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import mostra_diferenca %}
+{% block title %}Comparar {{ arquivo }}{% endblock %}
+{% block content %}
+{% include "rascunho_cabecalho.html" %}
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% else %}
+<ul>{% for linha in resumo %}<li>{{ linha }}</li>{% endfor %}</ul>
+{% if diferenca %}{{ mostra_diferenca(diferenca) }}{% endif %}
+{% endif %}
+{% endblock %}

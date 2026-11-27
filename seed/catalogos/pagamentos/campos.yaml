@@ -1,0 +1,83 @@
+tipos:
+  ChavePix:
+    texto:
+      formato: '^.{3,77}$'
+      normalizar: aparar
+  Destinatario:
+    registro:
+      nome_exibicao: Texto
+      chave: ChavePix
+      chave_mascarada: Texto
+      instituicao: Texto
+      ultima_transferencia: Data?
+    classe: pessoal
+  LimitePix:
+    registro:
+      dentro_do_limite: Logico
+      periodo: Texto
+      limite_periodo: Dinheiro
+      disponivel_agora: Dinheiro
+      proximo_periodo_inicio: DataHora
+  ComprovantePix:
+    registro:
+      id: Texto
+      conta_id: Texto
+      valor: Dinheiro
+      chave_mascarada: Texto
+      efetivado_em: DataHora
+  AgendamentoPix:
+    registro:
+      id: Texto
+      conta_id: Texto
+      valor: Dinheiro
+      quando: DataHora
+      chave_mascarada: Texto
+
+campos:
+  destinatario_informado:
+    tipo: Texto
+    significado: Destinatário como o cliente o informou (nome, apelido ou chave).
+    origem: entrada da execução
+    classe: pessoal
+  valor:
+    tipo: Dinheiro
+    significado: Valor da transferência.
+    origem: entrada da execução
+    classe: sigilo_bancario
+  destinatario:
+    tipo: Destinatario
+    significado: Destinatário escolhido entre os contatos salvos.
+    origem: pagamentos.pix/identificar_destinatario
+    classe: pessoal
+  candidatos:
+    tipo: Lista[Destinatario]
+    significado: Contatos salvos do cliente que correspondem ao destinatário informado.
+    origem: contatos.buscar_destinatarios
+    classe: pessoal
+  limite:
+    tipo: LimitePix
+    significado: Limite de Pix em vigor para a conta, o valor e o horário.
+    origem: pix.consultar_limite
+    classe: sigilo_bancario
+    validade: 1min
+  limite_agendado:
+    tipo: LimitePix
+    significado: Limite de Pix do período agendado.
+    origem: pix.consultar_limite_agendado
+    classe: sigilo_bancario
+    validade: 1min
+  comprovante_pix:
+    tipo: ComprovantePix
+    significado: Comprovante do Pix efetivado.
+    origem: pix.efetivar
+    classe: sigilo_bancario
+  quando:
+    tipo: DataHora
+    significado: Data e hora em que o Pix agendado será feito.
+    origem: entrada da execução
+    classe: interno
+  agendamento:
+    tipo: AgendamentoPix
+    significado: Agendamento de Pix registrado.
+    origem: pix.agendar
+    classe: sigilo_bancario

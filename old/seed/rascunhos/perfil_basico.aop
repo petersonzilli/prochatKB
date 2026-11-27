@@ -1,0 +1,15 @@
+aop: cadastro.empresas/perfil_basico
+versao: 1
+nome: Perfil básico
+descricao: Monta o perfil básico de uma empresa, sem consulta adicional.
+entradas: empresa, ficha
+saidas: resultado
+recursos: nenhum
+limites:
+  tempo_maquina: 10s
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  resultado = calcular perfil_da_empresa com empresa = empresa, ficha = ficha
+  devolver resultado

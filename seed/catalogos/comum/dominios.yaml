@@ -1,0 +1,22 @@
+# Domínios (departamentos) e subdomínios. Cada domínio tem seu arquiteto.
+dominios:
+  cadastros:
+    nome: Cadastros
+    descricao: Cadastro de clientes pessoa jurídica e validações cadastrais.
+    subdominios: [comum, pj]
+  transacional:
+    nome: Back Office Transacional
+    descricao: Conferência de operações de crédito e boletas.
+    subdominios: [capital_giro]
+  pagamentos:
+    nome: Pagamentos
+    descricao: Pix e transferências.
+    subdominios: [pix]
+  contas:
+    nome: Contas
+    descricao: Saldos e limites de contas.
+    subdominios: [saldos, limites]
+  atendimento:
+    nome: Atendimento
+    descricao: Atendimento ao cliente nos canais de conversa.
+    subdominios: [duvidas, roteamento]

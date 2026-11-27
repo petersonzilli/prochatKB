@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Usuários{% endblock %}
+{% block content %}
+<h1>Usuários</h1>
+<p><a class="botao" href="/usuarios/novo">Novo usuário</a></p>
+<table>
+  <thead><tr><th>Usuário</th><th>Nome</th><th>Papéis</th><th>Situação</th><th>Última entrada</th></tr></thead>
+  <tbody>
+  {% for u in usuarios %}
+    <tr><td><a href="/usuarios/{{ u.usuario }}">{{ u.usuario }}</a></td><td>{{ u.nome }}</td><td>{{ u.papeis | join(", ") }}</td>
+        <td>{% if u.ativo %}ativo{% else %}<span class="erro">desativado</span>{% endif %}{% if u.trocar_senha %} · senha inicial{% endif %}</td>
+        <td>{{ u.ultima_entrada | local if u.ultima_entrada else "nunca" }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="discreto">Um usuário nunca é apagado, porque a trilha cita o nome dele: ele é desativado.</p>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Agentes{% endblock %}
+{% block content %}
+<h1>Agentes</h1>
+<p class="discreto">O agente de linha de comando que atende cada integração de modelo, escolhido em <a href="/catalogos/agentes.yaml">agentes.yaml</a>. Padrão: <code>{{ padrao }}</code>.</p>
+{% if resultado %}
+<p class="{{ 'ok' if resultado.ok else 'erro' }}" role="status"><strong>{{ resultado.nome }}: {% if resultado.ok %}respondeu como pedido em {{ "%.0f" | format(resultado.segundos) }}s.{% else %}não respondeu como pedido{% if resultado.segundos %} em {{ "%.0f" | format(resultado.segundos) }}s{% endif %}. {{ resultado.detalhe }}{% endif %}</strong></p>
+{% endif %}
+<h2>Por integração</h2>
+<ul>{% for nome, agente in por_integracao %}<li><code>{{ nome }}</code>: {{ agente }}</li>{% else %}<li class="vazio">Nenhuma integração de modelo.</li>{% endfor %}</ul>
+<h2>Nesta máquina</h2>
+<table>
+  <thead><tr><th>Agente</th><th>Situação</th><th>Modelo</th><th></th></tr></thead>
+  <tbody>
+  {% for item in instalados %}
+  <tr><td>{{ item.nome }}</td><td>{% if item.instalado %}<span class="ok">instalado</span>{% else %}não encontrado{% endif %}</td><td>{{ item.modelo or "—" }}</td>
+      <td>{% if item.instalado %}<form method="post" action="/agentes/{{ item.nome }}/testar" class="em-linha"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="link">Testar agente</button></form>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="discreto">Testar envia uma pergunta fixa, ao vivo, e confere se a resposta é o JSON pedido. Pode levar até 2 minutos. Nada vai para a trilha.</p>
+{% endblock %}

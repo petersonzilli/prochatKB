@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "macros.html" import mostra_diferenca %}
+{% block title %}Publicar catálogos{% endblock %}
+{% block content %}
+<p><a href="/catalogos">← Catálogos</a></p>
+<h1>Publicar catálogos</h1>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% if problemas %}<ul>{% for item in problemas %}<li class="erro">{{ item }}</li>{% endfor %}</ul>{% endif %}
+{% if not mine %}
+<p class="vazio">Nenhum catálogo seu mudou.</p>
+{% else %}
+<form method="post" action="/catalogos/publicar" class="cartao largo">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p>Vão no commit: {% for nome in mine %}<code>{{ nome }}</code>{% if nome in novos %} (novo){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  {% if diferenca %}{{ mostra_diferenca(diferenca) }}{% endif %}
+  <label>Mensagem <input name="mensagem" value="{{ valores.get('mensagem', '') }}" required></label>
+  <h2>Propostas aprovadas atendidas</h2>
+  {% for item in aprovadas %}<label><input type="checkbox" name="proposta" value="{{ item.proposta_id }}"> {{ item.proposta_id }} · {{ item.alvo | estado }} · {{ item.mudanca_sugerida.get("texto") or item.mudanca_sugerida.get("tipo", "") }}</label>
+  {% else %}<p class="vazio">Nenhuma proposta aprovada aguarda publicação.</p>{% endfor %}
+  <button type="submit">Publicar</button>
+</form>
+{% endif %}
+{% if outros %}<p class="discreto">Ficam sem publicar, por serem de outro papel: {{ outros | join(", ") }}.</p>{% endif %}
+{% endblock %}

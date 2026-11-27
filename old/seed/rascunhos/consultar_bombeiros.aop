@@ -1,0 +1,40 @@
+aop: cadastro.empresas/consultar_bombeiros
+versao: 1
+nome: Consultar Bombeiros do RS
+descricao: Busca o sócio-administrador da empresa no documento dos Bombeiros do RS e registra a Situação.
+entradas: empresa, ficha
+saidas: resultado
+recursos: bombeiros_rs.documento, modelo
+guardrails: sem_dados_pessoais_no_resumo
+limites:
+  tempo_maquina: 8min
+  espera_humana: 0s
+  chamadas_de_modelo: 2
+
+passos:
+  administradores, nome_administrador, precisa_extrair = calcular socios_administradores com ficha = ficha
+
+  # O modelo só entra quando o quadro societário está em texto livre.
+  se precisa_extrair:
+    extracao = executar llm.extrair_socio:
+      com: texto = ficha.quadro_societario_texto
+      instrucao: "Extraia do texto o nome e a função do sócio-administrador da empresa. Devolva também o trecho do texto que sustenta a extração. Se o texto não informar, devolva os campos vazios."
+      tentativas: 2
+      prazo: 2min
+      ao_esgotar: pausar
+
+    administradores, nome_administrador = calcular administradores_da_extracao com extracao = extracao
+
+  # Zero ou mais de um sócio-administrador exige conferência, sem consulta.
+  se nao vazio(nome_administrador):
+    correspondencias = executar bombeiros_rs.buscar_nome:
+      com: nome = nome_administrador
+      tentativas: 3
+      prazo: 60s
+      ao_esgotar: pausar
+
+    resultado = calcular resultado_bombeiros com administradores = administradores, nome_administrador = nome_administrador, correspondencias = correspondencias
+  senao:
+    resultado = calcular resultado_bombeiros com administradores = administradores, nome_administrador = nome_administrador
+
+  devolver resultado

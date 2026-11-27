@@ -1,0 +1,11 @@
+modelo.redigir_rascunho_resposta:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {pergunta: Texto, fontes: "Lista[TrechoFonte]"}
+  saidas: {rascunho: RascunhoResposta}
+  tentativas: 2
+  prazo: 1min
+  concorrencia: 4
+  resultado_incerto: repetir

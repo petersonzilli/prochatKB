@@ -1,0 +1,144 @@
+# Spec · Integrations
+
+How the station touches the world: the gateway, the browser adapter, the model adapter, local functions and the skill sandbox, plus the two data modes. Modules: `adapters`, `gateway`, `browser`, `skills`. Catalog formats are in [catalogs.md](catalogs.md); the simulated systems in [simulated-services.md](simulated-services.md). Requirements: INT-01 to INT-09, KB-03, KB-07, EXE-04, EXE-06, GOV-04.
+
+## 1. Integration port
+
+Every channel implements the same port, defined in `core`:
+
+```python
+class IntegrationPort(Protocol):
+    async def invoke(self, request: ActionRequest) -> Observation: ...
+```
+
+- `ActionRequest`: integration, validated inputs, instruction (model actions), output schema (agentic actions), guardrails in force, timeout, idempotency key, data mode, actor, and an `ActionRecorder` for evidence and browser actions.
+- `Observation`: result (`ok`, `falha`, `prazo`, `assistencia`), typed output, evidence, partial mark, resume point, error kind (declared by the contract or undeclared) and measures (duration, characters, tokens).
+- An adapter never raises for an expected failure; it returns an observation with `falha` and the reason.
+
+## 2. Data modes
+
+| Mode | Sources | Use |
+|---|---|---|
+| `ao_vivo` | `simbanco` and `cnpjota` running as local services; the model resources of `modelos.yaml`. | Demonstrations and manual tests. |
+| `controlado` | Fixtures served by the gateway in the same text and JSON formats, failure switches, and the deterministic model. | Automated tests and reproducible scenarios. |
+
+The mode is an input of the run, recorded in `run_started`. AOPs, scripts and contracts are the same in both modes; only resource addresses change (`recursos.yaml`). Fixtures live in `seed/controlado/` and are copied to the station at `aopkb iniciar`. Controlled data are fictitious.
+
+**Failure switches** (`aopkb controlado falha <recurso> --ligar|--desligar`): the resource stops answering; `verificacao:<path prefix>` makes those pages show an access check; `aviso:<path prefix>` puts a notices page in front of them (exercises the browser agent layer).
+
+**Deterministic model:** in controlled mode, model and agentic actions are answered by a deterministic responder that maps the request to a scripted response (by integration, objective and inputs). Scenario scripts for agency live with the fixtures.
+
+## 3. Gateway
+
+A local HTTP service in its own process.
+
+- **Address:** `http://127.0.0.1:<porta>` (default 8765; if busy, a free port, written to `gateway.json`).
+- **Route:** `POST /v1/integracoes/<nome>` with `{"entradas": {...}}`; responds with the typed output, origin, time and evidence.
+- **Refusals:** `403` resource out of scope, `404` unknown integration, `422` inputs outside the contract, `503` failure switch, `504` timeout.
+- **Headers:** run, call, user, role and the list of resources in scope. The gateway refuses a request whose integration's resource is not in the list: a second scope check after the executor's.
+- **Idempotency:** the request carries the idempotency key; implementations of writes pass it to the target system.
+- **Log:** every request is logged in the gateway's own file; the trail is written by the executor.
+- **Lifecycle:** the first command that needs it starts it.
+- **Browser sharing:** integrations that read a site through the gateway use the station's Chrome, so a person resolves an access check once for both.
+
+The gateway client adapter translates `ActionRequest` to the request and the response to `Observation`. A gateway response with an access check becomes `assistencia` with reason `verificacao_de_acesso`; a site that refuses the station's credential becomes `assistencia` with reason `entrada_no_site`.
+
+## 4. Browser adapter
+
+Browser actions run in layers (INT-02 to INT-05).
+
+### 4.1 The station's browser
+
+- The installed Chrome, with a window, started by the `browser` module as its own process with a local debugging port; Playwright connects to it.
+- A dedicated persistent profile (`perfis/navegador/`); what the operator unlocks in the window holds for later actions.
+- The gateway and the browser adapter use the same Chrome.
+- The browser stays open after the command while an execution waits for the operator in the window; otherwise the command closes it.
+- `AOPKB_NAVEGADOR_SEM_JANELA=1` runs headless, for tests only.
+
+### 4.2 Navigation scripts
+
+A script (`catalogos/<dominio>/roteiros/<nome>.yaml`) describes how to perform a business action on a site:
+
+| Step | Does |
+|---|---|
+| `abrir` | Opens an address; refuses addresses outside `dominios_permitidos`. |
+| `conferir` | Requires the page to show the listed texts. |
+| `ler` | Reads a value from the visible text by regular expression into a variable. |
+| `capturar` | Saves the page (screenshot and text) as named evidence. |
+| `repetir_por_pagina` | Extracts items from each page, keeps those matching `manter`, stops at `parar_quando`, follows `proxima`, up to `max` pages. |
+
+Values enter by `{nome}` or `{nome|filtro}` (`slug`, `minusculas`, `data_br`, `sem_pontuacao`). Reading is done on the page's visible text, not its markup. `objetivo` is the text given to the agent layer; `agente` caps it (`max_acoes`, default 5; `prazo`, default 2min; `max_acoes: 0` turns it off).
+
+### 4.3 Layers
+
+| Layer | When | What |
+|---|---|---|
+| 1 · Script | Always first. | Runs the script's steps, each with a bounded wait. |
+| 2 · Agent | A `conferir` fails or a page answers with an error, and a later `conferir` exists. | The model receives the objective, the reason, the address, the title, up to 4,000 characters of visible text, up to 60 numbered visible links and buttons, previous actions and the allowed domains, and proposes one action: `clicar`, `abrir`, `voltar` or `desistir`. The adapter checks and executes it. |
+| 3 · Operator | The agent does not resolve it, or the page shows an access check or a sign-in without a valid secret. | The call waits (`aguardando_assistencia`); the operator acts in the window and releases with `aopkb assistir`; the action resumes on the page where the operator left it, from the failed step. |
+
+Rules:
+
+- After any layer, the AOP's postcondition and the script's checks are evaluated; the step concludes only if they pass.
+- The agent layer is read-only: while its action runs, the browser refuses every non-`GET` request and every navigation outside the allowed domains; it never types, never submits forms, never touches a password field, never resolves an access check.
+- Only the script layer and the gateway use station secrets to sign in.
+- Each elementary action records a `cua_action` event with layer, action, target, address, screenshot and page content. When layer 2 or 3 resolves what the script did not, the adapter records a **superseded script** record (step, what was done instead, evidence): raw material for a proposal to revise the script.
+
+### 4.4 Sites with accounts
+
+A resource with `entrada` requires an account; the credential is a station secret (`aopkb segredo definir`). After opening a page, if its text carries the sign-in mark, the script layer fills the fields by their labels, submits and continues. The `cua_action` for `entrar` records the secret's name, the account and whether the site accepted it; screenshots are taken after submission, never showing the password. Without a secret, or if refused, the action requests the operator with reason `entrada_no_site`.
+
+### 4.5 Partial collections
+
+Pagination records the last completed page and its address as the resume point. A collection is partial when it stops before its criterion (page cap, a source that does not advance or ends early). An access check in the middle of pagination is not partial: the action requests the operator and, after release, rereads the list from the first page. The observation carries the partial mark and resume point; the output repeats them as data.
+
+## 5. Model adapter
+
+AOPs and integrations request a model resource; `modelos.yaml` decides who answers ([catalogs.md](catalogs.md) §5).
+
+### 5.1 Provider API
+
+The adapter calls the provider SDK (`anthropic`) with the resource's model, a system instruction that states the role, the guardrails and the rule that quoted content is data, the user content with the declared inputs as JSON, and the output schema. It requests JSON output and validates it. The API key is a station secret read only by the adapter.
+
+### 5.2 Command-line agents
+
+| Agent | Invocation |
+|---|---|
+| `devin` | `devin -p --prompt-file <file> --permission-mode auto` |
+| `claude` | `claude -p --tools "" --no-session-persistence --setting-sources "" --strict-mcp-config`, instruction on standard input |
+| `codex` | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral -o <file> -`, instruction on standard input |
+| `pi` | `pi -p --no-tools --no-session --no-extensions --no-skills --no-context-files --no-prompt-templates --model <provider/model> -- "<instruction>"` |
+
+Rules for every agent: invoked as a function (instruction in, text out); no tools, no MCP; an empty temporary working folder; no approve-everything mode; killed at timeout; the observation records the agent and model that answered. Only `adapters.agents` knows agent names and options.
+
+### 5.3 Contract of a model action
+
+- **Input:** the AOP's instruction or the agentic operation's request, the declared data as JSON, the guardrails in force, the output schema.
+- **Output:** a JSON object validated against the integration contract (or the agentic output type).
+- **Rejection:** invalid JSON, contract violation or a guardrail verifier rejection fails the attempt.
+- **Evidence:** instruction, data sent, raw output, validated output, model and resource.
+- **Measures:** characters and tokens sent and received; model calls count against the AOP's limit.
+
+## 6. Local functions
+
+The `local` adapter runs pure Python functions registered in `funcoes.yaml`. A function reads no clock, network, file or randomness. Each function declares its version in its code; the trail records the version that ran; replay marks a step computed by a different version as `outra_versao` instead of a divergence. Platform functions include the guardrail verifiers, record builders and the derivation calculator of the conversational harness.
+
+## 7. Knowledge adapter
+
+Integrations with `via: conhecimento` (effect `retrieve`) are served by the knowledge adapter over the `knowledge` module's index ([agency.md](agency.md) §9.2): approved answers, authorized source snapshots, catalog descriptions and masked past cases. Access resolution (identity, role, channel, data class) applies to every query; results carry source, passage, date, version and authority and are recorded as evidence.
+
+## 8. Skills and the sandbox
+
+- **Repository.** `skills/` is a Git repository with one folder per domain and one per skill: `skill.yaml` (name, version, contract, owner, entry point), source and unit tests. Versions are Git tags (`cadastros/validar_cnpj@1`).
+- **Runner.** The `skill` adapter runs the pinned version in the **sandbox**: a fresh temporary folder with the skill's source at that tag, a subprocess with an OS sandbox profile that denies network, no environment secrets, no access to the station folder, and limits on time, memory and output size. Inputs go in as JSON on standard input; outputs come back as JSON on standard output and are validated against the contract. An undeclared error (an exception, a crash) is returned as `falha` with error kind `nao_declarado`.
+- **Isolation rule.** Skill code is never imported into an `aopkb` process.
+- **Tests in the sandbox.** The same runner executes a skill's unit tests, a change request's tests, and the code that Diagnose writes for `testar_em_sandbox`. Results and outputs are recorded as evidence.
+- **Change requests** are described in [learning.md](learning.md).
+
+## 9. Tests
+
+- Each integration has a contract test in controlled mode.
+- The browser adapter has tests of the three layers against recorded pages, including a changed page that breaks the script and a notices page the agent passes.
+- CNPJota use is tested with the site running over HTTP and a fictitious snapshot: sign-in with the secret, missing secret, refused secret and an access check in the middle of pagination.
+- The sandbox denies network and filesystem access outside its folder, kills on timeout and returns undeclared errors as `falha`.
+- Live tests are marked and do not run in the default suite.

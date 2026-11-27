@@ -1,0 +1,75 @@
+tipos:
+  EvidenciaRef:
+    registro:
+      sha256: Texto
+      tipo: Texto
+      fonte: Texto
+      trecho: Texto?
+  Avaliacao:
+    registro:
+      decisao: Texto
+      justificativa: Texto
+      evidencias: Lista[EvidenciaRef]
+      alternativas: Lista[Texto]
+  Hipotese:
+    registro:
+      descricao: Texto
+      evidencias: Lista[EvidenciaRef]
+      confirmada: Logico
+  Diagnostico:
+    registro:
+      hipoteses: Lista[Hipotese]
+      evidencias: Lista[EvidenciaRef]
+      lacuna: Texto
+      proximos_passos: Lista[Texto]
+      conclusivo: Logico
+  AtoDialogo:
+    enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, informacao, social]
+  Roteamento:
+    registro:
+      ato: AtoDialogo
+      aop: Texto?
+      resposta: Texto?
+      valores: Qualquer?
+      referencias: Lista[Texto]?
+  OperacaoDerivacao:
+    enum: [fracao, percentual, soma, diferenca, igual]
+  Derivacao:
+    registro:
+      operacao: OperacaoDerivacao
+      referencia: Texto
+      parametro: Decimal?
+  RascunhoResposta:
+    registro:
+      texto: Texto
+      fontes: Lista[Texto]
+      limitacoes: Texto?
+  ResultadoVerificacao:
+    registro:
+      aprovado: Logico
+      motivo: Texto?
+  TrechoFonte:
+    registro:
+      fonte: Texto
+      trecho: Texto
+      data: Data?
+      autoridade: Texto
+      versao: Texto?
+  RespostaCandidata:
+    registro:
+      id: Texto
+      versao: Inteiro
+      pergunta_canonica: Texto
+      texto: Texto
+      pontuacao: Decimal
+  RespostasCandidatas:
+    registro:
+      ids: Lista[Texto]
+      itens: Lista[RespostaCandidata]
+
+campos:
+  verificacao:
+    tipo: ResultadoVerificacao
+    significado: Veredito de um verificador de guardrail sobre a saída de uma tentativa.
+    origem: verificadores de guardrail
+    classe: interno

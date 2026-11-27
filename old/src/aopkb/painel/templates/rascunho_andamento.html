@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Rascunho de {{ job.nome }}{% endblock %}
+{% block head %}{% if job.state == "trabalhando" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<p><a href="/rascunhos">← Rascunhos</a></p>
+<h1>Rascunho de <code>{{ job.dominio }}/{{ job.nome }}</code></h1>
+{% if job.state == "trabalhando" %}
+<p>O assistente está escrevendo. Esta tela se atualiza sozinha.</p>
+{% elif job.state == "falhou" %}
+<p class="erro" role="alert">{{ job.error }}</p>
+<p><a href="/rascunhos/novo">Tentar de novo</a></p>
+{% elif job.state == "perguntas" %}
+<p>O assistente precisa de {{ job.drafted.questions | length }} resposta(s) antes de escrever. Nada foi gravado ainda.</p>
+<form method="post" action="/rascunhos/novo/{{ job.job_id }}/responder" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% for pergunta in job.drafted.questions %}<label>{{ loop.index }}. {{ pergunta }} <textarea name="resposta" rows="2" required></textarea></label>{% endfor %}
+  <button type="submit">Responder e reenviar ao assistente</button>
+</form>
+{% else %}
+<p>Rascunho gravado em <a href="/rascunhos/{{ job.drafted.path.name }}">{{ job.drafted.path.name }}</a> ({{ job.drafted.rounds }} chamada(s) de modelo).</p>
+{% if job.drafted.errors %}<p class="erro">O rascunho ainda não compila. Abra no editor e compile para ver os erros ao lado das linhas.</p>
+<pre class="registro">{{ job.drafted.errors | join("\n\n") }}</pre>{% endif %}
+{% endif %}
+{% endblock %}

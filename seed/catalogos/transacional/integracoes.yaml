@@ -1,0 +1,11 @@
+operacoes.consultar_operacao:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.operacoes
+  entradas: {numero: Texto}
+  saidas: {operacao: OperacaoCredito}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir

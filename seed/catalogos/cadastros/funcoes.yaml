@@ -1,0 +1,13 @@
+montar_cliente_pj:
+  entradas: {cnpj: Cnpj, ficha: FichaReceita}
+  saidas: {cliente: ClientePJ}
+  compartilhado: sim
+conferir_documentos:
+  entradas: {solicitacao: SolicitacaoCadastroPJ, checklist: Checklist, quadro: "Lista[Socio]"}
+  saidas: {pendencias_documentais: "Lista[Texto]"}
+resumir_cliente:
+  entradas: {cliente: ClientePJ, checklist: Checklist, pendencias: "Lista[Texto]"}
+  saidas: {resumo_cliente: ResumoCliente}
+montar_resultado_cadastro:
+  entradas: {cliente: ClientePJ, registro: RegistroCliente, checklist: Checklist, pendencias: "Lista[Texto]", parecer: Texto}
+  saidas: {resultado_cadastro: ResultadoCadastro}

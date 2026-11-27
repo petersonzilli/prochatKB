@@ -1,0 +1,14 @@
+<p><a href="/auditoria">← Auditoria</a></p>
+<h1>Auditoria · {{ run.run_id }} · <code>{{ run.aop }}.v{{ run.version }}</code> · {{ estado | estado }}</h1>
+<p class="discreto">Modo: {{ run.data_mode | estado }}{% if run.test %} · execução de teste{% endif %} · Iniciada por: {{ run.actor.usuario }} ({{ run.actor.papel }}) · {{ run.started_at | local }}</p>
+{% if formato %}
+<div class="aviso">
+  Esta execução foi gravada num formato que esta versão não lê ({{ formato }}). A trilha e as evidências abrem aqui; o resumo completo, as revisões e o replay rodam com o código da época (D-83).
+  <p><a class="botao" href="/auditoria/{{ run.run_id }}/codigo-da-epoca">Auditar com o código da época</a></p>
+</div>
+{% endif %}
+<nav class="abas">
+  {% for chave, rotulo, caminho in [("resumo", "Resumo", ""), ("trilha", "Trilha", "/trilha"), ("revisoes", "Revisões", "/revisoes"), ("evidencias", "Evidências", "/evidencias"), ("replay", "Replay", "/replay")] %}
+  <a href="/auditoria/{{ run.run_id }}{{ caminho }}"{% if aba == chave %} class="atual"{% endif %}>{{ rotulo }}</a>
+  {% endfor %}
+</nav>

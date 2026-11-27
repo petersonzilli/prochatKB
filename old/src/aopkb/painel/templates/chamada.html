@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "macros.html" import campo, passo_a_passo %}
+{% set run = report.run %}
+{% block title %}{{ run.run_id }} · {{ call_id }}{% endblock %}
+{% block content %}
+<p><a href="/execucoes/{{ run.run_id }}">← Execução {{ run.run_id }}</a></p>
+{% if not item %}
+<h1>{{ run.run_id }} · {{ call_id }}</h1>
+<p class="vazio">Nada aguarda nesta chamada agora.{% if job and job.active %} A execução está sendo conduzida.{% endif %}</p>
+{% else %}
+<h1>{{ run.run_id }} · {{ call_id }} · {{ item.aop.split("/")[-1] }} · {{ item.status | estado }}</h1>
+{% if item.line %}<p>linha {{ item.line }}: <code>{{ item.line_text or "" }}</code></p>{% endif %}
+
+{% if item.status == "aguardando_resposta" %}
+<p><strong>{{ item.data.get("question") }}</strong></p>
+<p class="discreto">Quem responde: {{ item.data.get("role") }} · alçada {{ item.data.get("alcada") }} · prazo: até {{ item.data.get("deadline") | local }}</p>
+{% if item.data.get("show") %}
+<h2>Dados do caso</h2>
+<dl class="ficha">{% for caminho, valor in item.data["show"].items() %}<dt><code>{{ caminho }}</code></dt><dd>{{ valor if valor is string else (valor | tojson) }}</dd>{% endfor %}</dl>
+{% endif %}
+<form method="post" action="/execucoes/{{ run.run_id }}/chamadas/{{ call_id }}/responder" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Resposta</h2>
+  {% for spec in campos %}{{ campo(spec, valores, erros) }}{% endfor %}
+  <p>{{ passo_a_passo() }}</p>
+  <button type="submit">Responder e retomar</button>
+</form>
+{% if ctx.papel != item.data.get("role") %}<p class="aviso">A alçada desta pergunta é de {{ item.data.get("role") }}; o seu papel ativo é {{ ctx.papel }}. O executor recusa e registra a recusa.</p>{% endif %}
+
+{% elif item.status == "aguardando_assistencia" %}
+<p>Motivo: {{ item.data.get("reason") }}</p>
+{% if item.data.get("url") %}<p>Endereço: <code>{{ item.data.get("url") }}</code></p>{% endif %}
+<p>A janela do Chrome está aberta. Resolva nela e volte aqui. O painel nunca preenche credenciais nem contorna a verificação.</p>
+{% if mesma_janela %}<p class="discreto">Outras chamadas que aguardam a mesma janela: {{ mesma_janela | join(", ") }}</p>{% endif %}
+<form method="post" action="/execucoes/{{ run.run_id }}/chamadas/{{ call_id }}/assistir" class="botoes">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" name="todas" value="">Concluí na janela: liberar esta</button>
+  {% if mesma_janela %}<button type="submit" name="todas" value="1" class="secundario">Liberar todas</button>{% endif %}
+  {{ passo_a_passo() }}
+</form>
+
+{% else %}
+<p>Motivo: {% for chave, valor in item.data.items() %}{{ chave }}={{ valor }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+<form method="post" action="/execucoes/{{ run.run_id }}/chamadas/{{ call_id }}/retomar" class="botoes">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit">Tentar de novo</button>
+  {{ passo_a_passo() }}
+</form>
+{% endif %}
+
+{% if tentativas %}
+<h2>Tentativas</h2>
+<table><thead><tr><th>Quando</th><th>Tentativa</th><th>Resultado</th><th>Motivo</th></tr></thead>
+<tbody>{% for event in tentativas %}<tr><td>{{ event.at | local("%d/%m %H:%M:%S") }}</td><td>{{ event.data.get("attempt") }}</td><td>{{ event.data.get("result") }}</td><td>{{ event.data.get("reason") or "" }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}
+
+<p><a href="/execucoes/{{ run.run_id }}/chamadas/{{ call_id }}/ajustar">Ajustar um passo desta chamada</a></p>
+{% endif %}
+{% endblock %}

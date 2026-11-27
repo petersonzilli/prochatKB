@@ -1,0 +1,79 @@
+# Conjunto controlado. TODOS OS DADOS SÃO FICTÍCIOS: empresas, CNPJs, pessoas e o município.
+# O gateway serve, a partir deste arquivo, um site e um documento no mesmo formato de texto dos reais.
+municipio: Vale Sereno
+uf: RS
+estado: Rio Grande do Sul
+itens_por_pagina: 4
+
+empresas:   # o diretório mostra da mais recente para a mais antiga
+  - cnpj: 90.000.020/0001-08
+    razao_social: Zenite Papelaria LTDA
+    data_abertura: 2024-07-07
+    porte: ME
+    cnae: [47.61-0-03, Comércio varejista de artigos de papelaria]
+    socios: [[Bruno Seixas Amaral, Sócio-Administrador]]
+  - cnpj: 90.000.019/0001-07
+    razao_social: Yara Doces LTDA
+    data_abertura: 2024-07-06
+    porte: MEI
+    cnae: [10.91-1-02, Fabricação de produtos de padaria e confeitaria]
+    socios: [[Yara Campos Leme, Sócio-Administrador]]
+  - cnpj: 90.000.012/0001-05
+    razao_social: Lume Sistemas LTDA
+    data_abertura: 2024-07-05
+    porte: ME
+    cnae: [62.01-5-01, Desenvolvimento de programas de computador sob encomenda]
+    socios: [[Caio Bento Neves, Sócio-Administrador], [Lia Bento Neves, Sócio]]
+  - cnpj: 90.000.011/0001-04
+    razao_social: Brasa Extintores LTDA
+    data_abertura: 2024-07-05
+    porte: ME
+    cnae: [43.22-3-03, Instalações de sistema de prevenção contra incêndio]
+    socios: [[Otavio Lins Moura, Sócio-Administrador]]
+  - cnpj: 90.000.010/0001-03
+    razao_social: Ferragens Aurora LTDA
+    data_abertura: 2024-07-04
+    porte: EPP
+    cnae: [47.44-0-99, Comércio varejista de materiais de construção em geral]
+    socios: [[Ines Farias Couto, Sócio-Administrador]]
+  - cnpj: 90.000.001/0001-10      # a empresa de referência do modo controlado
+    razao_social: Aurora Prevencao de Incendios LTDA
+    data_abertura: 2024-07-03
+    porte: EPP
+    cnae: [43.22-3-03, Instalações de sistema de prevenção contra incêndio]
+    socios: [[Helena Duarte Prado, Sócio-Administrador]]
+  - cnpj: 90.000.009/0001-02
+    razao_social: Delta Sprinklers LTDA
+    data_abertura: 2024-07-03
+    porte: ME
+    cnae: [43.22-3-03, Instalações de sistema de prevenção contra incêndio]
+    socios_texto: A administração da sociedade cabe à sócia Marina Teles Rocha, na forma do contrato social. Os demais sócios não exercem a administração.
+  - cnpj: 90.000.008/0001-01
+    razao_social: Cedro Contabilidade LTDA
+    data_abertura: 2024-07-03
+    porte: ME
+    cnae: [69.20-6-01, Atividades de contabilidade]
+    socios: [[Rui Salles Pinto, Sócio-Administrador]]
+  - cnpj: 90.000.007/0001-00
+    razao_social: Iris Mercado LTDA
+    data_abertura: 2024-07-02
+    porte: ME
+    cnae: [47.12-1-00, Comércio varejista de mercadorias em geral]
+    socios: [[Iris Vaz Torres, Sócio-Administrador]]
+  - cnpj: 90.000.006/0001-09
+    razao_social: Horizonte Transportes LTDA
+    data_abertura: 2024-06-28
+    porte: EPP
+    cnae: [49.30-2-02, Transporte rodoviário de carga]
+    socios: [[Hugo Reis Falcao, Sócio-Administrador]]
+
+# Documento dos Bombeiros fictício, nas mesmas colunas do real:
+# NR NOME CCB MUNICÍPIO HABILITAÇÃO CREA/MIN TRAB E-MAIL TELEFONES VALIDADE SITUAÇÃO
+bombeiros:
+  linhas_por_pagina: 3
+  profissionais:
+    - [ADELIA ROCHA PIRES, 1º, VALE SERENO, ENGENHEIRA DE SEG. DO TRABALHO, CREA RS 000001, adelia@exemplo.com.br, (00) 0000-0001, 19/08/21, Em Dia]
+    - [OTAVIO LINS MOURA, 2º, VALE SERENO, TÉCNICO EM SEGURANÇA DO TRABALHO, MTE/RS 000002, otavio@exemplo.com.br, (00) 0000-0002, 15/01/21, Em Dia]
+    - [BENTO CARDIM LAGO, 4º, VALE SERENO, ENGENHEIRO CIVIL, CREA RS 000003, bento@exemplo.com.br, (00) 0000-0003, 06/11/21, Em Dia]
+    - [MARINA TELES ROCHA, 1º, VALE SERENO, ENGENHEIRA DE SEG. DO TRABALHO, CREA RS 000004, marina@exemplo.com.br, (00) 0000-0004, 22/04/21, Suspenso]
+    - [CELSO NUNES VIDAL, 3º, VALE SERENO, TÉCNICO EM SEGURANÇA DO TRABALHO, MTE/RS 000005, celso@exemplo.com.br, (00) 0000-0005, 16/12/21, Em Dia]

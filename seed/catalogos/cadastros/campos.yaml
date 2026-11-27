@@ -1,0 +1,288 @@
+tipos:
+  Cnpj:
+    texto:
+      formato: '^[0-9]{14}$'          # 14 posições depois de retirar a pontuação
+      normalizar: sem_pontuacao
+    significado: CNPJ de 14 dígitos, sem pontuação.
+    classe: publico
+    compartilhado: sim
+  ValidacaoCnpj:
+    registro:
+      valido: Logico
+      motivo: Texto?
+    compartilhado: sim
+  Socio:
+    registro:
+      nome: Texto
+      qualificacao: Texto
+      documento: Texto?
+    classe: pessoal
+    compartilhado: sim
+  FichaReceita:
+    registro:
+      encontrado: Logico
+      cnpj: Cnpj?
+      razao_social: Texto?
+      natureza_juridica: Texto?
+      natureza_descricao: Texto?
+      situacao: Texto?
+      data_abertura: Data?
+      municipio: Texto?
+      uf: Texto?
+      quadro_societario: Lista[Socio]?
+    compartilhado: sim
+  ClientePJ:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      natureza_juridica: Texto
+      natureza_descricao: Texto
+      situacao: Texto
+      data_abertura: Data
+      quadro_societario: Lista[Socio]
+    compartilhado: sim
+  SolicitacaoCadastroPJ:
+    registro:
+      id: Texto
+      data: Data
+      cnpj_informado: Texto
+      razao_social_informada: Texto?
+      gerente_comercial: Texto
+      documentos: Lista[Texto]
+      observacoes: Texto?
+  ComprovanteInscricao:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      situacao: Texto
+      emitido_em: DataHora
+      evidencia: Texto?
+  Checklist:
+    enum: [ltda, empresario_individual, sociedade_anonima, manual]
+  ProtocoloManual:
+    registro:
+      protocolo: Texto
+      destino: Texto
+      entregue_em: DataHora
+  OcorrenciaLista:
+    registro:
+      lista: Texto
+      entrada: Texto
+      nome: Texto
+      alvo: Texto
+      pontuacao: Decimal
+    classe: pessoal
+  DecisaoLista:
+    enum: [falso_positivo, encaminhar_compliance]
+  RegistroCliente:
+    registro:
+      codigo_cliente: Texto
+      cnpj: Cnpj
+      checklist: Checklist
+      registrado_em: DataHora
+  ResumoCliente:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      natureza_juridica: Texto
+      natureza_descricao: Texto
+      situacao: Texto
+      checklist: Checklist
+      pendencias: Lista[Texto]
+      quantidade_socios: Inteiro
+  PedidoComplementar:
+    registro:
+      descricao: Texto
+      tipo: Texto
+      destinatario: Texto?
+  PedidosComplementares:
+    registro:
+      pedidos: Lista[PedidoComplementar]
+      instrucoes_no_conteudo: Lista[Texto]
+      observacao: Texto?
+  AtendimentoPedidos:
+    enum: [atendido, atendido_parcialmente, nao_atendido]
+  GerenteResponsavel:
+    registro:
+      matricula: Texto
+      nome: Texto
+      caixa_interna: Texto
+  EnvioInterno:
+    registro:
+      mensagem_id: Texto
+      destinatario: Texto
+      entregue: Logico
+  AvisoGerente:
+    registro:
+      mensagem_id: Texto
+      entregue: Logico
+  ResultadoCadastro:
+    registro:
+      cnpj: Cnpj
+      razao_social: Texto
+      codigo_cliente: Texto
+      checklist: Checklist
+      pendencias: Lista[Texto]
+      parecer: Texto
+
+campos:
+  cnpj_informado:
+    tipo: Texto
+    significado: CNPJ como chegou na solicitação, antes de qualquer normalização.
+    origem: solicitação do gerente comercial
+    classe: interno
+    compartilhado: sim
+  cnpj:
+    tipo: Cnpj
+    significado: CNPJ normalizado e com dígitos verificadores conferidos.
+    origem: cadastros.validar_cnpj
+    classe: publico
+    compartilhado: sim
+  validacao:
+    tipo: ValidacaoCnpj
+    significado: Resultado da conferência do formato e dos dígitos verificadores do CNPJ.
+    origem: cadastros.validar_cnpj
+    classe: interno
+    compartilhado: sim
+  ficha:
+    tipo: FichaReceita
+    significado: Registro da empresa na Receita, como lido na consulta.
+    origem: receita.consultar_cnpj
+    classe: pessoal                   # traz nomes de sócios
+    compartilhado: sim
+  cliente:
+    tipo: ClientePJ
+    significado: Empresa validada e conferida na Receita.
+    origem: cadastros.comum/validar_cliente_pj
+    classe: pessoal                   # traz nomes de sócios
+    compartilhado: sim
+  data_referencia:
+    tipo: Data
+    significado: Data das solicitações de cadastro a processar.
+    origem: entrada da execução
+    classe: interno
+  solicitacoes:
+    tipo: Lista[SolicitacaoCadastroPJ]
+    significado: Solicitações de cadastro pendentes na data.
+    origem: cadastros.listar_solicitacoes
+    classe: interno
+  solicitacao:
+    tipo: SolicitacaoCadastroPJ
+    significado: Solicitação de cadastro de empresa enviada pelo gerente comercial.
+    origem: sistema cadastral
+    classe: interno
+  comprovante:
+    tipo: ComprovanteInscricao
+    significado: Comprovante de inscrição e situação cadastral emitido pela Receita.
+    origem: receita.emitir_comprovante
+    classe: publico
+  checklist:
+    tipo: Checklist
+    significado: Checklist de documentos aplicado conforme a natureza jurídica.
+    origem: regra por natureza jurídica ou decisão da operação
+    classe: interno
+  checklist_escolhido:
+    tipo: Checklist
+    significado: Checklist escolhido pela operação para uma natureza jurídica sem regra.
+    origem: operador
+    classe: interno
+  justificativa:
+    tipo: Texto
+    significado: Justificativa da decisão da operação.
+    origem: operador
+    classe: interno
+  protocolo:
+    tipo: ProtocoloManual
+    significado: Protocolo de entrega do caso ao cadastro manual.
+    origem: manual.entregar_caso
+    classe: interno
+  protocolo_compliance:
+    tipo: ProtocoloManual
+    significado: Protocolo de entrega do caso ao compliance.
+    origem: manual.entregar_caso
+    classe: interno
+  pendencias:
+    tipo: Lista[Texto]
+    significado: Documentos do checklist que faltam na solicitação.
+    origem: conferir_documentos
+    classe: interno
+  ocorrencias:
+    tipo: Lista[OcorrenciaLista]
+    significado: Correspondências da empresa ou dos sócios em listas restritivas.
+    origem: listas.triar
+    classe: pessoal
+  decisao_lista:
+    tipo: DecisaoLista
+    significado: Decisão da operação sobre uma correspondência em lista restritiva.
+    origem: operador
+    classe: interno
+  justificativa_lista:
+    tipo: Texto
+    significado: Justificativa da decisão sobre a lista restritiva.
+    origem: operador
+    classe: interno
+  registro:
+    tipo: RegistroCliente
+    significado: Registro do cliente no sistema cadastral.
+    origem: cadastros.registrar_cliente_pj
+    classe: interno
+  resumo_cliente:
+    tipo: ResumoCliente
+    significado: Resumo do cadastro sem dados pessoais, para pareceres e avaliações.
+    origem: resumir_cliente
+    classe: interno
+  pedidos:
+    tipo: PedidosComplementares
+    significado: Pedidos do solicitante além do cadastro, extraídos das observações.
+    origem: interpretação das observações
+    classe: interno
+  avaliacao_pedidos:
+    tipo: Avaliacao
+    significado: Avaliação dos pedidos complementares segundo a política.
+    origem: avaliação dos pedidos
+    classe: interno
+  atendimento_pedidos:
+    tipo: AtendimentoPedidos
+    significado: Situação do atendimento dos pedidos complementares.
+    origem: plano autorizado ou tratamento de recusa
+    classe: interno
+  parecer:
+    tipo: Texto
+    significado: Parecer curto do cadastro para o gerente comercial, sem nomes de pessoas.
+    origem: modelo.redigir_parecer_cadastral
+    classe: interno
+  aviso:
+    tipo: AvisoGerente
+    significado: Aviso de conclusão enviado ao gerente comercial.
+    origem: comunicacao.notificar_gerente
+    classe: interno
+  resultado_cadastro:
+    tipo: ResultadoCadastro
+    significado: Resultado do cadastro de uma empresa.
+    origem: montar_resultado_cadastro
+    classe: interno
+  resultados:
+    tipo: Lista[ResultadoCadastro]
+    significado: Resultados dos cadastros da fila, na ordem das solicitações.
+    origem: para cada da fila
+    classe: interno
+  gerente:
+    tipo: GerenteResponsavel
+    significado: Gerente comercial responsável pela conta.
+    origem: gerentes.localizar_responsavel
+    classe: interno
+  envio:
+    tipo: EnvioInterno
+    significado: Envio de documento interno.
+    origem: comunicacao.enviar_documento_interno
+    classe: interno
+  fichas:
+    tipo: Lista[FichaReceita]
+    significado: Empresas encontradas na pesquisa da Receita.
+    origem: receita.pesquisar_cnpj
+    classe: pessoal
+  termo:
+    tipo: Texto
+    significado: Termo de pesquisa.
+    origem: entrada
+    classe: interno

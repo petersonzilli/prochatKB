@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ run_id }} · código da época{% endblock %}
+{% block head %}{% if job and job.state == "trabalhando" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<p><a href="/auditoria/{{ run_id }}">← Auditoria de {{ run_id }}</a></p>
+<h1>{{ run_id }} · <code>{{ run.aop }}.v{{ run.version }}</code> · com o código da época</h1>
+<p>Esta execução foi gravada num formato que esta versão não lê ({{ formato }}). O resumo, as revisões e o replay abaixo vêm dos comandos <code>aopkb auditar</code> e <code>aopkb replay</code> do código que a gravou (D-83). Nada é alterado.</p>
+{% if sem_commit %}
+<p class="erro" role="alert">A trilha não diz com que código esta execução foi gravada, e a estação não tem <code>arquivo.yaml</code>. Não há como escolher o código da época.</p>
+{% else %}
+<p class="discreto">Código do commit <code>{{ job.commit[:12] }}</code>{% if alterado %}. A execução foi gravada com alterações não commitadas, que esse código não tem{% endif %}.</p>
+<div class="epoca">{% include "_epoca_secoes.html" %}</div>
+{% endif %}
+{% endblock %}

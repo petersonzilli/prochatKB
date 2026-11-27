@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Rascunhos{% endblock %}
+{% block content %}
+<h1>Rascunhos</h1>
+<p class="discreto">Os arquivos de <code>rascunhos/</code>. Um rascunho não é executado nem publicado até o arquiteto publicá-lo (INT-17).</p>
+{% if nao_encontrado %}<p class="erro" role="alert">Rascunho não encontrado: {{ nao_encontrado }}.</p>{% endif %}
+{% if ctx.papel == "arquiteto" %}<div class="botoes"><a class="botao" href="/rascunhos/novo">Novo rascunho por instruções</a> <a href="/aops">Abrir uma versão publicada</a></div>{% endif %}
+{% if rows %}
+<table>
+  <thead><tr><th>Arquivo</th><th>Versão</th><th>Origem</th><th>Compila</th><th>Mudado em</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr><td><a href="/rascunhos/{{ row.arquivo }}">{{ row.arquivo }}</a><br><span class="discreto">{{ row.aop }}</span></td><td>v{{ row.versao }}</td>
+        <td>{{ row.origem }}{% if row.publicada %}<br><span class="erro">esta versão já foi publicada</span>{% endif %}</td>
+        <td class="{{ 'ok' if row.estado == 'compila' else 'erro' }}">{{ row.estado }}</td><td>{{ row.mudado | local }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="vazio">Nenhum rascunho. Crie um por instruções ou abra uma versão publicada.</p>{% endif %}
+{% endblock %}

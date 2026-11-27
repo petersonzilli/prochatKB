@@ -1,0 +1,24 @@
+contas.listar_contas:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.contas
+  entradas: {cliente_id: Texto}
+  saidas: {contas: "Lista[Conta]"}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+  compartilhado: sim
+contas.consultar_saldo:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.contas
+  entradas: {conta: Conta}
+  saidas: {saldo: Saldo}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+  compartilhado: sim

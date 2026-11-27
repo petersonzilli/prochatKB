@@ -1,0 +1,83 @@
+contatos.buscar_destinatarios:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.dict
+  entradas: {cliente_id: Texto, termo: Texto}
+  saidas: {candidatos: "Lista[Destinatario]"}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+pix.consultar_limite:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.pix
+  entradas: {conta: Conta, valor: Dinheiro}
+  saidas: {limite: LimitePix}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+pix.consultar_limite_agendado:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.pix
+  entradas: {conta: Conta, valor: Dinheiro, quando: DataHora}
+  saidas: {limite_agendado: LimitePix}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+pix.efetivar:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.pix
+  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro}
+  saidas: {comprovante_pix: ComprovantePix}
+  tentativas: 1
+  prazo: 20s
+  concorrencia: 1
+  resultado_incerto: conferir
+  verificacao: pix.consultar_transferencia
+  idempotencia: chave
+  irreversivel: sim
+pix.consultar_transferencia:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.pix
+  entradas: {chave_idempotencia: Texto}
+  saidas: {comprovante_pix: "ComprovantePix?"}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+pix.agendar:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.pix
+  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro, quando: DataHora}
+  saidas: {agendamento: AgendamentoPix}
+  tentativas: 2
+  prazo: 20s
+  concorrencia: 2
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+pix.solicitar_ajuste_limite:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.pix
+  entradas: {conta: Conta, novo_limite: Dinheiro}
+  saidas: {pedido_limite: PedidoLimite}
+  tentativas: 2
+  prazo: 20s
+  concorrencia: 2
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  compartilhado: sim

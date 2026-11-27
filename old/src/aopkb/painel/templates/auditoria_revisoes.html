@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Revisões {{ run.run_id }}{% endblock %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+{% for entry in revisoes %}
+<section class="cartao largo">
+  <h2><code>{{ entry.rotulo }}</code></h2>
+  {% if entry.ajuste %}{% set fix = entry.ajuste %}
+  <p>Ajuste local de {{ fix.usuario }} ({{ fix.papel }}), alçada {{ fix.alcada }}, em {{ fix.em | local }}, na chamada {{ fix.chamada }}, a partir do passo {{ fix.a_partir_do_passo }}.</p>
+  <p>Justificativa: {{ fix.justificativa }}</p>
+  <div class="texto-aop diferenca">{% for linha in entry.diferenca %}<div{% if linha.startswith("+") and not linha.startswith("+++") %} class="depois"{% elif linha.startswith("-") and not linha.startswith("---") %} class="antes"{% endif %}>{{ linha }}</div>{% endfor %}</div>
+  {% endif %}
+  {% if entry.passos %}
+  <p>Passos que usaram esta revisão:</p>
+  <ul>{% for chamada, passos in entry.passos | groupby("chamada") %}<li>{{ chamada }}: {% for passo in passos %}{{ passo.passo }} (linha {{ passo.linha }}){% if not loop.last %}, {% endif %}{% endfor %}</li>{% endfor %}</ul>
+  {% else %}<p class="vazio">Nenhum passo concluído com esta revisão.</p>{% endif %}
+</section>
+{% else %}
+<p class="vazio">Nenhuma revisão usada ainda.</p>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "macros.html" import mostra_diferenca, assinatura_de %}
+{% block title %}Publicar {{ arquivo }}{% endblock %}
+{% block content %}
+{% include "rascunho_cabecalho.html" %}
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% if page %}
+<form method="post" action="/rascunhos/{{ arquivo }}/publicar" class="cartao largo">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Publicar <code>{{ page.ref }}</code></h2>
+  {% if page.existe %}<p class="erro">A versão {{ page.ref.version }} já está publicada. Uma versão publicada não muda: mude o cabeçalho para a versão {{ page.proxima }}.</p>{% endif %}
+  <p>Assinatura: {{ assinatura_de(page.assinatura) }}</p>
+  <p>Versão anterior: {% if page.anterior %}<a href="/aops/{{ page.anterior.ref.aop }}/v{{ page.anterior.ref.version }}">v{{ page.anterior.ref.version }}</a>{% if page.anterior.commit %} (commit {{ page.anterior.commit[:7] }}){% endif %}{% else %}nenhuma: é a primeira versão{% endif %}</p>
+  {% if page.anterior %}
+  <ul>{% for linha in page.resumo %}<li>{{ linha }}</li>{% endfor %}</ul>
+  {% if page.diferenca %}<details><summary>Ver a diferença ({{ page.diferenca | length }} linhas)</summary>{{ mostra_diferenca(page.diferenca) }}</details>{% endif %}
+  <h2>Dependem da v{{ page.anterior.ref.version }}</h2>
+  {% if page.dependentes %}
+  <ul>{% for ref, direto in page.dependentes %}<li><code>{{ ref }}</code> ({{ "chama diretamente" if direto else "chama indiretamente" }})</li>{% endfor %}</ul>
+  <p class="discreto">Quem chama a versão anterior continua nela. Para usar a nova, publique nova versão de cada um.</p>
+  <label class="em-linha"><input type="checkbox" name="abrir_dependentes" value="1"> abrir um rascunho de cada dependente direto, apontando para a v{{ page.ref.version }}</label>
+  {% else %}<p class="vazio">Nenhuma AOP publicada chama a versão anterior.</p>{% endif %}
+  {% endif %}
+  <h2>Propostas aprovadas atendidas</h2>
+  {% for item in page.aprovadas %}
+  <label><input type="checkbox" name="proposta" value="{{ item.proposta_id }}"{% if item.proposta_id in marcadas %} checked{% endif %}> {{ item.proposta_id }} · <code>{{ item.aop }}.v{{ item.versao }}</code> · {{ item.mudanca_sugerida.get("texto") or item.mudanca_sugerida.get("tipo", "") }}</label>
+  {% else %}<p class="vazio">Nenhuma proposta aprovada aguarda publicação.</p>{% endfor %}
+  <p class="aviso">A versão publicada não muda depois. Mudar o comportamento exige outra versão.</p>
+  <div class="botoes"><a class="botao secundario-link" href="/rascunhos/{{ arquivo }}">Cancelar</a>
+    <button type="submit"{% if page.existe %} disabled{% endif %}>Publicar v{{ page.ref.version }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

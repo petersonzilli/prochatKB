@@ -1,0 +1,7 @@
+simbanco.contas:
+  tipo: sistema
+  descricao: Clientes, contas e saldos (simulado).
+  ao_vivo: http://127.0.0.1:8791/contas
+  controlado: "{controlado}/simbanco/contas"
+  classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
+  compartilhado: sim

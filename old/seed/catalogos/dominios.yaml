@@ -1,0 +1,7 @@
+cadastro:
+  descricao: Cadastro de pessoas jurídicas.
+  subdominios:
+    empresas:
+      descricao: Consulta e análise de empresas.
+      arquiteto: arquiteto
+papeis: [operador, arquiteto, engenharia, auditoria]

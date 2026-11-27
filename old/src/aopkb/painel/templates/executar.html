@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "macros.html" import campo, passo_a_passo %}
+{% block title %}Executar{% endblock %}
+{% block content %}
+<h1>Executar</h1>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% if not aops %}
+<p class="vazio">Nenhuma AOP publicada. Peça ao arquiteto para publicar uma.</p>
+{% elif not escolhida %}
+<table>
+  <thead><tr><th>AOP</th><th>Versão</th><th>Descrição</th><th></th></tr></thead>
+  <tbody>
+  {% for item in aops %}
+    <tr><td><code>{{ item.aop }}</code><br><span class="discreto">{{ item.nome }}</span></td><td>v{{ item.versao }}</td><td>{{ item.descricao }}</td>
+        <td><a href="/executar?aop={{ item.aop | urlencode }}">Escolher</a></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<form method="post" action="/executar?aop={{ escolhida.aop | urlencode }}" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p><code>{{ escolhida.aop }}</code> · <a href="/executar">trocar</a></p>
+  <p class="discreto">{{ escolhida.descricao }}</p>
+  <label>Versão
+    <select name="versao">
+      {% for versao in escolhida.versoes | reverse %}<option value="{{ versao }}"{% if versao == escolhida.versao %} selected{% endif %}>v{{ versao }}{% if loop.first %} (mais recente){% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <h2>Entradas</h2>
+  {% for spec in escolhida.campos %}{{ campo(spec, valores, erros) }}{% else %}<p class="vazio">Esta AOP não tem entradas.</p>{% endfor %}
+  <h2>Modo</h2>
+  {% set modo = valores.get("modo", "controlado") %}
+  <label class="em-linha"><input type="radio" name="modo" value="controlado"{% if modo == "controlado" %} checked{% endif %}> controlado</label>
+  <label class="em-linha"><input type="radio" name="modo" value="ao_vivo"{% if modo == "ao_vivo" %} checked{% endif %}> ao vivo</label>
+  <p>{{ passo_a_passo() }}</p>
+  <button type="submit">Executar</button>
+</form>
+{% endif %}
+{% endblock %}

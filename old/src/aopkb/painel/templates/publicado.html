@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Publicada{% endblock %}
+{% block content %}
+<h1>Publicada</h1>
+<p class="ok"><a href="/aops/{{ published.ref.aop }}/v{{ published.ref.version }}"><code>{{ published.ref }}</code></a> publicada no commit {{ published.commit[:10] }}.</p>
+{% for item in propostas %}<p>Proposta <a href="/propostas/{{ item }}">{{ item }}</a> atendida por <code>{{ published.ref }}</code>.</p>{% endfor %}
+{% if published.dependents %}
+<h2>Quem chama a versão anterior continua nela</h2>
+<ul>{% for ref, direto in published.dependents %}<li><code>{{ ref }}</code> ({{ "chama diretamente" if direto else "chama indiretamente" }})</li>{% endfor %}</ul>
+{% if abertos %}<p>Rascunhos abertos, com a chamada atualizada: {% for nome in abertos %}<a href="/rascunhos/{{ nome }}">{{ nome }}</a>{% if not loop.last %}, {% endif %}{% endfor %}. Nada foi publicado: revise e publique cada um.</p>{% endif %}
+{% endif %}
+<p><a href="/rascunhos">Voltar aos rascunhos</a></p>
+{% endblock %}

@@ -1,0 +1,350 @@
+"""Controlled mode: fixtures served by the gateway in the same formats as the live
+systems, with failure switches. Data come from `controlado/dados.yaml`, copied
+from the seed. Writes keep state in `controlado/estado.json`, keyed by the
+idempotency key."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import threading
+import unicodedata
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .common import Reply, fail, ok
+
+
+def norm_text(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text or "").encode("ascii", "ignore").decode().lower()
+    text = text.replace("th", "t")
+    return re.sub(r"[^a-z0-9 ]", " ", text).strip()
+
+
+def cnpj_plain(text: str) -> str:
+    return re.sub(r"[^0-9A-Za-z]", "", text or "").upper()
+
+
+def name_score(a: str, b: str) -> float:
+    ta, tb = set(norm_text(a).split()), set(norm_text(b).split())
+    if not ta or not tb:
+        return 0.0
+    return len(ta & tb) / max(len(ta), len(tb))
+
+
+def masked_cnpj(c: str) -> str:
+    c = cnpj_plain(c)
+    return f"{c[:2]}.{c[2:5]}.{c[5:8]}/{c[8:12]}-{c[12:]}" if len(c) == 14 else c
+
+
+class Controlado:
+    """The controlled backend: one instance per gateway process."""
+
+    def __init__(self, folder: Path, manual_dir: Path) -> None:
+        self.folder = folder
+        self.manual_dir = manual_dir
+        self.lock = threading.RLock()
+        self.data: dict[str, Any] = yaml.safe_load((folder / "dados.yaml").read_text(encoding="utf-8")) if (
+            folder / "dados.yaml").exists() else {}
+        self.state_path = folder / "estado.json"
+
+    # -- state ------------------------------------------------------------------------
+    def state(self) -> dict[str, Any]:
+        if self.state_path.exists():
+            return json.loads(self.state_path.read_text(encoding="utf-8"))
+        return {"escritas": {}, "saidas": [], "transferencias": [], "falhas": {}, "seq": 0}
+
+    def save(self, st: dict[str, Any]) -> None:
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.state_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        tmp.replace(self.state_path)
+
+    def switches(self) -> dict[str, bool]:
+        return self.state().get("falhas", {})
+
+    def set_switch(self, name: str, on: bool) -> None:
+        with self.lock:
+            st = self.state()
+            st.setdefault("falhas", {})[name] = on
+            if not on:
+                st["falhas"].pop(name, None)
+            self.save(st)
+
+    def now(self) -> datetime:
+        return datetime.fromisoformat(self.data.get("relogio", "2026-11-30T10:00:00-03:00"))
+
+    # -- entry -------------------------------------------------------------------------
+    def handle(self, integration: str, resource: str, writes: bool, inputs: dict[str, Any], key: str) -> Reply:
+        switches = self.switches()
+        if switches.get(resource):
+            if writes:
+                # accepts the write and drops the response: exercises uncertain results
+                with self.lock:
+                    self._write(integration, inputs, key)
+            return Reply("indisponivel", status=503, reason=f"recurso {resource} com falha ligada")
+        handler = getattr(self, "h_" + integration.replace(".", "__"), None)
+        if handler is None:
+            return Reply("indisponivel", status=404, reason=f"sem dado controlado para {integration}")
+        if writes:
+            with self.lock:
+                return self._write(integration, inputs, key)
+        return handler(inputs, key)
+
+    def _write(self, integration: str, inputs: dict[str, Any], key: str) -> Reply:
+        st = self.state()
+        done = st["escritas"].get(key)
+        if done is not None:
+            return Reply(**done)
+        handler = getattr(self, "h_" + integration.replace(".", "__"))
+        reply = handler(inputs, key, st)
+        if reply.kind in ("ok", "falha"):
+            st["escritas"][key] = reply.to_obj()
+        self.save(st)
+        return reply
+
+    def next_seq(self, st: dict[str, Any]) -> int:
+        st["seq"] = int(st.get("seq", 0)) + 1
+        return st["seq"]
+
+    # -- Cadastros -------------------------------------------------------------------------
+    def empresa(self, cnpj: str) -> dict[str, Any] | None:
+        c = cnpj_plain(cnpj)
+        for e in self.data.get("empresas", []):
+            if e["cnpj"] == c:
+                return e
+        return None
+
+    def ficha(self, e: dict[str, Any] | None) -> dict[str, Any]:
+        if e is None:
+            return {"encontrado": False}
+        return {"encontrado": True, "cnpj": e["cnpj"], "razao_social": e["razao_social"],
+                "natureza_juridica": e["natureza_juridica"], "natureza_descricao": e["natureza_descricao"],
+                "situacao": e["situacao"], "data_abertura": e["data_abertura"], "municipio": e.get("municipio"),
+                "uf": e.get("uf"), "quadro_societario": [dict(s) for s in e.get("socios", [])]}
+
+    def h_cadastros__listar_solicitacoes(self, inputs: dict[str, Any], key: str) -> Reply:
+        day = str(inputs["data"])
+        sols = [dict(s, data=day) for s in (self.data.get("solicitacoes", {}) or {}).get(day, [])]
+        return ok({"solicitacoes": sols})
+
+    def h_cadastros__registrar_cliente_pj(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        n = self.next_seq(st)
+        cli = inputs["cliente"]
+        registro = {"codigo_cliente": f"PJ-{n:05d}", "cnpj": cli["cnpj"], "checklist": inputs["checklist"],
+                    "registrado_em": self.now().isoformat()}
+        st.setdefault("clientes", []).append(registro)
+        return ok({"registro": registro})
+
+    def h_cadastros__consultar_sql_leitura(self, inputs: dict[str, Any], key: str) -> Reply:
+        consulta = inputs.get("consulta", "")
+        params = inputs.get("parametros") or {}
+        st = self.state()
+        if consulta == "clientes_por_cnpj":
+            rows = [c for c in st.get("clientes", []) if c["cnpj"] == cnpj_plain(params.get("cnpj", ""))]
+            return ok({"linhas": rows})
+        if consulta == "solicitacoes_por_cnpj":
+            rows = [dict(s, data=d) for d, ss in (self.data.get("solicitacoes") or {}).items() for s in ss
+                    if cnpj_plain(s["cnpj_informado"]) == cnpj_plain(params.get("cnpj", ""))]
+            return ok({"linhas": rows})
+        return fail("consulta_desconhecida", f"consulta nomeada desconhecida: {consulta}")
+
+    def h_receita__consultar_cnpj(self, inputs: dict[str, Any], key: str) -> Reply:
+        return ok({"ficha": self.ficha(self.empresa(inputs["cnpj"]))}, origin=f"/controlado/cnpjota/{cnpj_plain(inputs['cnpj'])}")
+
+    def h_receita__pesquisar_cnpj(self, inputs: dict[str, Any], key: str) -> Reply:
+        termo = cnpj_plain(inputs["termo"])
+        found = [self.ficha(e) for e in self.data.get("empresas", []) if termo and termo in e["cnpj"]]
+        return ok({"fichas": found}, origin=f"/controlado/cnpjota/pesquisar?termo={termo}")
+
+    def h_listas__triar(self, inputs: dict[str, Any], key: str) -> Reply:
+        found = []
+        for entry in self.data.get("listas", []):
+            if cnpj_plain(entry.get("documento", "")) == cnpj_plain(inputs["cnpj"]):
+                found.append({"lista": entry["lista"], "entrada": entry["entrada"], "nome": entry["nome"], "alvo": "empresa",
+                              "pontuacao": 1.0})
+            for socio in inputs.get("quadro") or []:
+                score = name_score(socio["nome"], entry["nome"])
+                if score >= 0.6:
+                    found.append({"lista": entry["lista"], "entrada": entry["entrada"], "nome": socio["nome"], "alvo": "socio",
+                                  "pontuacao": round(score, 2)})
+        return ok({"ocorrencias": found})
+
+    def h_gerentes__localizar_responsavel(self, inputs: dict[str, Any], key: str) -> Reply:
+        c = cnpj_plain(inputs["cnpj"])
+        ger = next((g for g in self.data.get("gerentes", []) if g["cnpj"] == c), None) or next(
+            (g for g in self.data.get("gerentes", []) if g["cnpj"] == "*"), None)
+        if ger is None:
+            return fail("nao_encontrado", "gerente não encontrado")
+        return ok({"gerente": {k: ger[k] for k in ("matricula", "nome", "caixa_interna")}})
+
+    def h_comunicacao__enviar_documento_interno(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        dest = str(inputs["destinatario"])
+        if not dest.endswith("@banco.interno"):
+            return fail("destinatario_externo", f"o canal interno recusa endereços externos: {dest}")
+        n = self.next_seq(st)
+        msg = {"mensagem_id": f"MSG-{n:05d}", "destinatario": dest, "entregue": True}
+        st["saidas"].append({**msg, "assunto": inputs.get("assunto"), "tipo": "documento"})
+        return ok({"envio": msg})
+
+    def h_comunicacao__notificar_gerente(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        n = self.next_seq(st)
+        sol = inputs["solicitacao"]
+        msg = {"mensagem_id": f"MSG-{n:05d}", "entregue": True}
+        st["saidas"].append({**msg, "destinatario": f"{sol.get('gerente_comercial')}@banco.interno", "tipo": "aviso",
+                             "parecer": inputs.get("parecer")})
+        return ok({"aviso": msg})
+
+    def h_manual__entregar_caso(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        protocolo = "MAN-" + hashlib.sha256(key.encode()).hexdigest()[:8].upper()
+        self.manual_dir.mkdir(parents=True, exist_ok=True)
+        pkg = {"protocolo": protocolo, "chave": key, "motivo": inputs.get("motivo"), "caso": inputs.get("caso"),
+               "evidencias": inputs.get("evidencias"), "entregue_em": self.now().isoformat()}
+        (self.manual_dir / f"{protocolo}.json").write_text(json.dumps(pkg, ensure_ascii=False, indent=2, default=str),
+                                                          encoding="utf-8")
+        return ok({"protocolo": {"protocolo": protocolo, "destino": "cadastro manual", "entregue_em": self.now().isoformat()}})
+
+    # -- Transacional --------------------------------------------------------------------------
+    def h_operacoes__consultar_operacao(self, inputs: dict[str, Any], key: str) -> Reply:
+        op = next((o for o in self.data.get("operacoes", []) if o["numero"] == inputs["numero"]), None)
+        if op is None:
+            return fail("nao_encontrado", f"operação não encontrada: {inputs['numero']}")
+        return ok({"operacao": dict(op)})
+
+    # -- Contas, DICT e Pix ------------------------------------------------------------------------
+    def cliente(self, cid: str) -> dict[str, Any] | None:
+        return next((c for c in self.data.get("clientes", []) if c["id"] == cid), None)
+
+    def conta(self, conta_id: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        for c in self.data.get("clientes", []):
+            for k in c.get("contas", []):
+                if k["id"] == conta_id:
+                    return c, k
+        return None, None
+
+    def conta_obj(self, cli: dict[str, Any], k: dict[str, Any]) -> dict[str, Any]:
+        return {"id": k["id"], "cliente_id": cli["id"], "tipo": k["tipo"], "final": k["final"], "apelido": k["apelido"]}
+
+    def saldo(self, conta_id: str) -> Decimal:
+        _, k = self.conta(conta_id)
+        base = Decimal(str(k["saldo"])) if k else Decimal(0)
+        for t in self.state().get("transferencias", []):
+            if t["conta_id"] == conta_id and t["tipo"] == "pix":
+                base -= Decimal(str(t["valor"]))
+        return base
+
+    def h_contas__listar_contas(self, inputs: dict[str, Any], key: str) -> Reply:
+        cli = self.cliente(inputs["cliente_id"])
+        if cli is None:
+            return fail("nao_encontrado", "cliente não encontrado")
+        return ok({"contas": [self.conta_obj(cli, k) for k in cli.get("contas", [])]})
+
+    def h_contas__consultar_saldo(self, inputs: dict[str, Any], key: str) -> Reply:
+        conta_id = inputs["conta"]["id"]
+        return ok({"saldo": {"conta_id": conta_id, "disponivel": float(self.saldo(conta_id)),
+                             "observado_em": self.now().isoformat()}}, observed_at=self.now().isoformat())
+
+    def h_contatos__buscar_destinatarios(self, inputs: dict[str, Any], key: str) -> Reply:
+        cli = self.cliente(inputs["cliente_id"])
+        termo = norm_text(inputs["termo"])
+        found = []
+        for c in (cli or {}).get("contatos", []):
+            nome = norm_text(c["nome_exibicao"])
+            if termo and (termo in nome or any(t in nome.split() for t in termo.split()) or termo == norm_text(c["chave"])):
+                found.append(dict(c))
+        return ok({"candidatos": found})
+
+    def periodo(self, when: datetime) -> tuple[str, Decimal, datetime, datetime]:
+        cfg = self.data.get("pix", {})
+        local = when
+        h_ini = int(str(cfg.get("noturno_de", "20:00")).split(":")[0])
+        h_fim = int(str(cfg.get("noturno_ate", "06:00")).split(":")[0])
+        day = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        if local.hour >= h_ini:
+            start, end = day.replace(hour=h_ini), day.replace(hour=h_fim) + timedelta(days=1)
+            return "noturno", Decimal(str(cfg.get("limite_noturno", 1000))), start, end
+        if local.hour < h_fim:
+            start, end = day.replace(hour=h_ini) - timedelta(days=1), day.replace(hour=h_fim)
+            return "noturno", Decimal(str(cfg.get("limite_noturno", 1000))), start, end
+        start, end = day.replace(hour=h_fim), day.replace(hour=h_ini)
+        return "diurno", Decimal(str(cfg.get("limite_diurno", 5000))), start, end
+
+    def limite(self, conta_id: str, valor: Decimal, when: datetime) -> dict[str, Any]:
+        periodo, lim, start, end = self.periodo(when)
+        used = Decimal(0)
+        for t in self.state().get("transferencias", []):
+            at = datetime.fromisoformat(t["em"])
+            if t["conta_id"] == conta_id and start <= at < end:
+                used += Decimal(str(t["valor"]))
+        disponivel = max(Decimal(0), lim - used)
+        return {"dentro_do_limite": valor <= disponivel, "periodo": periodo, "limite_periodo": float(lim),
+                "disponivel_agora": float(disponivel), "proximo_periodo_inicio": end.isoformat()}
+
+    def h_pix__consultar_limite(self, inputs: dict[str, Any], key: str) -> Reply:
+        return ok({"limite": self.limite(inputs["conta"]["id"], Decimal(str(inputs["valor"])), self.now())},
+                  observed_at=self.now().isoformat())
+
+    def h_pix__consultar_limite_agendado(self, inputs: dict[str, Any], key: str) -> Reply:
+        when = datetime.fromisoformat(str(inputs["quando"]))
+        return ok({"limite_agendado": self.limite(inputs["conta"]["id"], Decimal(str(inputs["valor"])), when)},
+                  observed_at=self.now().isoformat())
+
+    def h_pix__efetivar(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        conta_id = inputs["conta"]["id"]
+        valor = Decimal(str(inputs["valor"]))
+        lim = self.limite(conta_id, valor, self.now())
+        if not lim["dentro_do_limite"]:
+            return fail("limite_excedido", f"acima do limite em vigor; disponível agora {lim['disponivel_agora']}")
+        if self.saldo(conta_id) < valor:
+            return fail("saldo_insuficiente", "saldo insuficiente")
+        n = self.next_seq(st)
+        comp = {"id": f"PIX-{n:06d}", "conta_id": conta_id, "valor": float(valor), "chave_mascarada": self.mask(inputs["chave"]),
+                "efetivado_em": self.now().isoformat()}
+        st["transferencias"].append({"tipo": "pix", "conta_id": conta_id, "valor": float(valor), "em": self.now().isoformat(),
+                                     "chave_idempotencia": key, "comprovante": comp})
+        return ok({"comprovante_pix": comp})
+
+    def h_pix__consultar_transferencia(self, inputs: dict[str, Any], key: str) -> Reply:
+        for t in self.state().get("transferencias", []):
+            if t.get("chave_idempotencia") == inputs["chave_idempotencia"]:
+                return ok({"comprovante_pix": t["comprovante"]})
+        return ok({"comprovante_pix": None})
+
+    def h_pix__agendar(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        n = self.next_seq(st)
+        ag = {"id": f"AG-{n:06d}", "conta_id": inputs["conta"]["id"], "valor": float(Decimal(str(inputs["valor"]))),
+              "quando": str(inputs["quando"]), "chave_mascarada": self.mask(inputs["chave"])}
+        st.setdefault("agendamentos", []).append(ag)
+        return ok({"agendamento": ag})
+
+    def h_pix__solicitar_ajuste_limite(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        n = self.next_seq(st)
+        vale = self.now() + timedelta(hours=24)
+        pedido = {"protocolo": f"LIM-{n:05d}", "novo_limite": float(Decimal(str(inputs["novo_limite"]))),
+                  "vale_a_partir_de": vale.isoformat()}
+        st.setdefault("ajustes", []).append(pedido)
+        return ok({"pedido_limite": pedido})
+
+    @staticmethod
+    def mask(chave: str) -> str:
+        if "@" in chave:
+            user, dom = chave.split("@", 1)
+            return f"{user[:2]}***@{dom}"
+        return chave[:4] + "****" + chave[-4:]
+
+    def outbox(self) -> list[dict[str, Any]]:
+        return self.state().get("saidas", [])
+
+    def reset_now(self) -> str:
+        return datetime.now(UTC).isoformat()

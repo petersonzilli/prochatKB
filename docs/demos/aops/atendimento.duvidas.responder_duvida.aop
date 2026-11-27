@@ -1,0 +1,57 @@
+aop: atendimento.duvidas/responder_duvida
+versao: 1
+nome: Responder dúvida
+descricao: Responde a uma pergunta do cliente com uma resposta aprovada ou, sem ela, com a resposta de um atendente apoiada por um rascunho com fontes.
+canais: conversa, processo
+entradas: pergunta
+saidas: resposta_entregue
+recursos: conhecimento, modelo
+guardrails: sem_dados_pessoais_em_texto_gerado
+alcadas:
+  responder_cliente: atendente
+limites:
+  tempo_maquina: 4min
+  espera_humana: 15min
+  chamadas_de_modelo: 6
+
+passos:
+  candidatas = buscar respostas.candidatas:
+    com: pergunta = pergunta
+    tentativas: 2
+    prazo: 10s
+
+  # Escolher a resposta aprovada que responde exatamente à pergunta, ou nenhuma.
+  escolha = interpretar pergunta:
+    objetivo: "Escolher, entre as respostas aprovadas candidatas, a que responde exatamente à pergunta do cliente; se nenhuma responder, não escolher nenhuma."
+    como: EscolhaResposta
+    com: candidatas = candidatas
+    pos_condicao: vazio(escolha.resposta) ou escolha.resposta em candidatas.ids
+    tentativas: 2
+    prazo: 30s
+
+  se nao vazio(escolha.resposta):
+    resposta_entregue = calcular entregar_resposta_aprovada com escolha = escolha, candidatas = candidatas
+  senao:
+    # Sem resposta aprovada: um rascunho com fontes apoia o atendente, que decide o que responder.
+    fontes = buscar conhecimento.pesquisar_fontes:
+      com: consulta = pergunta
+      tentativas: 2
+      prazo: 10s
+
+    rascunho = executar modelo.redigir_rascunho_resposta:
+      com: pergunta = pergunta, fontes = fontes
+      instrucao: "Redija uma resposta curta para o cliente usando só as fontes recebidas. Cite as fontes. Não afirme nada que elas não sustentem e diga o que elas não cobrem."
+      tentativas: 2
+      prazo: 1min
+
+    solicitar a atendente:
+      pergunta: "O cliente fez uma pergunta sem resposta aprovada. Revise o rascunho e responda ao cliente."
+      mostrar: pergunta, rascunho
+      campos: resposta_atendente, uso_do_rascunho
+      alcada: responder_cliente
+      prazo: 15min
+      ao_expirar: seguir com resposta_atendente = "Ainda não tenho essa informação confirmada. Vou verificar e retorno por aqui.", uso_do_rascunho = descartado
+
+    resposta_entregue = calcular entregar_resposta_atendente com texto = resposta_atendente, uso_do_rascunho = uso_do_rascunho
+
+  devolver resposta_entregue

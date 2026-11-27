@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Painel{% endblock %} · procedural-kb</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/painel.css">
+  <script src="/static/painel.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body{% if ctx %} data-expira="{{ ctx.until.isoformat() }}"{% endif %}>
+{% if ctx %}
+<header class="topo">
+  <div class="marca">procedural-kb <span class="discreto">· estação {{ home }}</span></div>
+  <form class="papel" method="post" action="/papel">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="volta" value="{{ path }}">
+    <label for="papel">Papel</label>
+    <select id="papel" name="papel" data-envia-ao-mudar>
+      {% for papel in ctx.user.papeis %}<option value="{{ papel }}"{% if papel == ctx.papel %} selected{% endif %}>{{ papel }}</option>{% endfor %}
+    </select>
+    <noscript><button type="submit">Trocar</button></noscript>
+  </form>
+  <div class="quem">
+    <span>{{ ctx.user.usuario }}</span>
+    <form method="post" action="/sair" class="em-linha">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" class="link">Sair</button>
+    </form>
+    <div class="discreto">{{ now | local }} · sessão até {{ ctx.until | local("%H:%M") }}</div>
+  </div>
+</header>
+<div id="aviso-sessao" class="aviso" hidden>
+  A sessão termina em 2 minutos sem uso. <a href="{{ path }}">Continuar</a>
+</div>
+{% if backup_falhou %}
+<div class="erro" role="alert">O backup automático de {{ backup_falhou.em }} falhou: {{ backup_falhou.motivo }}. <a href="/estacao/backup">Ver o backup</a></div>
+{% endif %}
+{% if aguardam_o_papel %}
+<div class="aviso">{{ aguardam_o_papel }} {{ "pendência aguarda" if aguardam_o_papel == 1 else "pendências aguardam" }} o papel {{ ctx.papel }}. <a href="/">Ver no início</a></div>
+{% endif %}
+<div class="corpo">
+  <nav class="menu">
+    {% for item in menu %}<a href="{{ item.path }}"{% if item.path == path %} class="atual"{% endif %}>{{ item.label }}</a>{% endfor %}
+  </nav>
+  <main>{% block content %}{% endblock %}</main>
+</div>
+{% else %}
+<main class="solto">{% block solto %}{% endblock %}</main>
+{% endif %}
+</body>
+</html>

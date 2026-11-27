@@ -1,0 +1,8 @@
+<p><a href="/rascunhos">← Rascunhos</a></p>
+<h1>Rascunho · {{ arquivo }}</h1>
+{% set aqui = path %}
+<nav class="abas">
+  {% for rotulo, destino in (("Editor", ""), ("Comparar", "/comparar"), ("Testar", "/testar"), ("Publicar", "/publicar")) %}
+  <a href="/rascunhos/{{ arquivo }}{{ destino }}"{% if aqui == "/rascunhos/" ~ arquivo ~ destino %} class="atual"{% endif %}>{{ rotulo }}</a>
+  {% endfor %}
+</nav>

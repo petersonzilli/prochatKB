@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Estação arquivada{% endblock %}
+{% block head %}{% if job and job.state == "trabalhando" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block solto %}
+<div class="coluna">
+<section class="cartao">
+  <h1>Estação arquivada</h1>
+  <p>A pasta <code>{{ home }}</code> é uma estação arquivada, gravada num formato que esta versão não lê. Ela só se audita: o painel roda a auditoria com o código da época (D-83, D-94), e nada é alterado.</p>
+  {% if not commit %}
+  <p class="erro" role="alert">O <code>arquivo.yaml</code> não diz o commit do código da estação. Não há como escolher o código da época.</p>
+  {% else %}
+  <p class="discreto">Código do commit <code>{{ commit[:12] }}</code>, de <code>arquivo.yaml</code>.</p>
+  {% if job.state == "trabalhando" %}
+  <p class="aviso">Preparando o código e listando as execuções. Na primeira vez, preparar o código leva alguns minutos. Esta tela se atualiza sozinha.</p>
+  {% elif job.state == "falhou" %}
+  <p class="erro" role="alert">{{ job.error }}</p>
+  {% elif execucoes %}
+  <table>
+    <thead><tr><th>Execução</th><th>AOP</th><th>Estado</th><th>Iniciada por</th><th>Início</th></tr></thead>
+    <tbody>{% for run_id, aop, estado, quem, quando in execucoes %}
+      <tr><td><a href="/arquivada/{{ run_id }}">{{ run_id }}</a></td><td><code>{{ aop }}</code></td><td>{{ estado | estado }}</td><td>{{ quem }}</td><td>{{ quando }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}
+  <p>Nenhuma execução listada.</p>
+  {% if listagem %}<pre class="registro">{{ listagem[1] }}</pre>{% endif %}
+  {% endif %}
+  {% endif %}
+</section>
+</div>
+{% endblock %}

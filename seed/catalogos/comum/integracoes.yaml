@@ -1,0 +1,80 @@
+# Integrações agênticas da plataforma. Os contratos são preenchidos por passo pelo compilador.
+agente.interpretar:
+  via: modelo
+  efeito: interpret
+  acesso: leitura
+  recurso: modelo
+  entradas: {}
+  saidas: {}
+  tentativas: 2
+  prazo: 1min
+  concorrencia: 8
+  resultado_incerto: repetir
+agente.avaliar:
+  via: modelo
+  efeito: assess
+  acesso: leitura
+  recurso: modelo
+  entradas: {}
+  saidas: {}
+  tentativas: 2
+  prazo: 1min
+  concorrencia: 8
+  resultado_incerto: repetir
+agente.planejar:
+  via: modelo
+  efeito: plan
+  acesso: leitura
+  recurso: modelo
+  entradas: {}
+  saidas: {}
+  tentativas: 2
+  prazo: 2min
+  concorrencia: 4
+  resultado_incerto: repetir
+agente.diagnosticar:
+  via: modelo
+  efeito: diagnose
+  acesso: leitura
+  recurso: modelo
+  entradas: {}
+  saidas: {}
+  tentativas: 1
+  prazo: 10min
+  concorrencia: 2
+  resultado_incerto: repetir
+
+# Buscas da plataforma no índice de conhecimento.
+respostas.candidatas:
+  via: conhecimento
+  efeito: retrieve
+  acesso: leitura
+  recurso: conhecimento
+  entradas: {pergunta: Texto}
+  saidas: {candidatas: RespostasCandidatas}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 8
+  resultado_incerto: repetir
+conhecimento.pesquisar_fontes:
+  via: conhecimento
+  efeito: retrieve
+  acesso: leitura
+  recurso: conhecimento
+  entradas: {consulta: Texto}
+  saidas: {fontes: "Lista[TrechoFonte]"}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 8
+  resultado_incerto: repetir
+conhecimento.pesquisar_documentos:
+  via: conhecimento
+  efeito: retrieve
+  acesso: leitura
+  recurso: conhecimento
+  entradas: {consulta: Texto}
+  saidas: {fontes: "Lista[TrechoFonte]"}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 8
+  resultado_incerto: repetir

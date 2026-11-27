@@ -1,0 +1,33 @@
+conhecimento.procedimentos:
+  descricao: POPs e normas internas de Cadastros.
+  tipo: documentos
+  integracao: conhecimento.pesquisar_documentos
+  classificacao: interno
+  autoridade: corporativa
+  camada: B
+  canais: [processo]
+receita.cnpj_alfanumerico:
+  descricao: Documentação oficial da Receita Federal sobre o CNPJ alfanumérico e o cálculo do dígito verificador.
+  tipo: publico_oficial
+  local: fontes/receita.cnpj_alfanumerico/
+  origem: https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-alfanumerico
+  classificacao: publico
+  autoridade: oficial
+  camada: B
+  canais: [processo, conversa]
+cadastros.consultas_leitura:
+  descricao: Visões somente leitura do sistema cadastral.
+  tipo: sql_leitura
+  integracao: cadastros.consultar_sql_leitura
+  classificacao: confidencial
+  autoridade: operacional
+  camada: C
+  limites: {linhas: 200, tempo: 10s}
+politica_pedidos_complementares:
+  descricao: Regras para atender pedidos complementares em solicitações de cadastro.
+  tipo: documentos
+  local: fontes/politica_pedidos_complementares/
+  classificacao: interno
+  autoridade: corporativa
+  camada: A
+  uso: criterios

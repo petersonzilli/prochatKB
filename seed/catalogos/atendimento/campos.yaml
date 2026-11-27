@@ -1,0 +1,81 @@
+tipos:
+  EscolhaResposta:
+    registro:
+      resposta: Texto?
+      justificativa: Texto
+  OrigemResposta:
+    enum: [aprovada, atendente]
+  RespostaEntregue:
+    registro:
+      texto: Texto
+      origem: OrigemResposta
+      resposta_id: Texto?
+  UsoRascunho:
+    enum: [usado, corrigido, descartado]
+
+campos:
+  pergunta:
+    tipo: Texto
+    significado: Pergunta do cliente, como ele a escreveu.
+    origem: conversa ou entrada da execução
+    classe: interno
+  candidatas:
+    tipo: RespostasCandidatas
+    significado: Respostas aprovadas que a busca encontrou para a pergunta.
+    origem: respostas.candidatas
+    classe: publico
+  escolha:
+    tipo: EscolhaResposta
+    significado: Resposta aprovada escolhida para a pergunta, ou nenhuma.
+    origem: interpretação da pergunta
+    classe: interno
+  resposta_entregue:
+    tipo: RespostaEntregue
+    significado: Resposta entregue ao cliente, com a origem.
+    origem: entregar_resposta_aprovada ou entregar_resposta_atendente
+    classe: interno
+  fontes:
+    tipo: Lista[TrechoFonte]
+    significado: Trechos de fontes autorizadas encontrados para a pergunta.
+    origem: conhecimento.pesquisar_fontes
+    classe: interno
+  rascunho:
+    tipo: RascunhoResposta
+    significado: Rascunho de resposta com fontes para o atendente revisar.
+    origem: modelo.redigir_rascunho_resposta
+    classe: interno
+  resposta_atendente:
+    tipo: Texto
+    significado: Resposta escrita pelo atendente para o cliente.
+    origem: atendente
+    classe: interno
+  uso_do_rascunho:
+    tipo: UsoRascunho
+    significado: Como o atendente usou o rascunho.
+    origem: atendente
+    classe: interno
+  mensagem:
+    tipo: Texto
+    significado: Mensagem do cliente na conversa.
+    origem: conversa
+    classe: interno
+  pendencia:
+    tipo: Qualquer
+    significado: O que a conversa espera do cliente agora (pergunta, confirmação ou nada).
+    origem: harness conversacional
+    classe: interno
+  aops_elegiveis:
+    tipo: Lista[Texto]
+    significado: AOPs publicadas para o canal que o cliente pode iniciar.
+    origem: harness conversacional
+    classe: publico
+  contexto_resumo:
+    tipo: Qualquer
+    significado: Identificadores e tipos das entradas do contexto, sem valores.
+    origem: harness conversacional
+    classe: interno
+  roteamento:
+    tipo: Roteamento
+    significado: Ato de diálogo, AOP escolhida, valores e referências extraídos da mensagem.
+    origem: atendimento.roteamento/rotear
+    classe: interno

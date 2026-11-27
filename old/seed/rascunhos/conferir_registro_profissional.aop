@@ -1,0 +1,17 @@
+aop: cadastro.empresas/conferir_registro_profissional
+versao: 1
+nome: Conferir registro profissional
+descricao: Indica o conselho profissional da atividade e conta os sócios-administradores, para a conferência do registro.
+entradas: ficha, conselho
+saidas: resultado
+recursos: nenhum
+limites:
+  tempo_maquina: 10s
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  administradores, nome_administrador, precisa_extrair = calcular socios_administradores com ficha = ficha
+  # Não há fonte de consulta ao conselho: o resultado sempre pede conferência, e não leva nomes.
+  resultado = calcular resultado_registro_profissional com conselho = conselho, administradores = administradores, precisa_extrair = precisa_extrair
+  devolver resultado

@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# macOS
+.DS_Store
+
+# Receita open-data snapshot of the previous project (several GB, rebuilt by ingestion)
+old/data/
+
+# Local stations and simulated services created by tests or demos
+.aopkb/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

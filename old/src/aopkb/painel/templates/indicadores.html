@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Indicadores{% endblock %}
+{% block content %}
+<h1>Indicadores do piloto</h1>
+<form method="get" action="/indicadores" class="filtros">
+  <label class="em-linha">AOP
+    <select name="aop"><option value="">todas</option>{% for item in aops %}<option value="{{ item }}"{% if item == filtro_aop %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">Filtrar</button>
+  <a class="botao" href="/indicadores/relatorio.md{% if filtro_aop %}?aop={{ filtro_aop | urlencode }}{% endif %}">Baixar o relatório (Markdown)</a>
+</form>
+<p>Execuções consideradas: {{ dados.execucoes }} <span class="discreto">(execuções de teste ficam de fora)</span></p>
+
+<h2>Onde há intervenção</h2>
+{% if dados.intervencoes %}
+<table><thead><tr><th>AOP</th><th>Passo</th><th>Linha</th><th>Intervenções</th></tr></thead>
+<tbody>{% for row in dados.intervencoes %}<tr><td>{{ row.aop }}.v{{ row.versao }}</td><td>{{ row.passo }}</td><td>{{ row.linha }}</td><td>{{ row.quantidade }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="vazio">Nenhuma intervenção.</p>{% endif %}
+
+<h2>Trabalho manual por execução</h2>
+{% if dados.trabalho_manual_por_execucao_segundos %}
+<ul>{% for run_id, segundos in dados.trabalho_manual_por_execucao_segundos.items() %}<li><a href="/execucoes/{{ run_id }}">{{ run_id }}</a>: {{ "%.0f" | format(segundos) }} s</li>{% endfor %}</ul>
+{% else %}<p class="vazio">Nenhum trabalho manual registrado.</p>{% endif %}
+
+<h2>Perguntas repetidas: {{ dados.perguntas_repetidas | length }}</h2>
+{% for row in dados.perguntas_repetidas %}<p>{{ row.execucao }} {{ row.chamada }}: escolha conforme {{ row.escolha }} com “{{ row.valor }}”, já respondida em {{ row.respondida_em }}</p>{% endfor %}
+
+<h2>Correções de encaminhamento</h2>
+<p>Propostas rejeitadas: {{ dados.correcoes_de_encaminhamento.propostas_rejeitadas | join(", ") or "nenhuma" }}</p>
+<p>Decisões contra regra publicada: {{ dados.correcoes_de_encaminhamento.decisoes_contra_regra_publicada | length }}</p>
+{% for row in dados.correcoes_de_encaminhamento.decisoes_contra_regra_publicada %}<p>{{ row.execucao }} {{ row.chamada }}: “{{ row.valor }}” foi para {{ row.escolhido }}, e a regra publicada diz {{ row.regra_publicada }}</p>{% endfor %}
+{% endblock %}

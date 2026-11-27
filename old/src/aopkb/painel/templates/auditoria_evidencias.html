@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Evidências {{ run.run_id }}{% endblock %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+{% if erro %}<p class="erro">{{ erro }}</p>{% endif %}
+{% if itens %}
+<table>
+  <thead><tr><th>Evidência</th><th>Tipo</th><th>Formato</th><th>Tamanho</th><th>Onde</th></tr></thead>
+  <tbody>
+  {% for item, evento in itens %}
+    <tr><td><a href="/auditoria/{{ run.run_id }}/evidencias/{{ item.sha256 }}"><code>{{ item.sha256[:16] }}</code></a>{% if item.label %}<br><span class="discreto">{{ item.label }}</span>{% endif %}</td>
+        <td>{{ item.kind }}</td><td>{{ item.media_type }}</td><td>{{ item.size }} bytes</td><td>{{ evento.call_id or "—" }} · evento {{ evento.event_id }} · {{ evento.type.value }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}<p class="vazio">Esta execução não tem evidências.</p>{% endif %}
+{% endblock %}

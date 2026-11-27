@@ -1,0 +1,12 @@
+modelo:
+  tipo: modelo
+  descricao: Acesso a modelo de linguagem pelos recursos de modelos.yaml.
+  classes: [publico, interno, confidencial]
+conhecimento:
+  tipo: fonte
+  descricao: Índice de conhecimento da plataforma (respostas aprovadas, fontes autorizadas, catálogo).
+  classes: [publico, interno, confidencial]
+sandbox:
+  tipo: skills
+  descricao: Sandbox de execução de código, sem rede e sem segredos.
+  classes: [publico, interno, confidencial, pessoal]

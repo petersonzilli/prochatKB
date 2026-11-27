@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Catálogos{% endblock %}
+{% block content %}
+<h1>Catálogos</h1>
+<p class="discreto">O vocabulário que as AOPs usam. Cada papel mantém e publica os seus (INT-01 a INT-06).</p>
+{% if publicado %}<p class="ok">Catálogos publicados no commit {{ publicado }}.</p>{% endif %}
+{% if nao_encontrado %}<p class="erro">Catálogo não encontrado: {{ nao_encontrado }}.</p>{% endif %}
+{% if problemas is not none %}
+{% if problemas %}<p class="erro"><strong>Catálogos inconsistentes:</strong></p><ul>{% for item in problemas %}<li class="erro">{{ item }}</li>{% endfor %}</ul>
+{% else %}<p class="ok">Catálogos consistentes.</p>{% endif %}
+{% endif %}
+<table>
+  <thead><tr><th>Arquivo</th><th>Mantido por</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% for item in arquivos %}
+    <tr><td><a href="/catalogos/{{ item.nome }}">{{ item.nome }}</a></td><td>{{ item.dono }}</td><td>{% if item.mudado %}<span class="erro">mudado, sem publicar</span>{% else %}publicado{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="botoes">
+  <a class="botao secundario-link" href="/catalogos?validar=1">Validar</a>
+  {% if ctx.papel in ("arquiteto", "engenharia") %}<a class="botao" href="/catalogos/publicar">Publicar catálogos</a>{% endif %}
+</div>
+{% endblock %}

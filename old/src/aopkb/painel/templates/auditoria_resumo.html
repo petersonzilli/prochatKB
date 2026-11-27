@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Auditoria {{ run.run_id }}{% endblock %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+{% set codigo = resumo.codigo %}
+<dl class="ficha">
+  <dt>Estado</dt><dd>{{ resumo.estado | estado }}{% if resumo.desfecho %} · {{ resumo.desfecho | estado }}{% endif %} · {{ resumo.chamadas }} chamadas</dd>
+  <dt>Código que gravou a execução</dt>
+  <dd>{% if codigo %}versão {{ codigo.get("version") }} · commit <code>{{ (codigo.get("commit") or "desconhecido")[:12] }}</code>{% if codigo.get("modified") %} · com alterações não commitadas{% endif %} · formatos {% for chave, valor in (codigo.get("formats") or {}).items() %}{{ chave }} {{ valor }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}não registrado (execução anterior a D-82){% endif %}</dd>
+  <dt>Revisões efetivas</dt>
+  <dd><ul>{% for item in resumo.revisoes %}<li><code>{{ item.rotulo }}</code> · {{ item.passos }} passos</li>{% endfor %}</ul></dd>
+  <dt>Intervenções</dt>
+  <dd>{% if resumo.intervencoes %}<ul>{% for item in resumo.intervencoes %}<li>{{ item.tipo | estado }} · {{ item.chamada }} passo {{ item.passo }} (linha {{ item.linha }}) · {{ item.usuario }} ({{ item.papel }}) · {{ item.em | local }}</li>{% endfor %}</ul>{% else %}nenhuma{% endif %}</dd>
+  <dt>Limites declarados</dt>
+  <dd>{% if resumo.formato_ilegivel %}ilegíveis nesta versão{% else %}{% for chave, valor in resumo.limites.items() if valor is not none %}{{ chave }}={{ valor }}{% if not loop.last %}, {% endif %}{% else %}nenhum{% endfor %}{% endif %}</dd>
+  <dt>Consumo</dt>
+  <dd>{{ resumo.consumo.tentativas }} tentativas, {{ resumo.consumo.chamadas_de_modelo }} chamadas de modelo, {{ "%.1f" | format(resumo.consumo.tempo_de_maquina_ms / 1000) }} s de máquina, modelo: {{ resumo.consumo.modelo.enviados }} caracteres enviados e {{ resumo.consumo.modelo.recebidos }} recebidos; outras integrações, como as páginas dos sites: {{ resumo.consumo.outras_integracoes.enviados }} enviados e {{ resumo.consumo.outras_integracoes.recebidos }} recebidos</dd>
+  <dt>Custódia</dt>
+  <dd>{% if resumo.custodia %}<ul>{% for item in resumo.custodia %}<li>{{ item.arquivo }} · manifesto {{ item.manifesto[:16] }} · feito em {{ item.backup_criado_em | local }} na máquina {{ item.maquina_de_origem }} · restaurado em {{ item.restaurada_em | local }} na máquina {{ item.maquina }} por {{ item.por.usuario }} ({{ item.por.papel }})</li>{% endfor %}</ul>{% else %}gravada nesta estação, sem restauração depois{% endif %}</dd>
+</dl>
+{% endblock %}

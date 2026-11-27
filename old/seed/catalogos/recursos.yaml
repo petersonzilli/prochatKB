@@ -1,0 +1,23 @@
+# Recursos externos e o endereço de cada um por modo de dados.
+# "{controlado}" é o endereço do site fictício servido pelo gateway.
+cnpjota:
+  descricao: CNPJota, site de consulta de CNPJ sobre a base aberta da Receita Federal. É um serviço local separado (D-54).
+  ao_vivo: http://cnpjota.localhost:8790
+  controlado: "{controlado}/cnpjota"
+  entrada:                       # o site exige conta; a credencial é um segredo da estação (D-55)
+    segredo: cnpjota
+    pagina: Entre na sua conta   # texto que identifica a página de entrada
+    usuario: E-mail              # rótulo do campo do usuário
+    senha: Senha                 # rótulo do campo da senha
+    enviar: Entrar               # nome do botão
+cnpj_biz:
+  descricao: Site público de consulta de CNPJ. Mantido como opção; nenhuma integração o usa (D-54).
+  ao_vivo: https://cnpj.biz
+bombeiros_rs.documento:
+  descricao: Lista de profissionais habilitados, publicada pelo Corpo de Bombeiros do RS.
+  ao_vivo: https://www.bombeiros.rs.gov.br/upload/arquivos/202001/13140711-sem-titulo-1.pdf
+  controlado: "{controlado}/bombeiros_rs/documento.pdf"
+modelo:
+  descricao: Modelo de linguagem. O agente que o atende é escolhido em agentes.yaml (D-70).
+processo_manual:
+  descricao: Processo manual legado. No MVP, uma pasta local.

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Backup feito{% endblock %}
+{% block content %}
+<h1>Backup feito</h1>
+{% set m = made.manifest %}{% set c = m["contagens"] %}
+<p class="ok">Gravado em <code>{{ made.path }}</code>.</p>
+<dl class="ficha">
+  <dt>Manifesto</dt><dd><code>{{ made.digest[:16] }}</code> · {{ m["arquivos"] | length }} arquivos · base no commit {{ (m["base_commit"] or "-")[:10] }}</dd>
+  <dt>Conteúdo</dt><dd>{{ c["execucoes"] }} execuções, {{ c["eventos"] }} eventos, {{ c["evidencias"] }} evidências, {{ c["revisoes"] }} revisões, {{ c["propostas"] }} propostas, {{ c["aops_publicadas"] }} AOPs publicadas</dd>
+  <dt>Replay</dt><dd class="{{ 'erro' if diverge else 'ok' }}">{{ m["replay"] | length - diverge | length }} de {{ m["replay"] | length }} execuções conferem{% if diverge %} (não conferem: {{ diverge | join(", ") }}){% endif %}</dd>
+  <dt>Segredos</dt><dd>{{ "cifrados com a frase-senha" if m["segredos"] else "fora do backup" }}</dd>
+  {% if m["evidencias_com_problema"] %}<dt>Atenção</dt><dd class="erro">{{ m["evidencias_com_problema"] | length }} evidências da estação faltam ou não conferem.</dd>{% endif %}
+</dl>
+<p><a href="/estacao">Voltar à estação</a></p>
+{% endblock %}

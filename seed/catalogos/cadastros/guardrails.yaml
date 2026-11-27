@@ -1,0 +1,5 @@
+sem_dados_pessoais_em_texto_gerado:
+  descricao: O texto gerado não traz e-mail, telefone, CPF nem nomes de pessoas recebidos nos dados enviados ao modelo.
+  aplica_a: [model, interpret, assess, plan, diagnose]
+  verificador: verificar_sem_dados_pessoais
+  compartilhado: sim

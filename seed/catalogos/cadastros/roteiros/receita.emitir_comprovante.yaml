@@ -1,0 +1,16 @@
+roteiro: receita.emitir_comprovante
+objetivo: "Abrir o comprovante de inscrição e situação cadastral do CNPJ na Receita e capturá-lo como evidência."
+dominios_permitidos: [cnpjota.localhost, 127.0.0.1]
+agente: {max_acoes: 5, prazo: 2min}
+passos:
+  - abrir: "{base}/comprovante/{cnpj}"
+  - conferir: ["Comprovante de Inscrição e de Situação Cadastral", "CNPJ:"]
+  - ler: {cnpj_lido: 'CNPJ:\s*([0-9A-Z./-]+)', razao_social: 'Razão Social:\s*(.+)', situacao: 'Situação Cadastral:\s*([A-ZÇÃ]+)'}
+  - capturar: comprovante
+saidas:
+  comprovante:
+    cnpj: "{cnpj_lido|sem_pontuacao}"
+    razao_social: "{razao_social}"
+    situacao: "{situacao}"
+    emitido_em: "{agora}"
+    evidencia: "{evidencia.comprovante}"

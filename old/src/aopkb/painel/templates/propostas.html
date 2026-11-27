@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Propostas{% endblock %}
+{% block content %}
+<h1>Propostas</h1>
+<form method="get" action="/propostas" class="filtros">
+  <label class="em-linha">Estado
+    <select name="estado"><option value="">todos</option>{% for item in estados %}<option value="{{ item }}"{% if item == filtro_estado %} selected{% endif %}>{{ item | estado }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">Filtrar</button>
+</form>
+{% if items %}
+<table>
+  <thead><tr><th>Proposta</th><th>Estado</th><th>Alvo</th><th>AOP</th><th>Mudança sugerida</th><th>Autor</th></tr></thead>
+  <tbody>
+  {% for item in items %}
+    <tr><td><a href="/propostas/{{ item.proposta_id }}">{{ item.proposta_id }}</a></td><td>{{ item.estado | estado }}</td><td>{{ item.alvo | estado }}</td>
+        <td>{{ item.aop }}.v{{ item.versao }}{% if item.passo %} · linha {{ item.linha }}{% endif %}</td>
+        <td>{{ item.mudanca_sugerida.get("texto") or item.mudanca_sugerida.get("tipo", "") }}</td><td>{{ item.autor.usuario }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhuma proposta{% if filtro_estado %} neste estado{% endif %}. Uma proposta nasce de uma intervenção, na tela da execução.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,16 @@
+# Agentes que atendem os nós de modelo. Mantido por Engenharia (D-70).
+#
+# As AOPs e as integrações não citam agente: elas pedem o recurso `modelo`.
+# Aqui a estação diz qual agente de linha de comando responde.
+# Agentes conhecidos: devin, claude, codex, pi.
+padrao: devin
+
+# Integração -> agente, para as que não usam o padrão. Exemplo:
+#   llm.resumir: claude
+por_integracao: {}
+
+# Agente -> modelo, quando não for o modelo padrão do agente. Exemplo:
+#   claude: sonnet
+# O pi não tem modelo padrão: precisa de um, no formato provedor/modelo.
+modelos:
+  pi: deepseek/deepseek-v4-pro

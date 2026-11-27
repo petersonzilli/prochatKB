@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Minha senha{% endblock %}
+{% block content %}
+<h1>Minha senha</h1>
+{% if ctx.user.trocar_senha %}<p class="aviso">Esta é a senha inicial. Escolha a sua antes de continuar.</p>{% endif %}
+<form method="post" action="/senha" class="cartao estreito">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Senha atual <input name="atual" type="password" autocomplete="current-password" required></label>
+  <label>Senha nova <input name="nova" type="password" autocomplete="new-password" minlength="{{ minimo }}" required></label>
+  <label>Repita a senha nova <input name="repetida" type="password" autocomplete="new-password" minlength="{{ minimo }}" required></label>
+  <p class="discreto">No mínimo {{ minimo }} caracteres.</p>
+  <button type="submit">Trocar a senha</button>
+</form>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ item.proposta_id }}{% endblock %}
+{% block content %}
+<p><a href="/propostas">← Propostas</a></p>
+<h1>{{ item.proposta_id }} · {{ item.estado | estado }} · alvo: {{ item.alvo | estado }} · <code>{{ item.aop }}.v{{ item.versao }}</code>{% if item.passo %} passo {{ item.passo }} (linha {{ item.linha }}){% endif %}</h1>
+{% if request.query_params.get("aberta") %}<p class="ok">Proposta aberta. Nenhuma AOP foi alterada.</p>{% endif %}
+<dl class="ficha">
+  <dt>Ocorrido</dt><dd>{{ item.ocorrido }}</dd>
+  <dt>Solução</dt><dd>{{ item.solucao }}</dd>
+  <dt>Aplica-se a</dt><dd>{{ item.aplica_se_a }}</dd>
+  <dt>Mudança sugerida</dt><dd><code>{{ mudanca }}</code></dd>
+  <dt>Autor</dt><dd>{{ item.autor.usuario }} ({{ item.autor.papel }}), em {{ item.criada_em | local }}</dd>
+  <dt>Origens</dt>
+  <dd><ul>{% for origem in item.origens %}<li>{{ origem.tipo | estado }} em <a href="/execucoes/{{ origem.execucao }}">{{ origem.execucao }}</a>{% if origem.chamada %} {{ origem.chamada }}{% endif %}{% if origem.evento %} · evento {{ origem.evento }}{% endif %}{% if origem.evidencias %} · evidências {% for hash in origem.evidencias %}{{ hash[:12] }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}</li>{% endfor %}</ul></dd>
+  {% if item.decisao %}<dt>Decisão</dt><dd>{{ item.decisao.estado | estado }}, por {{ item.decisao.por.usuario }}: {{ item.decisao.justificativa }}</dd>{% endif %}
+  {% if item.publicacoes %}<dt>Publicações</dt><dd>{% for pub in item.publicacoes %}{{ pub | tojson }}{% if not loop.last %}; {% endif %}{% endfor %}</dd>{% endif %}
+</dl>
+<h2>Histórico</h2>
+<ul>{% for mudanca_ in item.historico %}<li>{{ mudanca_.em | local }} · {{ mudanca_.estado | estado }} · {{ mudanca_.por.usuario }} ({{ mudanca_.por.papel }}){% if mudanca_.justificativa %} · {{ mudanca_.justificativa }}{% endif %}</li>{% endfor %}</ul>
+
+{% if item.estado == "aberta" and ctx.papel == "operador" %}
+<form method="post" action="/propostas/{{ item.proposta_id }}/encaminhar" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Encaminhar à curadoria</h2>
+  {% if grupo %}
+  <p>Juntar propostas abertas com a mesma mudança:</p>
+  {% for outra in grupo %}<label><input type="checkbox" name="agrupar" value="{{ outra.proposta_id }}"> {{ outra.proposta_id }} · {{ outra.mudanca_sugerida.get("texto") or outra.mudanca_sugerida.get("tipo", "") }}</label>{% endfor %}
+  {% endif %}
+  <button type="submit">Encaminhar</button>
+</form>
+{% endif %}
+{% if item.estado == "em_curadoria" %}
+{% if ctx.papel == "arquiteto" %}
+<form method="post" action="/propostas/{{ item.proposta_id }}/decidir" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Decidir</h2>
+  <p>
+    <label class="em-linha"><input type="radio" name="decisao" value="aprovada" required> aprovada</label>
+    <label class="em-linha"><input type="radio" name="decisao" value="mantida_individual"> mantida individual</label>
+    <label class="em-linha"><input type="radio" name="decisao" value="rejeitada"> rejeitada</label>
+  </p>
+  <label>Justificativa <input name="justificativa" required></label>
+  <p class="discreto">Aprovar não publica: a publicação é outro ato (INT-54, INT-56).</p>
+  <button type="submit">Registrar decisão</button>
+</form>
+{% else %}<p class="discreto">A decisão é do arquiteto.</p>{% endif %}
+{% endif %}
+{% if item.estado == "aprovada" and ctx.papel == "arquiteto" %}
+{% if item.alvo in ("escolha", "etapa") %}
+<form method="post" action="/aops/abrir" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ref" value="{{ item.aop }}.v{{ item.versao }}">
+  <input type="hidden" name="nova_versao" value="1"><input type="hidden" name="proposta" value="{{ item.proposta_id }}">
+  <p>A mudança vai para uma nova versão de <code>{{ item.aop }}</code>. O editor abre com a proposta à vista, e a publicação a liga à versão (INT-55).</p>
+  <button type="submit">Abrir nova versão da AOP</button>
+</form>
+{% else %}<p><a class="botao" href="/catalogos">Abrir os catálogos</a> <span class="discreto">A mudança é de {{ item.alvo | estado }}: vai para um catálogo, e a publicação dos catálogos a liga ao commit.</span></p>{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+padrao: excecao
+progressao:
+  autonomo:
+    exige: {execucoes_sem_lacuna: 50, regressoes: 0, aprovacao: politica}
+quem_pode_relaxar: [gerente]
+assinatura_minima:
+  publicar: {fnf: 4, extensoes: [B]}
+  autonomo: {fnf: 4, extensoes: [B, C, T], ia_max: 1}
+  agencia_emergente: {extensoes: [B, C]}

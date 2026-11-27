@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Integrações{% endblock %}
+{% block content %}
+<h1>Integrações</h1>
+<p class="discreto">Testar aciona a integração fora de uma execução. Nada vai para a trilha. Os contratos estão no catálogo <a href="/catalogos/integracoes.yaml">integracoes.yaml</a>.</p>
+<table>
+  <thead><tr><th>Integração</th><th>Por</th><th>Efeito</th><th>Recurso</th></tr></thead>
+  <tbody>
+  {% for item in itens %}<tr><td><a href="/integracoes/{{ item.nome }}">{{ item.nome }}</a></td><td>{{ item.via }}</td><td>{{ item.efeito | estado }}</td><td>{{ item.recurso }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+{% endblock %}

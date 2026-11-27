@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Conferir{% endblock %}
+{% block content %}
+<p><a href="/estacao">← Estação</a></p>
+<h1>Conferir a estação</h1>
+<table>
+  <thead><tr><th></th><th>Item</th><th>Situação</th></tr></thead>
+  <tbody>
+  {% for check in checks %}<tr><td class="{{ 'ok' if check.ok else 'erro' }}">{{ "pronto" if check.ok else "falta" }}</td><td>{{ check.item }}</td><td>{{ check.detail }}</td></tr>{% endfor %}
+  </tbody>
+</table>
+<p class="{{ 'ok' if not faltam else 'erro' }}"><strong>{% if not faltam %}Tudo pronto.{% else %}{{ faltam }} item(ns) a resolver.{% endif %}</strong></p>
+{% endblock %}

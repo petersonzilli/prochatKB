@@ -1,0 +1,32 @@
+{# Um campo tipado: enumeracao vira lista, registro e lista viram texto longo (YAML ou JSON), o resto fica como escrito (D-77). #}
+{% macro campo(spec, valores, erros) -%}
+<label>
+  <span><code>{{ spec.name }}</code> <span class="discreto">({{ spec.tipo }}){% if spec.significado %} · {{ spec.significado }}{% endif %}</span></span>
+  {% set atual = valores.get("campo_" ~ spec.name, "") %}
+  {% if spec.opcoes %}
+  <select name="campo_{{ spec.name }}"{% if not spec.opcional %} required{% endif %}>
+    <option value=""></option>
+    {% for opcao in spec.opcoes %}<option value="{{ opcao }}"{% if opcao == atual %} selected{% endif %}>{{ opcao }}</option>{% endfor %}
+  </select>
+  {% elif spec.longo %}
+  <textarea name="campo_{{ spec.name }}" rows="4" placeholder="em YAML ou JSON, como {cnpj: 12.345.678/0001-90}"{% if not spec.opcional %} required{% endif %}>{{ atual }}</textarea>
+  {% else %}
+  <input name="campo_{{ spec.name }}" value="{{ atual }}"{% if not spec.opcional %} required{% endif %}>
+  {% endif %}
+  {% if erros.get(spec.name) %}<span class="erro">{{ erros[spec.name] }}</span>{% endif %}
+</label>
+{%- endmacro %}
+
+{% macro passo_a_passo() -%}
+<label class="em-linha"><input type="checkbox" name="passo_a_passo" value="1"> passo a passo</label>
+{%- endmacro %}
+
+{# Uma diferenca unificada: as linhas que saem e as que entram, coloridas. #}
+{% macro mostra_diferenca(linhas) -%}
+<div class="texto-aop diferenca">{% for linha in linhas %}<div{% if linha.startswith("+") and not linha.startswith("+++") %} class="depois"{% elif linha.startswith("-") and not linha.startswith("---") %} class="antes"{% endif %}>{{ linha }}</div>{% endfor %}</div>
+{%- endmacro %}
+
+{# A assinatura e os limites calculados de um blueprint compilado. #}
+{% macro assinatura_de(a) -%}
+FNF-{{ a.fnf }} · extensões: {{ a.extensoes }} · IA {{ a.ia }} · pior caso: {{ a.tempo }} de máquina, {{ a.espera }} de espera humana, {{ a.modelo }} chamadas de modelo
+{%- endmacro %}

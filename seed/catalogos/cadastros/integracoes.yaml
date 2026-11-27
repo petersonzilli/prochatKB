@@ -1,0 +1,168 @@
+cadastros.listar_solicitacoes:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.cadastro
+  entradas: {data: Data}
+  saidas: {solicitacoes: "Lista[SolicitacaoCadastroPJ]"}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir
+
+cadastros.validar_cnpj:
+  via: skill
+  skill: cadastros/validar_cnpj@1
+  efeito: none
+  acesso: leitura
+  recurso: skills.cadastros
+  entradas: {cnpj_informado: Texto}
+  saidas: {cnpj: "Cnpj?", validacao: ValidacaoCnpj}
+  tentativas: 1
+  prazo: 10s
+  concorrencia: 8
+  resultado_incerto: repetir
+
+cadastros.registrar_cliente_pj:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.cadastro
+  entradas: {cliente: ClientePJ, checklist: Checklist, solicitacao: SolicitacaoCadastroPJ}
+  saidas: {registro: RegistroCliente}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  escrita_independente: sim
+
+cadastros.consultar_sql_leitura:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.cadastro
+  entradas: {consulta: Texto, parametros: "Qualquer?"}
+  saidas: {linhas: "Lista[Qualquer]"}
+  tentativas: 1
+  prazo: 10s
+  concorrencia: 2
+  resultado_incerto: repetir
+
+receita.consultar_cnpj:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: receita.cnpjota
+  entradas: {cnpj: Cnpj}
+  saidas: {ficha: FichaReceita}
+  tentativas: 3
+  prazo: 45s
+  concorrencia: 4
+  resultado_incerto: repetir
+  compartilhado: sim
+
+receita.pesquisar_cnpj:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: receita.cnpjota
+  entradas: {termo: Texto}
+  saidas: {fichas: "Lista[FichaReceita]"}
+  tentativas: 2
+  prazo: 45s
+  concorrencia: 4
+  resultado_incerto: repetir
+  compartilhado: sim
+
+receita.emitir_comprovante:
+  via: navegador
+  roteiro: receita.emitir_comprovante
+  efeito: browser
+  acesso: leitura
+  recurso: receita.cnpjota
+  entradas: {cnpj: Cnpj}
+  saidas: {comprovante: ComprovanteInscricao}
+  tentativas: 2
+  prazo: 2min
+  concorrencia: 4
+  resultado_incerto: repetir
+
+listas.triar:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.listas
+  entradas: {cnpj: Cnpj, quadro: "Lista[Socio]"}
+  saidas: {ocorrencias: "Lista[OcorrenciaLista]"}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir
+
+gerentes.localizar_responsavel:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.gerentes
+  entradas: {cnpj: Cnpj}
+  saidas: {gerente: GerenteResponsavel}
+  tentativas: 2
+  prazo: 20s
+  concorrencia: 4
+  resultado_incerto: repetir
+
+comunicacao.enviar_documento_interno:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.comunicacao
+  entradas: {destinatario: Texto, assunto: Texto, documento: Qualquer}
+  saidas: {envio: EnvioInterno}
+  tentativas: 2
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  escrita_independente: sim
+
+comunicacao.notificar_gerente:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.comunicacao
+  entradas: {solicitacao: SolicitacaoCadastroPJ, parecer: Texto, registro: RegistroCliente}
+  saidas: {aviso: AvisoGerente}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  escrita_independente: sim
+
+manual.entregar_caso:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: processo_manual
+  entradas: {caso: Qualquer, evidencias: Qualquer, motivo: Texto}
+  saidas: {protocolo: ProtocoloManual}
+  tentativas: 3
+  prazo: 30s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+  escrita_independente: sim
+  compartilhado: sim
+
+modelo.redigir_parecer_cadastral:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {resumo_cliente: ResumoCliente}
+  saidas: {parecer: Texto}
+  tentativas: 2
+  prazo: 1min
+  concorrencia: 4
+  resultado_incerto: repetir

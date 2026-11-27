@@ -1,0 +1,56 @@
+aop: cadastro.empresas/empresas_abertas_no_periodo
+versao: 1
+nome: Empresas abertas no período
+descricao: Busca as empresas abertas no mesmo município de uma empresa de referência, num período que começa na abertura dela, analisa cada uma e resume.
+entradas: cnpj_referencia
+saidas: recorte, consolidado, resumo
+desfechos: referencia_nao_encontrada
+recursos: cnpjota, bombeiros_rs.documento, modelo, processo_manual
+guardrails: sem_dados_pessoais_no_resumo
+limites:
+  tempo_maquina: 8h
+  espera_humana: 24h
+  chamadas_de_modelo: 210
+
+passos:
+  ficha = executar cadastro.consultar_cnpj:
+    com: cnpj = cnpj_referencia
+    tentativas: 3
+    prazo: 45s
+    ao_esgotar: pausar
+
+  checkpoint "ficha_de_referencia"
+
+  # Sem a ficha de referência não há recorte.
+  se nao ficha.encontrado:
+    encerrar como referencia_nao_encontrada
+
+  # O período começa no dia da abertura da referência e inclui as duas datas-limite.
+  periodo = calcular periodo_de_abertura com data = ficha.data_abertura, dias = 3
+
+  empresas_brutas, paginas_consultadas, total_informado, coleta = executar cadastro.listar_empresas:
+    com: municipio = ficha.municipio, uf = ficha.uf, abertura_de = periodo.inicio, abertura_ate = periodo.fim, max_paginas = 10
+    pos_condicao: paginas_consultadas >= 1
+    tentativas: 2
+    prazo: 3min
+    ao_esgotar: pausar
+
+  empresas = calcular deduplicar_empresas com empresas = empresas_brutas, cnpj_referencia = cnpj_referencia
+  recorte = calcular montar_recorte com ficha = ficha, periodo = periodo, paginas_consultadas = paginas_consultadas, total_informado = total_informado, coleta = coleta, empresas = empresas
+  # A lista fica pronta antes das análises.
+  checkpoint "lista_fechada"
+
+  analises = para cada empresa em empresas, no maximo 50 itens, em paralelo ate 2:
+    analise = chamar cadastro.empresas/analisar_empresa.v1 com empresa = empresa, recorte = recorte
+    coletar analise
+
+  consolidado = calcular consolidar com recorte = recorte, empresas = empresas, analises = analises
+
+  resumo = executar llm.resumir:
+    com: consolidado = consolidado
+    instrucao: "Escreva um resumo em até seis frases: o recorte, os totais e o resultado de cada empresa. Diga se a coleta foi parcial e cite as pendências. Use só os dados recebidos."
+    tentativas: 2
+    prazo: 3min
+    ao_esgotar: pausar
+
+  devolver recorte, consolidado, resumo

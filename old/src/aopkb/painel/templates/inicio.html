@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Início{% endblock %}
+{% block content %}
+<h1>Início · {{ ctx.papel }}</h1>
+{% if senha_trocada %}<p class="ok">Senha trocada.</p>{% endif %}
+{% if recusado %}<p class="erro">O formulário foi recusado: ele não veio deste painel. Tente de novo a partir da tela.</p>{% endif %}
+
+<section>
+  <h2>Aguardam você ({{ ctx.papel }})</h2>
+  {% if aguardam %}
+  <table>
+    <thead><tr><th>Execução</th><th>Chamada</th><th>O que aguarda</th><th>Linha da AOP</th><th>Desde</th></tr></thead>
+    <tbody>
+    {% for item in aguardam %}
+      <tr>
+        <td><a href="/execucoes/{{ item.run_id }}">{{ item.run_id }}</a></td>
+        <td><a href="/execucoes/{{ item.run_id }}/chamadas/{{ item.call_id }}">{{ item.call_id }}</a> · {{ item.aop.split("/")[-1] }}</td>
+        <td>
+          {% if item.status == "aguardando_resposta" %}resposta{% if item.data.get("deadline") %} · até {{ item.data["deadline"] | local }}{% endif %}<br><span class="discreto">{{ item.data.get("question", "") }}</span>
+          {% elif item.status == "aguardando_assistencia" %}janela do navegador · {{ item.data.get("reason", "") }}
+          {% else %}{{ item.status.replace("_", " ") }}{% endif %}
+        </td>
+        <td>{% if item.line %}linha {{ item.line }}{% if item.line_text %}: <code>{{ item.line_text }}</code>{% endif %}{% endif %}</td>
+        <td>{{ item.since | local }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="vazio">Nada aguarda o papel {{ ctx.papel }}.</p>
+  {% endif %}
+</section>
+
+<section>
+  <h2>Em andamento</h2>
+  {% if andamento %}
+  <ul>{% for run in andamento %}<li><a href="/execucoes/{{ run.run_id }}">{{ run.run_id }}</a> · {{ run.aop.split("/")[-1] }}.v{{ run.version }} · iniciada {{ run.started_at | local }} · {{ run.calls }} chamadas</li>{% endfor %}</ul>
+  {% else %}<p class="vazio">Nenhuma execução em andamento.</p>{% endif %}
+</section>
+
+<section>
+  <h2>Recentes</h2>
+  {% if recentes %}
+  <table>
+    <thead><tr><th>Execução</th><th>AOP</th><th>Estado</th><th>Iniciada por</th><th>Início</th></tr></thead>
+    <tbody>{% for run in recentes %}<tr><td><a href="/execucoes/{{ run.run_id }}">{{ run.run_id }}</a></td><td>{{ run.aop }}.v{{ run.version }}</td><td>{{ run.status.replace("_", " ") }}</td><td>{{ run.usuario }}</td><td>{{ run.started_at | local }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="vazio">Nenhuma execução na estação.{% if ctx.papel == "operador" %} <a href="/executar">Executar uma AOP</a>{% endif %}</p>{% endif %}
+</section>
+
+<section>
+  <h2>Estação</h2>
+  <p>{{ estado.published | length }} AOPs publicadas · {{ estado.waiting_runs | length }} execuções aguardando · {{ estado.open_proposals | length }} propostas abertas. <a href="/estacao">Ver o estado</a></p>
+</section>
+{% endblock %}

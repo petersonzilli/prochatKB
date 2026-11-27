@@ -1,0 +1,3 @@
+primeiro_destinatario:
+  entradas: {candidatos: "Lista[Destinatario]"}
+  saidas: {destinatario: Destinatario}

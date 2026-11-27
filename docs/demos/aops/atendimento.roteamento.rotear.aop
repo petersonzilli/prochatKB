@@ -1,0 +1,24 @@
+aop: atendimento.roteamento/rotear
+versao: 1
+nome: Rotear mensagem
+descricao: Classifica a mensagem do cliente e, para uma nova intenção, escolhe uma AOP publicada para o canal.
+entradas: mensagem, pendencia, aops_elegiveis, contexto_resumo
+saidas: roteamento
+recursos: modelo
+limites:
+  tempo_maquina: 1min
+  espera_humana: 0s
+  chamadas_de_modelo: 2
+
+passos:
+  # Primeiro ver se a mensagem responde ao que está pendente; só então considerar uma nova intenção.
+  # O resumo do contexto traz só identificadores e tipos das entradas, nunca valores.
+  roteamento = interpretar mensagem:
+    objetivo: "Classificar a mensagem do cliente como resposta ao que está pendente, nova intenção, correção, cancelamento, confirmação, recusa, pedido de informação ou conversa social; extrair valores e referências ao contexto; e, para uma nova intenção, escolher uma das AOPs elegíveis."
+    como: Roteamento
+    com: pendencia = pendencia, aops_elegiveis = aops_elegiveis, contexto_resumo = contexto_resumo
+    pos_condicao: vazio(roteamento.aop) ou roteamento.aop em aops_elegiveis
+    tentativas: 2
+    prazo: 20s
+
+  devolver roteamento

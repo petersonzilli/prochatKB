@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ ref }}{% endblock %}
+{% block content %}
+<p><a href="/aops">← AOPs</a></p>
+<h1><code>{{ ref }}</code></h1>
+<p class="discreto">{{ descricao }}{% if entry %} · FNF-{{ entry.signature.fnf }}{% if entry.signature.extensions %} +{{ entry.signature.extensions | join("+") }}{% endif %} · IA {{ entry.signature.ai_level }} · commit {{ (entry.commit or "sem commit")[:10] }} · {{ entry.published_at | local }}{% endif %}</p>
+<p>Versões: {% for item in versoes %}{% if item == ref.version %}<strong>v{{ item }}</strong>{% else %}<a href="/aops/{{ ref.aop }}/v{{ item }}">v{{ item }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<nav class="abas">
+  <a href="/aops/{{ ref.aop }}/v{{ ref.version }}"{% if ver != "blueprint" %} class="atual"{% endif %}>Português estruturado</a>
+  <a href="/aops/{{ ref.aop }}/v{{ ref.version }}?ver=blueprint"{% if ver == "blueprint" %} class="atual"{% endif %}>Blueprint</a>
+</nav>
+{% if ver == "blueprint" %}<pre>{{ texto }}</pre>{% else %}
+<div class="texto-aop">{% for linha in texto.splitlines() %}<div><span class="numero">{{ loop.index }}</span>{{ linha }}</div>{% endfor %}</div>{% endif %}
+<h2>Quem chama esta versão</h2>
+{% if dependentes %}<ul>{% for item, direto in dependentes %}<li><a href="/aops/{{ item.aop }}/v{{ item.version }}"><code>{{ item }}</code></a> ({{ "diretamente" if direto else "indiretamente" }})</li>{% endfor %}</ul>
+{% else %}<p class="vazio">Nenhuma AOP publicada chama esta versão.</p>{% endif %}
+{% if ctx.papel == "arquiteto" %}
+<form method="post" action="/aops/abrir" class="botoes">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ref" value="{{ ref }}">
+  <button type="submit" name="nova_versao" value="0" class="secundario">Abrir como rascunho</button>
+  <button type="submit" name="nova_versao" value="1">Abrir nova versão</button>
+</form>
+<p class="discreto">O texto vai para <code>rascunhos/{{ ref.name }}.aop</code> e substitui um rascunho de mesmo nome.</p>
+{% endif %}
+{% endblock %}

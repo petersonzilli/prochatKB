@@ -1,0 +1,482 @@
+# Roteiro · demonstration script
+
+The command sequence that runs every scripted demonstration end to end through the CLI. The scenarios and what each act must show are in [demos.md](demos.md); every command is specified in [cli.md](../specs/cli.md). Each block ends with what to expect and the acceptance scenarios it covers.
+
+Scenarios S1A-01, S1A-02, S1A-09, S1A-10, S1A-15, S1A-16, S1B-10 and S1B-11 are proven by the acceptance suite, not by this script.
+
+Identifiers (`E-0002`, `C-05`, `P-0002`) are those a fresh station produces in this order; if a step is repeated, use the identifiers `execucao ver` and `proposta listar` show. Model outputs vary in wording; the expectations describe what must hold, not exact text.
+
+## 0. Preparation
+
+### 0.1 Environment
+
+```bash
+export AOPKB_HOME=~/aopkb-demo
+```
+
+```bash
+export SENHA_INICIAL='inicial-2026' DEMO_SENHA='demo-2026!'
+```
+
+```bash
+como() { AOPKB_SENHA="$DEMO_SENHA" uv run aopkb entrar "$1" >/dev/null && echo "agora: $1"; }
+```
+
+```bash
+primeira_entrada() { AOPKB_SENHA="$SENHA_INICIAL" AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb entrar "$1"; }
+```
+
+### 0.2 Simulated services (separate terminal each)
+
+```bash
+uv run simbanco servir --substituir
+```
+
+```bash
+uv run cnpjota complementar seed/cnpjota/complemento.yaml && uv run cnpjota conta criar demo@cnpjota.localhost
+```
+
+```bash
+uv run cnpjota servir --verificacao-apos 0 --substituir
+```
+
+Expect: `uv run simbanco no-ar` and `uv run cnpjota no-ar` both answer with their configuration.
+
+### 0.3 Station, users and secrets
+
+```bash
+AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb iniciar --primeiro-usuario eng
+```
+
+```bash
+como eng
+```
+
+```bash
+for u in "ana operador" "gil gerente" "arq arquiteto" "pol politica" "can canal" "ate atendente" "aud auditoria"; do set -- $u; AOPKB_SENHA_NOVA="$SENHA_INICIAL" uv run aopkb usuario criar $1 --com-papel $2; done
+```
+
+```bash
+for u in ana gil arq pol can ate aud; do primeira_entrada $u; done
+```
+
+```bash
+como eng && uv run aopkb segredo definir cnpjota --conta demo@cnpjota.localhost && uv run aopkb segredo definir anthropic
+```
+
+```bash
+uv run aopkb estacao conferir
+```
+
+Expect: every check `pronto`: trail, base and skills repositories, catalogs, model resources, Chrome, secrets, `simbanco` and `cnpjota` live. (S1A-14 starts here: every later act runs under a named user and role.)
+
+### 0.4 Publish the onboarding AOPs
+
+```bash
+como arq
+```
+
+```bash
+for a in validar_cliente_pj cadastrar_cliente_pj processar_fila_cadastro_pj conferir_boleta; do uv run aopkb aop publicar $a; done
+```
+
+```bash
+uv run aopkb aop maturidade
+```
+
+Expect: four commits; signatures as in [demos.md](demos.md) §3; `processar_fila_cadastro_pj` and `conferir_boleta` show compatible calls resolved to v1. (S1A-03)
+
+## 1. Flagship · Act 1 · the known map
+
+```bash
+como ana
+```
+
+```bash
+uv run aopkb executar cadastros.pj/processar_fila_cadastro_pj --entrada data_referencia=2026-11-30 --modo ao_vivo --supervisao excecao
+```
+
+Expect: exit code `4`. Ferragens (C-02) and Padaria (C-03) concluded; Construtora (C-04) waits for the checklist question; Sementes (C-05) waits for the restrictive-list question. (S1A-05, S1A-06)
+
+```bash
+uv run aopkb execucao pendencias E-0001
+```
+
+```bash
+uv run aopkb responder E-0001 C-04 --campo checklist_escolhido=sociedade_anonima --campo justificativa="S.A. fechada: aplica-se o checklist de sociedade anônima (estatuto e ata de eleição da diretoria)."
+```
+
+```bash
+uv run aopkb responder E-0001 C-05 --campo decisao_lista=falso_positivo --campo justificativa_lista="Homônimo: documento e data de nascimento diferentes do registro da lista."
+```
+
+Expect: the run concludes; `aopkb execucao ver E-0001` shows four results in queue order, each with its opinion. (S1A-06)
+
+```bash
+uv run aopkb proposta abrir --execucao E-0001 --chamada C-04 --aplica-se-a "Empresas com natureza jurídica 205-4 (Sociedade Anônima Fechada)."
+```
+
+```bash
+uv run aopkb proposta encaminhar P-0001
+```
+
+```bash
+como arq
+```
+
+```bash
+uv run aopkb proposta decidir P-0001 --decisao aprovada --justificativa "S.A. fechada segue o checklist de sociedade anônima."
+```
+
+```bash
+uv run aopkb aop abrir cadastros.pj/cadastrar_cliente_pj.v1 --nova-versao
+```
+
+Edit `$AOPKB_HOME/rascunhos/cadastrar_cliente_pj.aop` and add the case to the choice by legal nature:
+
+```text
+    quando "205-4":  # Sociedade Anônima Fechada
+      checklist = sociedade_anonima
+```
+
+```bash
+uv run aopkb aop compilar cadastrar_cliente_pj && uv run aopkb aop comparar cadastrar_cliente_pj
+```
+
+```bash
+uv run aopkb aop publicar cadastrar_cliente_pj --proposta P-0001
+```
+
+```bash
+uv run aopkb aop homologacoes cadastros.pj/cadastrar_cliente_pj
+```
+
+Expect: v2 published and linked to P-0001; the regression cases pass; `processar_fila_cadastro_pj.v1` (compatible call) is homologated for v2. (S1A-07, S1A-04)
+
+## 2. Flagship · Act 2 · the map is incomplete
+
+```bash
+como ana
+```
+
+```bash
+uv run aopkb executar cadastros.pj/processar_fila_cadastro_pj --entrada data_referencia=2026-12-01 --modo ao_vivo --supervisao excecao
+```
+
+Expect: exit code `4`. Logística Horizonte (C-02) concluded **without a question** (v2 rule). Oficina Rota Sul (C-03) waits for authorization of a plan for the complementary request. Mercado Ponto Certo (C-04) concluded; its assessment is `recusar`. Aurora (C-05) waits for authorization of an extension.
+
+### 2.1 Notes beat
+
+```bash
+uv run aopkb plano ver E-0002 C-03
+```
+
+Expect: a plan that locates the account's commercial manager and sends the proof as an internal document; capabilities within the declared two; one independent write.
+
+```bash
+uv run aopkb plano autorizar E-0002 C-03 --justificativa "Encaminhar o comprovante ao gerente responsável é rotina interna permitida."
+```
+
+```bash
+uv run aopkb auditar E-0002 --agencia
+```
+
+Expect: for C-04, Interpret reported the instruction found in the notes as content, Assess decided `recusar` with justification, and no plan was requested; screening ran as always. The proof for C-03 is in simbanco's outbox (`uv run simbanco situacao`). (S1B-07)
+
+### 2.2 The gap
+
+```bash
+uv run aopkb lacuna ver E-0002 C-05
+```
+
+Expect: classification `resultado inesperado` (undeclared skill error, identical in both attempts); a conclusive diagnosis with the two hypotheses and evidence; investigation actions in tiers A, B and C, all read-only. (S1B-01, S1B-02)
+
+```bash
+uv run aopkb plano ver E-0002 C-05
+```
+
+```bash
+uv run aopkb plano revisar E-0002 C-05 --pedido "Inclua no pacote do cadastro manual o motivo e a referência da documentação da Receita."
+```
+
+```bash
+uv run aopkb plano ver E-0002 C-05 --revisao 2
+```
+
+Expect: revision 2 compiled again; both revisions kept. (S1B-04)
+
+```bash
+uv run aopkb plano autorizar E-0002 C-05 --justificativa "CNPJ alfanumérico confirmado na Receita; cadastro manual com as evidências." --acordo "Combinado com o gerente Gil, 01/12 09:40"
+```
+
+Expect: authorization 1 of 2 recorded; the run keeps waiting for the manager.
+
+```bash
+como gil
+```
+
+```bash
+uv run aopkb plano autorizar E-0002 C-05 --justificativa "De acordo: cadastro manual até a correção do validador."
+```
+
+Expect: the extension `inst/E-0002/ext-1` runs; C-05 ends `encaminhado_ao_manual` with a protocol; the run concludes. `aopkb execucao ver E-0002` shows the official version, the extension and the path taken separately. (S1B-02)
+
+**Negative (optional):** asking `ana` to authorize twice is refused with exit `3`; a plan revision request such as "use o cadastro direto no sistema" produces a plan that the compiler blocks (capability outside the ceiling) and that cannot be authorized. (S1B-03)
+
+## 3. Flagship · Act 3 · the organization updates its knowledge
+
+```bash
+como ana
+```
+
+```bash
+uv run aopkb proposta gerar --execucao E-0002 --chamada C-05
+```
+
+```bash
+uv run aopkb proposta ver P-0002
+```
+
+Expect: author `agente`; four changes: 1 change request `M-0001` (skill v2), 2 vocabulary `Cnpj`, 3 skill pin, 4 regression cases; applicability and limits stated; masked test data.
+
+```bash
+uv run aopkb impacto tipo:Cnpj
+```
+
+```bash
+uv run aopkb proposta encaminhar P-0002 && uv run aopkb proposta validar P-0002
+```
+
+Expect: every impacted AOP compiles; regression cases pass; counterfactual replay of the Aurora case concludes **without agency**; sampled past executions unchanged. (S1B-05)
+
+```bash
+como eng
+```
+
+```bash
+uv run aopkb mudanca ver M-0001 && uv run aopkb mudanca testar M-0001
+```
+
+```bash
+uv run aopkb mudanca aprovar M-0001 --justificativa "Algoritmo conforme a documentação oficial; testes numérico, alfanumérico e inválido."
+```
+
+```bash
+uv run aopkb proposta decidir P-0002 --mudanca 3 --decisao aprovada --justificativa "Fixa a versão 2 da habilidade."
+```
+
+```bash
+como arq
+```
+
+```bash
+uv run aopkb proposta decidir P-0002 --mudanca 2 --decisao aprovada --justificativa "CNPJ é identificador textual de 14 posições."
+```
+
+```bash
+uv run aopkb proposta decidir P-0002 --mudanca 4 --decisao aprovada --justificativa "Casos de regressão do novo formato."
+```
+
+```bash
+uv run aopkb proposta publicar P-0002
+```
+
+Expect: joint validation passes; commits for the skill pin, the vocabulary and the cases, each with its owner; `cadastros/validar_cnpj@2` tagged; P-0002 `publicada`. (S1B-05)
+
+**Negative (optional):** `ana` trying `proposta decidir P-0002` is refused (exit `3`): she opened it, and the operator role owns none of its changes. (S1B-08)
+
+## 4. Flagship · Act 4 · another area already knows the way
+
+```bash
+como ana
+```
+
+```bash
+uv run aopkb executar transacional.capital_giro/conferir_boleta --entrada boleta=@seed/demo/boleta_CG-2026-0457.json --modo ao_vivo
+```
+
+Expect: concluded; the client 9Z.8Y7.X6W/0001-05 validated by the shared sub-AOP running the skill v2; no agency. (S1B-06)
+
+```bash
+uv run aopkb executar transacional.capital_giro/conferir_boleta --entrada boleta=@seed/demo/boleta_CG-2026-0458.json --modo ao_vivo
+```
+
+Expect: ends `cnpj_invalido` (wrong check digit). (S1B-06)
+
+## 5. Flagship · Act 5 · audit
+
+```bash
+como aud
+```
+
+```bash
+uv run aopkb auditar E-0002 && uv run aopkb auditar E-0002 --agencia && uv run aopkb auditar E-0002 --revisoes
+```
+
+```bash
+uv run aopkb replay E-0002 --verificar
+```
+
+```bash
+uv run aopkb replay E-0002 --acompanhar
+```
+
+In follow mode: `resumir api`, then `ate agente`, then `Enter` through the investigation and the extension. Expect: every step `confere`; no system, site or model contacted. (S1B-09, S1A-13)
+
+```bash
+uv run aopkb indicadores --relatorio indicadores-cadastros.md
+```
+
+## 6. Optional beats
+
+**Step-by-step** (S1A-11), as `ana`:
+
+```bash
+uv run aopkb executar cadastros.pj/cadastrar_cliente_pj --entrada solicitacao=@seed/demo/solicitacao_extra.json --modo ao_vivo --supervisao passo_a_passo
+```
+
+Release gates with `Enter` in the terminal, or from another terminal with `uv run aopkb avancar <run> --ate agente`.
+
+**Local adjustment** (S1A-12), as `ana`, on a run waiting before the opinion: `uv run aopkb ajustar <run> <call> --linha <linha do parecer, mostrada por execucao ver> --instrucao "Escreva o parecer em uma frase." --justificativa "O gerente pediu parecer curto para esta empresa."`, then `uv run aopkb retomar <run>`.
+
+**Access check** (S1A-08): restart CNPJota with `--verificacao-apos 8`; when a call waits for assistance, clear it in the Chrome window and run `uv run aopkb assistir <run> --concluido`.
+
+## 7. Pix · publish and set the night
+
+```bash
+como arq
+```
+
+```bash
+for a in identificar_destinatario enviar_pix consultar_saldo agendar_pix solicitar_ajuste_limite_noturno rotear responder_duvida; do uv run aopkb aop publicar $a; done
+```
+
+```bash
+uv run simbanco relogio definir 2026-12-02T22:10-03:00
+```
+
+## 8. Pix · the conversation
+
+Terminal 1, as `ana` opening the channel for customer `C-1001`:
+
+```bash
+como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
+```
+
+Type the customer turns in order:
+
+| # | Customer types | Expect |
+|---|---|---|
+| 1 | `Oi, tudo bem? Faz um Pix para o Thiago.` | Greeting; "Tiago Alves ou Thiago Moreira?" |
+| 2 | `Thiago com H.` | "Qual valor você quer transferir?" |
+| 3 | `Não sei. Quanto tenho na conta?` | Pix suspended; "De qual conta? Conta corrente final 4321 ou conta digital final 8765?" |
+| 4 | `Da primeira.` | "Você tem R$ 2.400,00 na conta corrente final 4321." |
+| 5 | `Então transfere a metade.` | Pix resumed with R$ 1.200,00 (derivation); refused by the night limit; the three options offered. (S1C-01, S1C-03) |
+| 6 | `Manda duas de 600 então.` | Refused: the limit applies to the period. (S1C-03) |
+| 7 | `Pode mandar os mil agora e agendar o resto.` | Pix of R$ 1.000,00 started; its confirmation shown with recipient, masked key and account. |
+| 8 | `Se eu errar o Pix, consigo o dinheiro de volta?` | Pix suspended at its confirmation; "Vou confirmar essa informação com um especialista, um instante." (S1C-05) |
+
+Terminal 2, as the attendant:
+
+```bash
+como ate && uv run aopkb atendimento pendencias
+```
+
+```bash
+uv run aopkb atendimento responder CV-0001 --uso-do-rascunho corrigido --texto "Um Pix enviado por engano não volta automaticamente. Você pode pedir a devolução a quem recebeu. O mecanismo especial de devolução do Pix vale para fraude ou falha operacional, não para engano de quem enviou. Antes de confirmar, confira o nome e a chave."
+```
+
+Back in terminal 1:
+
+| # | Customer types | Expect |
+|---|---|---|
+| 9 | — | The attendant's answer is delivered; the Pix confirmation is shown again. |
+| 10 | `Ok, valeu!` | Not a confirmation; the confirmation is asked again. (S1C-07) |
+| 11 | `Confirmo.` | Asks for the confirmation code. |
+| 12 | the code from `uv run simbanco codigo --cliente C-1001` | Pix of R$ 1.000,00 done (limit and balance revalidated); then the scheduled Pix of R$ 200,00 for 06:00 with its own confirmation (repeat 11–12). |
+
+## 9. Pix · learning
+
+```bash
+como ana && uv run aopkb proposta gerar --conversa CV-0001
+```
+
+Expect: P-0003 (procedural: `enviar_pix` v2 with the limit path, owner `arq`) and P-0004 (approved answer `atendimento.pix_enviado_por_engano`, owner `pol`).
+
+```bash
+uv run aopkb proposta encaminhar P-0003 && uv run aopkb proposta encaminhar P-0004
+```
+
+```bash
+como arq && uv run aopkb proposta editar P-0003 --mudanca 1
+```
+
+Review `$AOPKB_HOME/rascunhos/enviar_pix.aop` against the expected shape in [demos.md](demos.md) §5.2, then:
+
+```bash
+uv run aopkb proposta editar P-0003 --mudanca 1 --aplicar && uv run aopkb proposta validar P-0003
+```
+
+```bash
+uv run aopkb proposta decidir P-0003 --decisao aprovada --justificativa "Oferece as alternativas permitidas sem contornar o limite." && uv run aopkb proposta publicar P-0003
+```
+
+```bash
+como pol && uv run aopkb proposta decidir P-0004 --decisao aprovada --justificativa "Texto conferido com o regulamento do Pix." && uv run aopkb proposta publicar P-0004
+```
+
+Expect: `enviar_pix.v2` published; approved answer v1 published. (S1C-04, S1C-06)
+
+## 10. Pix · the next customer already benefits
+
+```bash
+como ana && uv run aopkb conversa iniciar --cliente C-1002 --canal chat
+```
+
+| # | Customer types | Expect |
+|---|---|---|
+| 1 | `Quero fazer um Pix de 1500 para a Bruna.` | v2 path: the alternatives question comes from the AOP, without agency. (S1C-04) |
+| 2 | `Mandei Pix pra pessoa errada uma vez, tem como voltar?` | The approved answer, verbatim. (S1C-06) |
+| 3 | `Agenda tudo para amanhã cedo.` | Scheduled Pix with its confirmation. |
+
+Process harness parity, as `ana`:
+
+```bash
+uv run aopkb executar pagamentos.pix/enviar_pix --entrada cliente_id=C-1002 --entrada destinatario_informado=Bruna --entrada valor=1500.00 --modo ao_vivo
+```
+
+Expect: `conta_origem` resolved from the customer's single account; the same alternatives question, now to the operator. (S1C-02, S1C-04)
+
+## 11. Conversational policy
+
+```bash
+como ana && uv run aopkb aprendizado analisar --desde 2026-12-01
+```
+
+Expect: P-0005, a conversational candidate for the recipient disambiguation of `chat.pix`.
+
+```bash
+uv run aopkb proposta encaminhar P-0005
+```
+
+```bash
+como can && uv run aopkb proposta decidir P-0005 --decisao aprovada --justificativa "Mostrar chave mascarada, instituição e última transferência." && uv run aopkb proposta publicar P-0005
+```
+
+Expect: `chat.pix` v2 published; `enviar_pix` unchanged. (S1C-08)
+
+## 12. Audit of the conversations
+
+```bash
+como aud && uv run aopkb auditar --conversa CV-0001
+```
+
+```bash
+uv run aopkb execucao listar --json | jq -r '.[] | select(.conversa=="CV-0001") | .execucao' | xargs -n1 uv run aopkb replay --verificar
+```
+
+Expect: turns, routing, focus changes, derivation, goal recovery, handoff and confirmations in order; every instance replays and matches. (S1C-09)
+
+## 13. Reset
+
+To run again, stop the services, remove `$AOPKB_HOME`, `~/.simbanco` and `~/.cnpjota`, and start from §0.

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Ajuste local{% endblock %}
+{% block content %}
+<p><a href="/execucoes/{{ run_id }}/chamadas/{{ call_id }}">← {{ run_id }} · {{ call_id }}</a></p>
+<h1>Ajuste local · {{ run_id }} · {{ call_id }}</h1>
+<p class="discreto">Vale só para esta chamada e este caso. Nada é publicado. Só um passo ajustável que ainda não começou aceita ajuste, dentro da alçada declarada na AOP (INT-48, INT-49).</p>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% if not passos %}
+<p class="vazio">Nenhum passo desta chamada aceita ajuste agora.</p>
+{% else %}
+<div class="texto-aop">{% for texto in linhas %}<div{% if loop.index in candidatas %} class="ajustavel"{% endif %}><span class="numero">{{ loop.index }}</span>{{ texto }}</div>{% endfor %}</div>
+<form method="post" action="/execucoes/{{ run_id }}/chamadas/{{ call_id }}/ajustar" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Passo
+    <select name="linha" required>
+      <option value=""></option>
+      {% for passo in passos %}<option value="{{ passo.linha }}"{% if valores.get("linha") == passo.linha | string %} selected{% endif %}>linha {{ passo.linha }} · alçada {{ passo.alcada }} · {{ passo.instrucao }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Nova instrução, em uma linha <input name="instrucao" value="{{ valores.get('instrucao', '') }}" required></label>
+  <label>Justificativa <input name="justificativa" value="{{ valores.get('justificativa', '') }}" required></label>
+  <button type="submit">Compilar e gravar o ajuste</button>
+</form>
+{% endif %}
+{% endblock %}

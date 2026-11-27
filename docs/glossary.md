@@ -1,0 +1,188 @@
+# Glossary
+
+The single vocabulary of the project. Documents, code, tests and application messages use these terms with these meanings. A new term enters here before it appears anywhere else.
+
+**Naming rule.** Documentation is in English. AOPs are written in Structured Portuguese, catalogs use Portuguese keys, CLI commands and options are Portuguese without accents, and messages to users are Portuguese. In code, technical concepts are English (`blueprint`, `executor`, `registry`, `checkpoint`) and domain terms are Portuguese without accents (`alcada`, `proposta`, `evidencia`). The last column fixes the name used in AOPs, catalogs, CLI or code.
+
+## Procedures and formalism
+
+| Term | Definition | Name |
+|---|---|---|
+| **SOP** | A procedure written to guide a person's work. | — |
+| **AOP** | Agentic Operational Procedure: a procedure written for execution by the system, with identity, version, contract, body, scope and limits. | `Aop`, `.aop` |
+| **FAOP** | The formalism that treats each AOP as a typed function over scoped state, with normal forms, an algebra and a signature (arXiv 2610.22061v2). | — |
+| **Identifier** | Unique name of an AOP: `dominio.subdominio/nome.vN`. | `aop_id` |
+| **Version** | A published, immutable state of an AOP. | `version`, `versao` |
+| **Pinned call** | A call to an exact version: `chamar x/y.v2`. | `.vN` |
+| **Compatible call** | A call that resolves, at instance start, to the latest version homologated as compatible for the caller: `chamar x/y.v2+`. | `.vN+` |
+| **Effective version** | The version a compatible call resolved to in one instance, recorded in the trail. | `resolved_version` |
+| **Contract** | What an AOP reads from its caller (inputs), always returns (outputs), returns on some paths (optional outputs) and how it can end (outcomes). | `entradas`, `saidas`, `saidas_condicionais`, `desfechos` |
+| **Outcome** | The final state of a call. `concluido` is success and implicit; other outcomes are declared with a class: `recusa` (business refusal) or `encaminhado` (handed off). | `desfecho` |
+| **Step** | A unit of the body: action, condition, choice, loop, foreach, interrupt, confirmation, checkpoint, call, return, end, or an agentic node. | `Step` |
+| **Leaf** | A step with no inner steps. Each leaf has at most one effect (FNF-1). | — |
+| **Action** | A leaf that does one unit of work: an integration, a function, a retrieval or an assignment. | `executar`, `calcular`, `buscar` |
+| **Agentic node** | A leaf that uses a model for interpretation, assessment, planning or diagnosis. | `interpretar`, `avaliar`, `planejar`, `diagnosticar` |
+| **Effect** | The kind of contact a leaf has with the world, from a finite signature: `none`, `api`, `browser`, `desktop`, `file`, `model`, `retrieve`, `interpret`, `assess`, `plan`, `diagnose`. | `effect` |
+| **Step class** | One word for what a step does, used to navigate and filter: `api`, `navegador`, `arquivo`, `modelo`, `busca`, `agente`, `calculo`, `pergunta`, `confirmacao`, `chamada`, `decisao`, `laco`, `controle`. | `step_class` |
+| **Choice** | Instruction that follows a path by the value of an expression, with a mandatory `outro` case for what has no rule yet. | `escolher conforme` |
+| **Interrupt** | A step that pauses the call and asks a role or the requester for typed fields. | `solicitar a` |
+| **Requester** | Whoever started the instance, in its channel: the operator in the process harness, the customer in a conversation. | `solicitante` |
+| **Confirmation** | A step that shows critical parameters to the requester and waits for an explicit typed confirmation before an irreversible effect. | `confirmar com solicitante` |
+| **Scope** | The resources an AOP may use and the guardrails that apply to it. | `Scope` |
+| **Signature** | Compiler summary `(k, E, λ)`: highest normal form, certified extensions, AI level. | `Signature` |
+| **Normal form (FNF-1 to FNF-4)** | Decomposed, typed, factored, scoped. | `fnf` |
+| **Extension** | Additional certified guarantee: `+O` optimized, `+B` bounded, `+C` contracted, `+T` transactional, `+R` reachable. | `extensions` |
+| **AI level (λ)** | 0 no model; 1 model as tool; 2 selection of published AOPs; 3L generated read-only body; 3E generated body with effects. | `ai_level` |
+| **Maturity card** | Registry view of the signatures of all AOPs. | `cartao de maturidade` |
+
+## Knowledge base and catalogs
+
+| Term | Definition | Name |
+|---|---|---|
+| **Procedural knowledge base** | The published AOPs and the catalogs they use. | `base` |
+| **Catalog** | A controlled, versioned list of definitions that AOPs reference. | `catalogos/` |
+| **Vocabulary** | The catalog of types and fields. | `campos.yaml` |
+| **Field** | A datum with name, type, meaning, origin, data class and optional validity. | `Field`, `campo` |
+| **Data class** | Sensitivity of a field (`publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`). It decides which models and integrations may receive it. | `classe` |
+| **Validity** | How long an observed value stays current for reading. | `validade` |
+| **Integration** | A capability registered by engineering that an action invokes, with contract, channel, effect, access and resource. | `Integration`, `integracoes.yaml` |
+| **Channel (of an integration)** | How an integration is reached: `gateway`, `navegador`, `modelo`, `local`, `skill`, `conhecimento`. | `via` |
+| **Resource** | An external dependency an integration uses: a system, a site, a model, a file, a knowledge source. | `Resource`, `recursos.yaml` |
+| **Function** | A pure local calculation of the platform, versioned in its code. | `funcao`, `calcular` |
+| **Skill** | Domain code with a contract, owned by a department's engineering, versioned in the skills repository and run in isolation. | `skill` |
+| **Change request** | A proposed change to a skill: patch, tests and evidence, approved by the technical owner. | `pedido de mudanca` |
+| **Guardrail** | A named restriction declared in an AOP's scope, with an optional verifier. | `Guardrail`, `guardrails.yaml` |
+| **Knowledge source** | A searchable or readable source with classification, authority and allowed channels. | `fontes.yaml` |
+| **Approved answer** | A versioned, owner-approved text that answers a customer question, with sources, validity and channels. | `respostas/` |
+| **Conversation policy** | Versioned templates and strategies for asking, disambiguating, confirming and rendering in a channel. | `politicas_conversa/` |
+| **Model resource** | A model the platform may call, with access path (provider API or command-line agent), model id and accepted data classes. | `modelos.yaml` |
+| **Navigation script** | The part of a browser integration that says how to perform a business action on a site. | `roteiros/` |
+| **Secret** | The credential the station uses to enter a site. Never in Git, trail or evidence; catalogs cite it by name. | `segredos.yaml` |
+| **Domain** | A department of the base; subdomains are its areas. | `dominio`, `dominios.yaml` |
+| **Shared** | Mark that lets other domains call an AOP version or use a catalog item. | `compartilhada` |
+| **Common catalog** | The catalog part owned by the platform. | `comum` |
+
+## Authoring and publication
+
+| Term | Definition | Name |
+|---|---|---|
+| **Structured Portuguese** | The editable form of an AOP: a fixed grammar with one canonical form. | `aop_text` |
+| **Canonical form** | The single formatting the application writes; line numbers in errors, trail and replay refer to it. | — |
+| **Draft** | An unpublished AOP in Structured Portuguese. | `rascunho` |
+| **Blueprint** | The compiled plan the executor follows; the only AOP artifact in Git. | `Blueprint` |
+| **Candidate** | A compiled, unpublished blueprint. | `candidato` |
+| **Source line** | The canonical line a blueprint step came from. | `line` |
+| **Publication** | The architect's act that makes a candidate the version in force, with a commit. | `publicar` |
+| **Registry** | Index of versions, commits, dependencies, compatibility resolutions and proposals. | `registry` |
+| **Homologation** | The check that a new callee version compiles and passes the regression tests of a compatible caller. | `homologacao` |
+| **Distinct pair** | A pair of copies the architect declared intentionally different (FNF-3). | `distinto` |
+
+## Execution
+
+| Term | Definition | Name |
+|---|---|---|
+| **Execution (run)** | One run of a published AOP from trigger to outcome. | `Run`, `E-0001` |
+| **Call** | An AOP invocation inside an execution, with its own state. The initial AOP is the root call. | `Call`, `C-01` |
+| **Case** | The unit of work a person recognizes and follows; each execution handles one case. | `caso` |
+| **Item** | An element of a list processed by its own call in a foreach. | `item` |
+| **Executor** | The component that follows the blueprint, validates contracts, applies scope and limits and records the trail. | `executor` |
+| **Gateway** | The local HTTP service that mediates API and file integrations. | `gateway` |
+| **Browser adapter** | The adapter that runs browser actions in layers: script, agent, operator. | `cua` |
+| **Attempt** | One try of an external action, with a timeout. | `attempt` |
+| **Observation** | The recorded result of a contact with the world. | `observation` |
+| **Evidence** | Preserved data that supports a result or decision. | `Evidencia` |
+| **Value metadata** | Origin, observation time, validity and partial mark carried by every value in a call's state. | `ValueMeta` |
+| **Value state** | Resolved, missing, invalid, ambiguous or stale. Only resolved values are read by steps. | `estado do valor` |
+| **Partial** | Mark on a value derived from an interrupted collection. | `parcial` |
+| **Checkpoint** | A point where the full call state is recorded. | `checkpoint` |
+| **Resume** | Continue the same execution from the saved point after a pause or a restart. | `retomar` |
+| **Conduction** | The exclusive right to advance an execution; one command at a time. | `conducao` |
+| **Data mode** | `ao_vivo` (simulated bank services and CNPJota) or `controlado` (fixtures, failure switches, deterministic model). | `modo` |
+| **Supervision mode** | Preset of the per-step gate policy: `passo_a_passo`, `supervisionado`, `excecao`, `autonomo`. | `supervisao` |
+| **Gate** | A recorded stop before a step, opened by the supervision policy, released by an authorized person. | `avancar` |
+| **Follow mode** | Read-only step navigation over a run or replay; records nothing. | `--acompanhar` |
+
+## Agency
+
+| Term | Definition | Name |
+|---|---|---|
+| **Declared agency** | An agentic node written in the AOP because the work needs it. | — |
+| **Emergent agency** | The executor's mechanism that calls the agent when the AOP does not know how to proceed. | — |
+| **Failure classification** | Deterministic sorting of a failure into missing input, transient, control violation, insufficient permission, unexpected result or genuine gap. | `classificacao` |
+| **Gap** | An unexpected result or a genuine gap: the published procedure has no treatment. | `lacuna` |
+| **Diagnosis** | Hypotheses, evidence and the identified gap produced by Diagnose. | `diagnostico` |
+| **Investigation** | Diagnose's bounded read-only loop; recorded as an ephemeral AOP. | `investigacao`, `inst/E-0007/diag-1` |
+| **Knowledge boundary** | The perimeter of sources and tools the agent may discover and use, in tiers A (instance context), B (authorized corporate search), C (controlled active investigation). | `fronteira` |
+| **Investigation budget** | Limits of time, cost, steps, depth and data volume for Diagnose. | `orcamento` |
+| **Plan** | A generated AOP body composed of authorized capabilities, compiled before authorization. | `plano` |
+| **Scope ceiling** | The maximum set of capabilities a plan may use in an instance. | `teto de escopo` |
+| **One-off authorization** | Recorded approval by authority level for one plan in one instance, with scope, identity, agreement evidence and validity. | `autorizacao pontual` |
+| **Instance extension** | An authorized plan registered as an ephemeral AOP and spliced into one call at the gap. | `extensao`, `inst/E-0007/ext-1` |
+| **Ephemeral AOP** | An AOP that exists only in one instance's namespace; it can be promoted to the library by learning. | `inst/<run>/...` |
+
+## Interventions
+
+| Term | Definition | Name |
+|---|---|---|
+| **Intervention** | Any recorded human act in an execution. | `Intervention` |
+| **Case decision** | An answer to an interrupt foreseen by the AOP; valid for that case. | `decisao` |
+| **Local adjustment** | A change to the instruction of a pending adjustable model step, for that call only. | `ajuste_local` |
+| **Effective revision** | The text and blueprint actually used at a step: `publicada`, `ajuste_local`, `extensao` or `candidata`. | `Revision` |
+| **Assistance** | The browser adapter's request for a person in the browser window. | `assistencia` |
+| **Authority level (alçada)** | What a role may decide or change in an AOP. `a, b` means any of; `a + b` means all, by distinct users. | `alcada` |
+
+## Conversation
+
+| Term | Definition | Name |
+|---|---|---|
+| **Conversation** | A dialogue between a customer identity and the conversational harness, with its instances. | `CV-0001` |
+| **Turn** | One message of the customer or of the harness. | `turno` |
+| **Dialogue act** | The classification of a turn: answer to the pending question, new intent, correction, cancellation, confirmation, information request, small talk. | `ato` |
+| **Router** | The AOP that maps a turn to an eligible AOP or approved answer, with typed output. | `atendimento.roteamento/rotear` |
+| **Agenda and focus** | The conversation's set of instances; the focus stack decides which one resumes (last in, first out by default). | `agenda` |
+| **Context store** | Typed outputs of completed instances, with origin, time and validity, that later turns may reference. | `contexto` |
+| **Derivation** | Typed operation over a context entry (fraction, percentage, sum, difference) produced by Interpret and computed deterministically. | `derivacao` |
+| **Goal recovery** | The harness offering published alternatives when an AOP ends without achieving the customer's goal. | `recuperacao de objetivo` |
+| **Attendant handoff** | Passing a question or a conversation to a human attendant. | `atendimento humano` |
+| **Channel publication** | The set of AOPs and answers a channel may use. | `canais` |
+
+## Learning
+
+| Term | Definition | Name |
+|---|---|---|
+| **Proposal** | A change request to one or more artifacts, linked to the evidence that motivated it. | `Proposta`, `P-0001` |
+| **Evolution candidate** | A generalized proposal without normative force. | `candidato de evolucao` |
+| **Change set** | The structured diffs a proposal applies, one per artifact, each with its owner. | `mudancas` |
+| **Applicability** | The typed condition stating where a treatment applies and where it does not. | `aplicabilidade` |
+| **Curation** | Registering, grouping and evaluating proposals. | `curadoria` |
+| **Learning domain** | Procedural (AOPs, rules, contracts, code, integrations, tests, answers) or conversational (policies of interaction). | `dominio de aprendizado` |
+| **Counterfactual replay** | Running a candidate over the recorded observations of past executions. | `replay contrafactual` |
+
+## Governance and users
+
+| Term | Definition | Name |
+|---|---|---|
+| **Role** | `operador`, `gerente`, `arquiteto`, `engenharia`, `politica`, `canal`, `atendente`, `auditoria`. | `papel` |
+| **Active role** | The role, among the user's, used in one act; recorded with the user. | `papel ativo` |
+| **User** | A person registered on the station with a tool password and roles; deactivated, never deleted. | `User` |
+| **Session** | The period in which a user acts; ends after 30 minutes without use. | `Session` |
+| **Technical owner** | The engineering role of the domain that owns an integration, skill or script. | — |
+| **Policy owner** | The `politica` role of the domain that owns a rule, limit, guardrail or approved answer. | — |
+| **Customer identity** | A customer authenticated by the channel; not a station user. | `cliente` |
+
+## Trail, audit and station
+
+| Term | Definition | Name |
+|---|---|---|
+| **Trail** | The append-only record of everything that happened. | `trail`, `trilha.sqlite` |
+| **Event** | One trail entry. | `Event` |
+| **Replay** | Reapplying an execution's logic over recorded observations and human acts, step by step, without contacting the world. | `replay` |
+| **Divergence** | A replayed step whose recomputed result differs from the recorded one. | `diverge` |
+| **Station** | The installation on one machine: base, trail, evidence, drafts, users, browser profile, secrets. | `estacao`, `AOPKB_HOME` |
+| **Chain of custody** | Backups and restorations of the station, recorded in the trail. | `custody` |
+| **Archived station** | A station retired because its artifacts are in an earlier format, audited with the code of its time. | `arquivo.yaml` |
+| **Simulated bank** | The separate package that simulates the bank systems used by demos and tests. | `simbanco` |
+| **CNPJota** | The separate local site that serves Receita Federal's open CNPJ data plus a synthetic complement. | `cnpjota` |
+| **Snapshot** | A monthly publication of Receita Federal's CNPJ open data. | `retrato` |
+| **Control center** | Platform part that keeps state, policy, secrets and the work queue. | `[4]` |
+| **Execution station** | Platform process that pulls work and runs executor and adapters. | `[4]` |

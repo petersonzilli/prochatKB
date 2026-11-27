@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Usuário {{ usuario.usuario }}{% endblock %}
+{% block content %}
+<p><a href="/usuarios">← Usuários</a></p>
+<h1>Usuário {{ usuario.usuario }}</h1>
+{% if criado %}<p class="ok">Usuário criado. A pessoa troca a senha inicial no primeiro acesso.</p>{% endif %}
+{% if feito %}<p class="ok">{{ feito }}</p>{% endif %}
+<p>{{ usuario.nome }} · {% if usuario.ativo %}ativo{% else %}<span class="erro">desativado</span>{% endif %} · última entrada: {{ usuario.ultima_entrada | local if usuario.ultima_entrada else "nunca" }}</p>
+<form method="post" action="/usuarios/{{ usuario.usuario }}/papeis" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Papéis</h2>
+  <p>{% for p in papeis %}<label class="em-linha"><input type="checkbox" name="papel" value="{{ p }}"{% if p in usuario.papeis %} checked{% endif %}> {{ p }}</label> {% endfor %}</p>
+  <button type="submit">Salvar papéis</button>
+</form>
+<form method="post" action="/usuarios/{{ usuario.usuario }}/senha" class="cartao" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Redefinir a senha</h2>
+  <label>Senha inicial nova, com ao menos {{ minimo }} caracteres <input type="password" name="senha" autocomplete="new-password" required></label>
+  <label>Repita <input type="password" name="repetida" autocomplete="new-password" required></label>
+  <p class="discreto">A pessoa troca a senha inicial no próximo acesso. As sessões dela são encerradas.</p>
+  <button type="submit">Redefinir a senha</button>
+</form>
+<form method="post" action="/usuarios/{{ usuario.usuario }}/{{ 'desativar' if usuario.ativo else 'reativar' }}" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Situação</h2>
+  {% if usuario.ativo %}<p class="discreto">Desativar encerra as sessões. O usuário não é apagado: a trilha cita o nome dele.</p><button type="submit" class="secundario">Desativar</button>
+  {% else %}<button type="submit">Reativar</button>{% endif %}
+</form>
+<h2>Histórico</h2>
+<ul>{% for item in historico %}<li>{{ item.em | local }} · {{ item.por }} · {{ item.ato | estado }}{% for chave, valor in item.dados.items() %} · {{ chave }}: {{ valor | join(", ") if valor is not string and valor is iterable else valor }}{% endfor %}</li>{% endfor %}</ul>
+{% endblock %}

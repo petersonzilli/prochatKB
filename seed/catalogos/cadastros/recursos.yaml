@@ -1,0 +1,44 @@
+receita.cnpjota:
+  tipo: site
+  descricao: Site da Receita para consulta de CNPJ (CNPJota).
+  ao_vivo: http://cnpjota.localhost:8790
+  controlado: "{controlado}/cnpjota"
+  entrada: {segredo: cnpjota, pagina: Entre na sua conta, usuario: E-mail, senha: Senha, enviar: Entrar}
+  classes: [publico, interno]
+  compartilhado: sim
+simbanco.cadastro:
+  tipo: sistema
+  descricao: Sistema cadastral do banco (simulado).
+  ao_vivo: http://127.0.0.1:8791/cadastro
+  controlado: "{controlado}/simbanco/cadastro"
+  classes: [publico, interno, confidencial, pessoal]
+simbanco.listas:
+  tipo: sistema
+  descricao: Triagem em listas restritivas (simulado).
+  ao_vivo: http://127.0.0.1:8791/listas
+  controlado: "{controlado}/simbanco/listas"
+  classes: [publico, interno, confidencial, pessoal]
+simbanco.gerentes:
+  tipo: sistema
+  descricao: Cadastro de gerentes comerciais e carteiras (simulado).
+  ao_vivo: http://127.0.0.1:8791/gerentes
+  controlado: "{controlado}/simbanco/gerentes"
+  classes: [publico, interno, confidencial]
+simbanco.comunicacao:
+  tipo: sistema
+  descricao: Comunicação interna com usuários do banco (simulado); recusa endereços externos.
+  ao_vivo: http://127.0.0.1:8791/comunicacao
+  controlado: "{controlado}/simbanco/comunicacao"
+  classes: [publico, interno, confidencial, pessoal]
+processo_manual:
+  tipo: processo
+  descricao: Fila do cadastro manual e do compliance; o pacote fica na pasta manual/ da estação.
+  ao_vivo: "{estacao}/manual"
+  controlado: "{estacao}/manual"
+  classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
+  compartilhado: sim
+skills.cadastros:
+  tipo: skills
+  descricao: Habilidades de código de Cadastros, executadas no sandbox.
+  classes: [publico, interno, confidencial, pessoal]
+  compartilhado: sim

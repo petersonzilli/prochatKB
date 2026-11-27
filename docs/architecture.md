@@ -1,0 +1,210 @@
+# Architecture
+
+How the system is built: context, processes, modules, dependency rules, ports, storage, stack and engineering practices. Requirements are in [intent.md](intent.md); contracts per module are in [specs/](specs/).
+
+## 1. Context
+
+```text
+   people on the station                         outside the station process
+ ┌──────────────────────────┐        ┌──────────────────────────────────────────────┐
+ │ operator · manager        │        │ simbanco  (simulated bank services, HTTP)     │
+ │ architect · engineering   │        │ cnpjota   (Receita CNPJ site, HTTP + browser) │
+ │ policy · channel owner    │──CLI──▶│ model providers (Anthropic API) · CLI agents  │
+ │ attendant · audit         │        │ public sources (allow-listed, read-only)      │
+ │ customer (chat channel)   │        └──────────────────────────────────────────────┘
+ └──────────────────────────┘                         ▲
+              │                                        │ gateway · browser · model · sandbox
+              ▼                                        │
+ ┌─────────────────────────────────────── station (AOPKB_HOME) ───────────────────────┐
+ │ base (Git: AOPs, catalogs) · skills (Git) · trail · evidence · users · drafts       │
+ └─────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The first build is a **station**: one machine, one installation, all state in one folder. People act through the command line (`aopkb`); in phase 3 also through the local HTML cockpit, which calls the same services. The station reaches the world only through four channels: the **gateway** (APIs and files), the **browser adapter** (sites), the **model adapter** (provider API or command-line agent) and the **skill sandbox** (domain code). The bank's systems are simulated by `simbanco`; Receita Federal's CNPJ site is simulated by `cnpjota`. Both are separate packages and processes, treated as third-party systems.
+
+## 2. Processes
+
+| Process | Started by | Role |
+|---|---|---|
+| `aopkb <command>` | A person | Runs one act and exits. A command that conducts an execution runs until the execution concludes, waits or fails. There is no resident executor. |
+| `aopkb conversa` | An operator or a test script | Interactive dialogue process for one conversation; conducts the conversation's instances while it is open. |
+| Gateway | The first command that needs it | Local HTTP service (`127.0.0.1`) that runs API and file integrations, checks scope and timeouts, and logs requests. |
+| Chrome | The browser module | The station's Chrome with a dedicated profile and a local debugging port, shared by the gateway and the browser adapter. |
+| Skill sandbox | The skills runner, per invocation | An isolated subprocess, without network or secrets, that runs one skill version with time and memory limits. |
+| `simbanco servir` | The demo operator | Simulated bank services. |
+| `cnpjota servir` | The demo operator | Receita CNPJ site. |
+| `aopkb cockpit` [3] | A person | Local web server for the HTML cockpit. |
+
+Only one command conducts an execution at a time, through a file lock that the operating system releases if the process dies. A second command on the same execution records its act (answer, authorization, gate release, window release) and the conducting command picks it up.
+
+## 3. Modules
+
+```text
+                           cli (terminal)            cockpit (web, phase 3)
+                                 └───────────┬───────────┘
+            ┌──────────────────────────── station ─────────────────────────────────┐
+   DESIGN   ▼                     RUN                                  LEARNING     ▼
+ ┌────────┐  ┌──────────┐   ┌─────────┐  ┌──────────────┐  ┌────────┐   ┌──────────┐
+ │ studio │─▶│ compiler │   │ harness │  │ conversation │  │ agency │   │ learning │
+ └────────┘  └──────────┘   └────┬────┘  └──────┬───────┘  └───┬────┘   └────┬─────┘
+     │         │      │          ▼               ▼              │             │
+     │   ┌────────┐ ┌───────┐ ┌──────────┐ ┌─────────┐ ┌───────────┐  ┌────────┐
+     ├──▶│language│ │catalog│ │ executor │▶│  trail  │◀│ knowledge │  │ replay │
+     │   └────────┘ └───────┘ └────┬─────┘ └─────────┘ └───────────┘  └────────┘
+     ▼                             ▼
+ ┌──────────┐               ┌──────────┐──▶ gateway (process) ──▶ simbanco, cnpjota
+ │ registry │               │ adapters │──▶ browser ──▶ Chrome
+ └──────────┘               └──────────┘──▶ model access · skills sandbox
+                       every module imports ──▶ core
+```
+
+The central boundary is the **blueprint**. Authoring and compilation produce blueprints; the executor consumes blueprints. The executor never compiles: run-time plans are compiled by `agency` and reach the executor as recorded revisions, the same way a local adjustment does.
+
+| Module | Responsibility | Spec |
+|---|---|---|
+| `core` | Shared data models and ports: blueprint and steps, contracts, scope, signature, effects, field types and value metadata, observations, evidence, events, revisions, identifiers, expressions, failure classes, history (states computed from events). No I/O. | [blueprint](specs/blueprint.md) |
+| `language` | Structured Portuguese: reader with line numbers, canonical printer, syntax errors. | [aop-language](specs/aop-language.md) |
+| `catalog` | Loads, validates and queries the catalogs; builds the pure contracts given to the executor. | [catalogs](specs/catalogs.md) |
+| `compiler` | Turns a syntax tree into a verified blueprint: names, FNF-1 to FNF-4, extensions, data classes, compatibility, signature, line mapping. | [compiler](specs/compiler.md) |
+| `registry` | Published blueprints in Git; version, commit, dependency graph, compatibility resolutions, impact queries. Publication lives in `registry.publication`. | [registry](specs/registry.md) |
+| `executor` | Follows a blueprint to an outcome: constructs, call frames, contracts, value metadata, scope, attempts, limits, conditions, parallel loops, interrupts, confirmations, gates, failure classification, application of effective revisions, resume. | [executor](specs/executor.md) |
+| `agency` | Interpret, Assess, Plan and Diagnose; emergent-agency handling of classified gaps; investigation loop; plan generation and compilation; instance extensions. Never publishes. | [agency](specs/agency.md) |
+| `knowledge` | Search and read over knowledge sources, catalogs, past cases and approved answers, with classification and access filters. | [agency](specs/agency.md) |
+| `harness` | Process harness: supervision policy and gates, batch runs, input resolution from the command line and files, follow mode. | [process-harness](specs/process-harness.md) |
+| `conversation` | Conversational harness: dialogue acts, router, agenda and focus, context store, derivations, rendering with policies, confirmations, goal recovery, attendant handoff. | [conversational-harness](specs/conversational-harness.md) |
+| `adapters` | `IntegrationPort` implementations: gateway client, browser (layers), model (provider API, CLI agents, deterministic model), local functions, knowledge index, skills runner. | [integrations](specs/integrations.md) |
+| `gateway` | HTTP service for API and file integrations; controlled-mode fixtures and failure switches. | [integrations](specs/integrations.md) |
+| `browser` | The station's Chrome as its own process; access-check detection; secrets and site sign-in. | [integrations](specs/integrations.md) |
+| `skills` | The skills repository, skill versions, change requests and the sandbox runner. | [integrations](specs/integrations.md) |
+| `trail` | Append-only trail, evidence store, revisions, conversations, proposals tables, custody. Implements `TrailPort`. | [trail](specs/trail.md) |
+| `replay` | Reapplies an execution's logic over recorded observations and human acts; counterfactual replay of candidates. | [trail](specs/trail.md) |
+| `learning` | Captures learning events, drafts and generalizes candidates, stores proposals and their states, indicators. Never changes the base. | [learning](specs/learning.md) |
+| `studio` | Authoring, compile, compare, test, validation of candidates, publication of AOPs and catalogs, local adjustments. The only module that publishes. | [learning](specs/learning.md), [registry](specs/registry.md) |
+| `users` | Users, roles, sessions and user history. | [governance](specs/governance.md) |
+| `station` | Wiring of concrete ports and the services both interfaces call: station lifecycle, backup, restore, reading, follow, time display, typed value parsing. | [station](specs/station.md) |
+| `cli` | The command-line interface: parses arguments, checks session and role, calls station services, formats output. No business rules. | [cli](specs/cli.md) |
+| `cockpit` [3] | The HTML interface: same services, same checks. | [cockpit](specs/cockpit.md) |
+| `cnpjota` (separate package) | Receita CNPJ site over the open-data snapshot plus a synthetic complement. | [simulated-services](specs/simulated-services.md) |
+| `simbanco` (separate package) | Simulated bank systems. | [simulated-services](specs/simulated-services.md) |
+
+## 4. Dependency rules
+
+An automated test reads every module's imports; a violation breaks the suite.
+
+| Rule | Reason |
+|---|---|
+| **R1** `core` imports nothing from the project. | It is the common base. |
+| **R2** `executor` imports only `core`. | The executor knows only blueprints and ports; it is testable with fake integrations. |
+| **R3** `executor` never imports `language`, `compiler`, `registry`, `studio`, `learning`, `agency`, `conversation` or `harness`. | No authoring or compilation runs inside the executor; deviations arrive as recorded revisions. |
+| **R4** `learning` never imports `registry.publication`, `compiler` or `studio`. | A proposal never changes the base. |
+| **R5** `replay` never imports `adapters`, `gateway` or `agency`. | Replay contacts no system, site or model. |
+| **R6** Only `studio` imports `registry.publication`. | Only the architect publishes, through the studio. |
+| **R7** `compiler` never imports `registry`; it receives called blueprints through `BlueprintSource`. | The compiler is testable without Git. |
+| **R8** `gateway` never imports `executor`, `trail` or `adapters`. | The gateway is replaceable by a corporate gateway. |
+| **R9** `language` imports only `core`. | Syntax does not depend on catalogs. |
+| **R10** Only `station` builds concrete dependencies. | Both interfaces use the same wiring. |
+| **R11** `browser` imports nothing from the project. | It is infrastructure shared by `adapters` and `gateway`. |
+| **R12** `aopkb`, `cnpjota` and `simbanco` never import each other. | Simulated systems are third parties; the only link is a resource address in the catalog. |
+| **R13** `users` imports only `core`; only `station`, `cli` and `cockpit` import `users`. | Only what talks to people checks sessions and roles. |
+| **R14** Interfaces never import interfaces; `station` imports neither. | Each interface only translates. |
+| **R15** `agency` imports `core`, `language`, `compiler` and `knowledge`; never `executor`, `registry.publication`, `learning` or `studio`. | Agency proposes and compiles plans; it never runs, publishes or decides. |
+| **R16** `harness` and `conversation` import `core` and `executor`; never `compiler`, `registry.publication`, `studio` or `learning`. | Harnesses conduct executions and record events; they never change artifacts. |
+| **R17** Skill code is never imported into an `aopkb` process; it runs only in the sandbox. | Domain code is isolated from the platform. |
+| **R18** `knowledge` imports only `core`. | Search is a pure service over sources reached through ports. |
+
+## 5. Ports
+
+Ports live in `core`. They make each module testable in isolation.
+
+| Port | Offers | Implementations |
+|---|---|---|
+| `IntegrationPort` | Runs one action of an integration and returns an observation. | gateway client, browser, model, local functions, knowledge index, skills runner, replay (recorded observations), test fakes |
+| `ActionRecorder` | Lets an adapter record evidence and browser actions during an action. | the executor over `TrailPort` |
+| `TrailPort` | Appends events and evidence, reads an execution's history, takes and releases conduction. | SQLite trail, in-memory trail |
+| `BlueprintSource` | Delivers a revision (blueprint + canonical text) for an identifier and version, including ephemeral `inst/...` revisions. | registry + trail revisions, in-memory source, replay source |
+| `Clock` | Time and waits. | real clock, test clock |
+| `StepObserver` | Read-only hook before each step (follow mode). | CLI follower, cockpit follower |
+| `GatePolicy` | Decides whether a gate opens before a step. | supervision policy of `harness` |
+| `AgencyPort` | Diagnoses a situation and proposes a compiled plan, for declared `diagnosticar`/`planejar` nodes and for classified gaps; returns recorded results. | `agency` |
+| `KnowledgePort` | Searches and reads knowledge sources with access filters. | `knowledge` over local stores and simbanco |
+
+## 6. Storage
+
+All state of a station lives in `AOPKB_HOME` (default `~/.aopkb`).
+
+```text
+~/.aopkb/
+  base/                    Git repository of the knowledge base
+    aops/<dominio>/<subdominio>/<nome>.v<N>.blueprint.yaml
+    catalogos/<dominio>/{campos,integracoes,recursos,guardrails,funcoes,fontes,supervisao}.yaml
+    catalogos/comum/{campos,recursos,integracoes,funcoes,modelos,dominios,papeis}.yaml
+    catalogos/<dominio>/roteiros/<nome>.yaml
+    respostas/<dominio>/<id>.v<N>.yaml
+    politicas_conversa/<canal>/<nome>.v<N>.yaml
+    fontes/<fonte>/...      snapshots of authorized public sources
+    testes/<dominio>/<subdominio>/<nome>/<caso>.yaml   regression cases
+  skills/                  Git repository of domain skills (one folder per domain)
+  trilha.sqlite            trail, revisions, conversations, proposals, registry index, custody (WAL)
+  usuarios.sqlite          users, roles, user history, sessions
+  evidencias/<aa>/<sha256> evidence files, named by content hash
+  rascunhos/               drafts (.aop), candidates, assistant questions
+  sandbox/                 per-invocation sandbox folders, removed after use
+  perfis/navegador/        the station's Chrome profile
+  cache/                   files downloaded by integrations, with hash
+  controlado/              controlled-mode fixtures copied from the seed
+  manual/                  packages delivered to the simulated manual process
+  conducao/<run>.lock      conduction locks
+  segredos.yaml            station secrets, readable only by the owner
+  sessao.json              the CLI session
+  gateway.json             gateway process and port
+  aopkb.log                operation log (rotated)
+```
+
+The Git repositories are the source of truth for published artifacts; the registry index in the trail database is rebuildable from them. The trail and evidence are sufficient to resume and replay any execution without `base/`.
+
+## 7. Model access
+
+AOPs and integrations never name a model. A model action requests a **model resource**; the catalog `modelos.yaml` decides who answers:
+
+- **Provider API.** The default resource uses the Anthropic API (`claude-sonnet-5-5` for agentic and generation nodes, `claude-haiku-5-5` for light interpretation), with the key held as a station secret. In phase 4, the company's cloud providers are added with the same contract.
+- **Command-line agents.** Devin, Claude Code, Codex and Pi, invoked as functions: instruction in, text out, no tools, no MCP servers, an empty working folder, no approve-everything mode.
+- **Deterministic model.** In controlled mode, a deterministic responder answers model actions without network, for tests.
+
+In every path, the model receives only the data declared in the action's contract, has no tools, and returns JSON validated against the contract. Loops that need several model turns (browser agent layer, Diagnose investigation, plan revision) are driven by the adapter or by `agency`, which checks and executes each proposed action. Each model resource declares the data classes it may receive; the compiler rejects an AOP that would send a field to a resource that may not receive it.
+
+## 8. Security architecture
+
+- **Local by construction.** Every service listens on `127.0.0.1`. The cockpit checks `Host`, uses `HttpOnly` and `SameSite=Strict` cookies and form tokens.
+- **Two scope checks.** The executor checks scope before each external action; the gateway checks it again from the request headers.
+- **Secrets.** Kept in `segredos.yaml`, readable only by the owner, cited by name in catalogs, used only by the browser's script layer, the gateway and the model adapter. Never sent to a model, never in the trail, evidence, logs or backups without encryption.
+- **Untrusted content.** Page text, documents, form fields, messages and tool results are wrapped as data in every model prompt; model outputs are proposals validated by contract, compiler and policy. No instruction found in content is executed.
+- **Read-only investigation.** Diagnose uses only integrations with `acesso: leitura`; investigative SQL runs on read-only views of `simbanco` with parameters, row and time limits.
+- **Sandbox.** Skills and generated patches run in a subprocess with a temporary folder, no network, no secrets, no access to the station folder, and time and memory limits.
+- **Separation of duties.** Role checks on every act; nobody approves their own proposal; four-eyes authority levels require distinct users.
+- **Data classes.** Checked at compile time for models and integrations; personal data minimized in conversation records.
+
+## 9. Stack
+
+| Concern | Choice |
+|---|---|
+| Language and environment | Python 3.13, managed by `uv` |
+| Data models and validation | `pydantic` |
+| CLI | `typer` |
+| Persistence | SQLite in WAL mode for trail and users; Git (command line) for base and skills; files for evidence |
+| Search | SQLite FTS5 (BM25) for knowledge search; TF-IDF cosine for near-copy detection |
+| HTTP | `httpx` client; Starlette for gateway, simbanco, cnpjota and the cockpit; Jinja2 for HTML |
+| Browser | System Chrome over the DevTools protocol, driven by Playwright |
+| Models | `anthropic` SDK for the provider API; subprocesses for command-line agents |
+| Sandbox | Subprocess with an OS sandbox profile (no network), temporary folder, resource limits |
+| Quality | `ruff` (format and lint), `mypy`, `pytest` with size markers, GitHub CI |
+
+## 10. Engineering practices
+
+- **Hexagonal core, functional center.** `core`, `language`, `compiler`, `executor` and `replay` have no direct I/O; effects pass through ports. This is what makes resume and replay exact.
+- **One format per artifact.** Code reads only the current format of each artifact (language, blueprint, catalogs, trail). When a format changes, artifacts are regenerated; a station with an earlier format is archived and audited with the code of its time.
+- **Determinism where replay depends on it.** Local functions are pure; time and randomness enter as recorded inputs; model outputs are recorded as observations.
+- **Tests by size.** Small (memory only), medium (SQLite, Git, local HTTP), large (Chrome, subprocesses, end-to-end). The default suite runs small and medium without external network. Acceptance tests run in controlled mode; at the end of each acceptance test every recorded execution is replayed and must match.
+- **Fitness functions.** Dependency rules, append-only triggers, one conduction at a time and the round trip of every seed AOP are tests.
+- **Operation log.** Background tasks (cockpit conductions, automatic backup, assistant drafting) log to `aopkb.log`; the log is not the trail.
+- **Resource lifecycle.** A station object opens its connections once and closes them; each cockpit request uses one station.
+- **CI.** Lint, types and the default suite on every push.

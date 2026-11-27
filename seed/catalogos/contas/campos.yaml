@@ -1,0 +1,71 @@
+tipos:
+  Conta:
+    registro:
+      id: Texto
+      cliente_id: Texto
+      tipo: Texto
+      final: Texto
+      apelido: Texto
+    compartilhado: sim
+  Saldo:
+    registro:
+      conta_id: Texto
+      disponivel: Dinheiro
+      observado_em: DataHora
+    compartilhado: sim
+  PedidoLimite:
+    registro:
+      protocolo: Texto
+      novo_limite: Dinheiro
+      vale_a_partir_de: DataHora
+    compartilhado: sim
+
+campos:
+  cliente_id:
+    tipo: Texto
+    significado: Identificador do cliente no banco.
+    origem: identidade do canal ou entrada da execução
+    classe: interno
+    compartilhado: sim
+  conta:
+    tipo: Conta
+    significado: Conta do cliente escolhida para a operação.
+    origem: entrada da execução
+    classe: sigilo_bancario
+    resolucao:
+      candidatos: contas.listar_contas
+      unica: usar
+    compartilhado: sim
+  conta_origem:
+    tipo: Conta
+    significado: Conta do cliente de onde sai o valor.
+    origem: entrada da execução
+    classe: sigilo_bancario
+    resolucao:
+      candidatos: contas.listar_contas
+      unica: usar
+    compartilhado: sim
+  contas:
+    tipo: Lista[Conta]
+    significado: Contas do cliente.
+    origem: contas.listar_contas
+    classe: sigilo_bancario
+    compartilhado: sim
+  saldo:
+    tipo: Saldo
+    significado: Saldo disponível de uma conta, com o instante da consulta.
+    origem: contas.consultar_saldo
+    classe: sigilo_bancario
+    validade: 1min
+    compartilhado: sim
+  novo_limite:
+    tipo: Dinheiro
+    significado: Novo limite noturno de Pix pedido pelo cliente.
+    origem: entrada da execução
+    classe: sigilo_bancario
+  pedido_limite:
+    tipo: PedidoLimite
+    significado: Pedido de ajuste de limite registrado, com o início da vigência.
+    origem: pix.solicitar_ajuste_limite
+    classe: sigilo_bancario
+    compartilhado: sim

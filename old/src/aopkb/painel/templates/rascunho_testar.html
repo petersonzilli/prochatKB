@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import campo, passo_a_passo %}
+{% block title %}Testar {{ arquivo }}{% endblock %}
+{% block content %}
+{% include "rascunho_cabecalho.html" %}
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% else %}
+<p>Executa o candidato <code>{{ ref }}</code> como execução de teste. Nada é publicado, e a execução fica fora dos indicadores.</p>
+{% if casos %}
+<form method="post" action="/rascunhos/{{ arquivo }}/testar" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Com um caso gravado</h2>
+  <label>Chamada gravada desta AOP: o candidato recebe as entradas dela e roda no modo em que ela rodou
+    <select name="caso" required{% if erros.caso %} aria-invalid="true"{% endif %}>
+      {% for item in casos %}<option value="{{ item.caso }}"{% if valores.caso == item.caso %} selected{% endif %}>{{ item.caso }} · v{{ item.versao }} · {{ item.modo | estado }} · {{ item.em | local }}{% if item.propostas %} · origem da {{ item.propostas | join(", ") }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% if erros.caso %}<p class="erro" role="alert">{{ erros.caso }}</p>{% endif %}
+  <p class="discreto">Um caso ao vivo consulta os sites e o modelo de novo, como uma execução normal.</p>
+  <p>{{ passo_a_passo() }}</p>
+  <button type="submit">Testar com o caso</button>
+</form>
+{% endif %}
+<form method="post" action="/rascunhos/{{ arquivo }}/testar" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>{% if casos %}Ou com entradas novas, no modo controlado{% else %}Entradas, no modo controlado{% endif %}</h2>
+  {% for spec in campos %}{{ campo(spec, valores, erros) }}{% else %}<p class="vazio">Esta AOP não tem entradas.</p>{% endfor %}
+  <p>{{ passo_a_passo() }}</p>
+  <button type="submit">Testar</button>
+</form>
+{% endif %}
+{% endblock %}

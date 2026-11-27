@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Replay {{ run.run_id }}{% endblock %}
+{% macro de_passagem(step) -%}
+<div>· {{ step.call_id }} · {{ step.aop.split("/")[-1] }} · passo {{ step.step_id }} · {{ step.kind }} · linha {{ step.line }}: {{ step.line_text or "" }} · <span class="{{ 'erro' if step.status == 'diverge' else '' }}">{{ step.status | estado }}</span></div>
+{%- endmacro %}
+{% block content %}
+{% include "auditoria_cabecalho.html" %}
+<p class="discreto">O replay reaplica a lógica com as entradas e as respostas gravadas. Não contata sistemas, sites nem modelos (INT-60).</p>
+{% if erro %}
+<p class="erro" role="alert">{{ erro }}</p>
+{% if formato %}<p><a class="botao" href="/auditoria/{{ run.run_id }}/codigo-da-epoca#replay">Refazer com o código da época</a></p>
+{% else %}<p>Pela linha de comando: <code>{{ comando }}</code></p>{% endif %}
+{% else %}
+<p class="{{ 'ok' if replay.ok else 'erro' }}"><strong>
+  {% if replay.ok %}{{ conferidos }} passos refeitos, todos conferem. Estado: {{ replay.recorded_status | estado }}.
+  {% else %}{{ replay.divergences | length }} divergências em {{ conferidos }} passos refeitos.{% endif %}
+</strong></p>
+{% if not replay.ok %}<ul>{% for item in replay.divergences %}<li class="erro">{{ item }}</li>{% endfor %}</ul>{% endif %}
+{% if replay.other_versions %}<p class="aviso">{{ replay.other_versions | length }} passos com cálculo de outra versão: a função da estação não é a que rodou, e vale o valor gravado.</p>
+<ul>{% for item in replay.other_versions %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+
+{% if passagem %}<div class="texto-aop passagem">{% for step in passagem %}{{ de_passagem(step) }}{% endfor %}</div>{% endif %}
+{% if aviso %}<p class="aviso">{{ aviso }}</p>{% endif %}
+
+{% if atual %}{% set step = atual %}
+<section class="cartao largo">
+  <h2>Passo {{ indice + 1 }} de {{ passos | length }} · {{ step.call_id }} · {{ step.aop.split("/")[-1] }}.v{{ step.version }} · passo {{ step.step_id }} · {{ step.kind }}{% if step.iteration %} · item {{ step.iteration }}{% endif %}</h2>
+  <p class="discreto">Revisão {{ (step.revision_id or "")[:12] }} ({{ step.revision_origin or "?" }})</p>
+  <div class="texto-aop">{% for numero, texto in step.context %}<div{% if numero == step.line %} class="ajustavel"{% endif %}><span class="numero">{{ numero }}</span>{{ texto }}</div>{% endfor %}</div>
+  <dl class="ficha">
+    {% if step.reads %}<dt>Leu</dt><dd><code>{{ short(step.reads, 600) }}</code></dd>{% endif %}
+    {% if step.decision %}<dt>Decisão</dt><dd><code>{{ short(step.decision, 600) }}</code></dd>{% endif %}
+    {% for tentativa in step.attempts %}<dt>Tentativa {{ tentativa.attempt }}</dt><dd>{{ tentativa.result }}{% if tentativa.reason %} ({{ tentativa.reason }}){% endif %} · evidências: {% for hash in tentativa.evidence %}<a href="/auditoria/{{ run.run_id }}/evidencias/{{ hash }}">{{ hash[:12] }}</a>{% if not loop.last %}, {% endif %}{% else %}nenhuma{% endfor %}</dd>{% endfor %}
+    {% for ato in step.interventions %}<dt>Intervenção</dt><dd>{{ ato.type | estado }} de {{ ato.usuario }} ({{ ato.papel }}), em {{ ato.at | local }}{% for chave in ("values", "justificativa", "alcada") if chave in ato %} · {{ chave }}: <code>{{ short(ato[chave], 300) }}</code>{% endfor %}</dd>{% endfor %}
+    {% if step.writes %}<dt>Gravou</dt><dd><code>{{ short(step.writes, 600) }}</code></dd>{% endif %}
+    {% if step.ended %}<dt>Encerrou a chamada como</dt><dd>{{ step.ended }}</dd>{% endif %}
+    <dt>Resultado</dt><dd class="{{ 'erro' if step.status == 'diverge' else ('aviso' if step.status == 'outra_versao' else 'ok') }}">{{ step.status | estado }}{% if step.difference %}: {{ step.difference }}{% endif %}</dd>
+  </dl>
+  <div class="botoes">
+    <a class="botao" href="{{ proximo }}">Próximo passo</a>
+    {% for tipo, destino in ate.items() %}<a class="botao secundario-link" href="{{ destino }}">Até {{ tipo }}</a>{% endfor %}
+    <a class="botao secundario-link" href="{{ fim_link }}">Até o fim</a>
+  </div>
+  <p>De passagem, em uma linha: {% for tipo, destino in alternar.items() %}<a href="{{ destino }}">{% if tipo in resumir %}<strong>{{ tipo }}</strong> (resumido){% else %}{{ tipo }}{% endif %}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  <form method="get" action="{{ linha_base }}" class="filtros">
+    <input type="hidden" name="de" value="{{ de_linha }}">
+    {% if resumir %}<input type="hidden" name="resumir" value="{{ resumir | join(',') }}">{% endif %}
+    <label class="em-linha">Ir à linha, ao passo ou ao tipo <input name="passo" placeholder="linha 61, p2.3.1 ou navegador"></label>
+    <button type="submit" class="secundario">Ir</button>
+  </form>
+</section>
+{% elif not fim %}
+<p><a class="botao" href="/auditoria/{{ run.run_id }}/replay?passo=proximo&de=0">Andar passo a passo</a> <a href="/auditoria/{{ run.run_id }}/replay?passo=fim&de=0">Ver todos os passos em uma linha</a></p>
+{% endif %}
+{% if fim %}<p><a href="/auditoria/{{ run.run_id }}/replay">Voltar ao resultado</a> · <a href="/auditoria/{{ run.run_id }}/replay?passo=proximo&de=0">Recomeçar passo a passo</a></p>{% endif %}
+{% endif %}
+{% endblock %}

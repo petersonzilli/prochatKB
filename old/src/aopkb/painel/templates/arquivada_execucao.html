@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ run_id }} · estação arquivada{% endblock %}
+{% block head %}{% if job.state == "trabalhando" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block solto %}
+<div class="coluna epoca">
+<section class="cartao">
+  <p><a href="/arquivada">← Estação arquivada</a></p>
+  <h1>{{ run_id }} · estação arquivada</h1>
+  <p class="discreto">Resumo, trilha, revisões e replay, dos comandos <code>aopkb auditar</code> e <code>aopkb replay</code> do commit <code>{{ commit[:12] }}</code> (D-83). As evidências abrem pela linha de comando: <code>aopkb auditar {{ run_id }} --evidencia &lt;hash&gt;</code>.</p>
+  <nav class="abas">{% for parte, rotulo, saida in secoes %}<a href="#{{ parte }}">{{ rotulo }}</a>{% endfor %}</nav>
+</section>
+{% include "_epoca_secoes.html" %}
+</div>
+{% endblock %}

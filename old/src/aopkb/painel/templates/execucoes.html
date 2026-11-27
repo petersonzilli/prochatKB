@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Execuções{% endblock %}
+{% block content %}
+<h1>Execuções</h1>
+{% if request.query_params.get("nao_encontrada") %}<p class="erro">Execução não encontrada: {{ request.query_params.get("nao_encontrada") }}.</p>{% endif %}
+<form method="get" action="/execucoes" class="filtros">
+  <label class="em-linha">Estado
+    <select name="estado"><option value="">todos</option>{% for item in estados %}<option value="{{ item }}"{% if item == filtro_estado %} selected{% endif %}>{{ item | estado }}</option>{% endfor %}</select>
+  </label>
+  <label class="em-linha">AOP
+    <select name="aop"><option value="">todas</option>{% for item in aops %}<option value="{{ item }}"{% if item == filtro_aop %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  </label>
+  <label class="em-linha"><input type="checkbox" name="meu_papel" value="1"{% if meu_papel %} checked{% endif %}> aguardando o papel {{ ctx.papel }}</label>
+  <button type="submit">Filtrar</button>
+</form>
+{% if rows %}
+<table>
+  <thead><tr><th>Execução</th><th>AOP</th><th>Estado</th><th>Modo</th><th>Iniciada por</th><th>Início</th><th>Chamadas</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr><td><a href="/execucoes/{{ row.run.run_id }}">{{ row.run.run_id }}</a>{% if row.run.test %} <span class="discreto">teste</span>{% endif %}</td>
+        <td>{{ row.run.aop }}.v{{ row.run.version }}</td><td>{{ row.status | estado }}</td><td>{{ row.run.data_mode | estado }}</td>
+        <td>{{ row.run.actor.usuario }} ({{ row.run.actor.papel }})</td><td>{{ row.run.started_at | local }}</td><td>{{ row.calls }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhuma execução com esses filtros.{% if ctx.papel == "operador" %} <a href="/executar">Executar uma AOP</a>{% endif %}</p>
+{% endif %}
+{% endblock %}

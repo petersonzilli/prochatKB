@@ -1,0 +1,4 @@
+nao_contornar_controle:
+  descricao: Uma alternativa oferecida ao cliente nunca divide, adia ou disfarça uma operação para escapar de um limite ou controle.
+  aplica_a: [plan]
+  verificador: verificar_alternativas_sem_contorno

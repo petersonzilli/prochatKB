@@ -1,0 +1,13 @@
+{# As saidas dos comandos com o codigo da epoca. Espera `job` e `secoes` (parte, rotulo, saida). #}
+{% if job.state == "trabalhando" %}
+<p class="aviso">Preparando o código do commit <code>{{ job.commit[:12] }}</code> e rodando a auditoria com ele. Na primeira vez, preparar o código leva alguns minutos. Esta tela se atualiza sozinha.</p>
+{% elif job.state == "falhou" %}
+<p class="erro" role="alert">{{ job.error }}</p>
+<p class="discreto">Recarregue a página para tentar de novo.</p>
+{% endif %}
+{% for parte, rotulo, saida in secoes %}{% if saida %}
+<section class="cartao" id="{{ parte }}">
+  <h2>{{ rotulo }}{% if saida[0] != 0 %} · <span class="erro">saiu com o código {{ saida[0] }}</span>{% endif %}</h2>
+  <pre class="registro">{{ saida[1] }}</pre>
+</section>
+{% endif %}{% endfor %}

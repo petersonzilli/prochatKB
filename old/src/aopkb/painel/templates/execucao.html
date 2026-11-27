@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% set run = report.run %}
+{% block title %}{{ run.run_id }}{% endblock %}
+{% block head %}{% if job and job.state == "conduzindo" %}<meta http-equiv="refresh" content="2">{% endif %}{% endblock %}
+{% block content %}
+<h1>Execução {{ run.run_id }} · <code>{{ run.aop }}.v{{ run.version }}</code> · {{ report.status | estado }}{% if report.outcome %} · {{ report.outcome | estado }}{% endif %}</h1>
+<p class="discreto">Modo: {{ run.data_mode | estado }}{% if run.test %} · execução de teste{% endif %} · Iniciada por: {{ run.actor.usuario }} ({{ run.actor.papel }}) · {{ run.started_at | local }} · {{ calls | length }} chamadas</p>
+
+{% if job %}
+  {% if job.state == "conduzindo" %}<p class="aviso">Conduzindo agora, desde {{ job.started_at | local("%H:%M:%S") }}. A tela se atualiza sozinha.</p>
+  {% elif job.state == "recusado" %}<p class="erro">O último ato foi recusado: {{ job.error }}</p>
+  {% elif job.state == "falhou" %}<p class="erro">A última condução falhou: {{ job.error }}</p>
+  {% elif job.state == "parou" %}<p class="aviso">O passo a passo parou a pedido. Nada foi perdido: use “Retomar”.</p>
+  {% elif job.driven_elsewhere and report.status not in ("concluida", "falhou") %}<p class="aviso">Outro comando conduz esta execução agora. O que você fez já está na trilha, e ela segue no outro comando.</p>
+  {% endif %}
+  {% if job.step_by_step and job.log %}
+  <section class="cartao largo">
+    <h2>Passo a passo</h2>
+    <pre class="registro">{{ job.log[-40:] | join("\n") }}</pre>
+    {% if job.state == "aguardando_passo" and job.view %}
+    <p>Próximo: <strong>{{ job.view.call_id }} · passo {{ job.view.step_id }} · {{ job.view.kind }}</strong> · linha {{ job.view.line }}: <code>{{ job.view.line_text }}</code></p>
+    {% if job.actor.usuario == ctx.user.usuario %}
+    <form method="post" action="/conducoes/{{ job.job_id }}/passo" class="botoes">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button name="comando" value="">Próximo passo</button>
+      <button name="comando" value="resumir api">Resumir passos de API</button>
+      <button name="comando" value="ate navegador">Até o navegador</button>
+      <button name="comando" value="fim">Até o fim</button>
+      <button name="comando" value="sair" class="secundario">Parar aqui</button>
+      <label class="em-linha">Outro comando <input name="texto" placeholder="ate 61, resumir modelo, detalhar api"></label>
+      <button name="comando" value="outro" class="secundario">Enviar</button>
+    </form>
+    <details><summary>Comandos</summary><pre>{{ ajuda }}</pre></details>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+{% endif %}
+
+{% if report.failure %}<p class="erro">Falha: {{ report.failure.get("error") }} · {{ report.failure.get("message") }}</p>{% endif %}
+
+<h2>Chamadas</h2>
+<table>
+  <thead><tr><th>Chamada</th><th>AOP</th><th>Estado</th><th>Onde está</th></tr></thead>
+  <tbody>
+  {% for row in calls %}
+    <tr>
+      <td class="nivel-{{ [row.depth, 4] | min }}">{{ row.call.call_id }}</td>
+      <td>{{ row.call.aop.split("/")[-1] }}.v{{ row.call.version }}{% if row.call.item_index is not none %} · item {{ row.call.item_index + 1 }} do laço do passo {{ row.call.step_id }}{% endif %}</td>
+      <td>{{ row.status | estado }}{% if row.outcome %} · {{ row.outcome | estado }}{% endif %}</td>
+      <td>
+        {% for item in row.waiting %}
+          {% if item.line %}linha {{ item.line }}{% if item.line_text %}: <code>{{ item.line_text }}</code>{% endif %}<br>{% endif %}
+          {% if item.status == "aguardando_resposta" %}resposta de {{ item.data.get("role") }} · até {{ item.data.get("deadline") | local }}
+          {% elif item.status == "aguardando_assistencia" %}o navegador aguarda você · {{ item.data.get("reason", "") }}
+          {% else %}{{ item.status | estado }}{% endif %}
+          · <a href="/execucoes/{{ run.run_id }}/chamadas/{{ row.call.call_id }}">{% if item.status == "aguardando_resposta" %}Responder{% else %}Abrir pendência{% endif %}</a>
+        {% endfor %}
+        {% if row.origens and ctx.papel == "operador" %}
+          {% if row.origens | length == 1 %}<a href="/propostas/nova?execucao={{ run.run_id }}&chamada={{ row.call.call_id }}">Abrir proposta</a>
+          {% else %}Abrir proposta: {% for passo, (tipo, linha) in row.origens.items() %}<a href="/propostas/nova?execucao={{ run.run_id }}&chamada={{ row.call.call_id }}&passo={{ passo }}">{{ tipo }}{% if linha %} (linha {{ linha }}){% endif %}</a>{% if not loop.last %} · {% endif %}{% endfor %}{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+{% if report.status == "concluida" %}
+<h2>Saídas</h2>
+<pre>{{ saidas or "{}" }}</pre>
+{% if report.partial %}<p class="aviso">Resultado parcial em: {{ report.partial | join(", ") }}</p>{% endif %}
+{% endif %}
+
+<h2>Ações</h2>
+<div class="botoes">
+  <a class="botao" href="/auditoria/{{ run.run_id }}">Auditar</a>
+  {% if ctx.papel == "operador" %}
+  {% if report.outcome == "encaminhado_ao_manual" %}<a class="botao" href="/propostas/nova?execucao={{ run.run_id }}&manual=1">Abrir proposta do caso manual</a>{% endif %}
+  {% if report.status in ("aguardando", "em_andamento") and not (job and job.active) %}
+  <form method="post" action="/execucoes/{{ run.run_id }}/retomar" class="em-linha">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="secundario">Retomar a execução</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</div>
+{% if ctx.papel == "operador" %}<p class="discreto">“Retomar a execução” continua depois de um reinício do aplicativo. Uma proposta nasce na chamada em que houve intervenção, pelo link “Abrir proposta”.</p>{% endif %}
+{% endblock %}

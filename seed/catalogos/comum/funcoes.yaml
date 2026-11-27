@@ -1,0 +1,7 @@
+# Funções da plataforma: verificadores de guardrail e funções gerais.
+verificar_sem_dados_pessoais:
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {verificacao: ResultadoVerificacao}
+verificar_alternativas_sem_contorno:
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {verificacao: ResultadoVerificacao}

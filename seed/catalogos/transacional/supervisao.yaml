@@ -1,0 +1,4 @@
+padrao: excecao
+quem_pode_relaxar: [gerente]
+assinatura_minima:
+  publicar: {fnf: 4, extensoes: [B]}

@@ -1,0 +1,43 @@
+aop: pagamentos.pix/agendar_pix
+versao: 1
+nome: Agendar Pix
+descricao: Agenda um Pix para uma data e hora futuras, dentro do limite do período agendado, com confirmação.
+canais: processo, conversa
+entradas: cliente_id, conta_origem, destinatario_informado, valor, quando
+saidas: agendamento
+desfechos: destinatario_nao_encontrado (recusa), fora_do_limite (recusa), nao_confirmado (recusa), cancelado (recusa)
+recursos: simbanco.dict, simbanco.pix
+invariantes:
+  valor_positivo: valor > 0
+limites:
+  tempo_maquina: 2min
+  espera_humana: 10min
+  chamadas_de_modelo: 0
+
+passos:
+  destinatario = chamar pagamentos.pix/identificar_destinatario.v1 com cliente_id = cliente_id, destinatario_informado = destinatario_informado
+
+  # Limite do período em que o Pix será feito.
+  limite_agendado = executar pix.consultar_limite_agendado:
+    com: conta = conta_origem, valor = valor, quando = quando
+    tentativas: 2
+    prazo: 10s
+
+  se nao limite_agendado.dentro_do_limite:
+    encerrar como fora_do_limite
+
+  confirmar com solicitante:
+    mostrar: valor, quando, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido
+    autenticar: sim
+    prazo: 5min
+    ao_expirar: encerrar como nao_confirmado
+    ao_recusar: encerrar como cancelado
+
+  agendamento = executar pix.agendar:
+    com: conta = conta_origem, chave = destinatario.chave, valor = valor, quando = quando
+    pre_condicao: limite_agendado.dentro_do_limite
+    pos_condicao: agendamento.valor == valor
+    tentativas: 2
+    prazo: 20s
+
+  devolver agendamento

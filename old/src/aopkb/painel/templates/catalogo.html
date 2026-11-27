@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ nome }}{% endblock %}
+{% block content %}
+<p><a href="/catalogos">← Catálogos</a></p>
+<h1>Catálogo · {{ nome }}</h1>
+{% if salvo %}<p class="ok">Salvo, e os catálogos continuam consistentes. Publique para que valha nas próximas compilações do repositório.</p>{% endif %}
+{% if problemas %}<p class="erro" role="alert"><strong>Não salvo:</strong></p><ul>{% for item in problemas %}<li class="erro">{{ item }}</li>{% endfor %}</ul>{% endif %}
+{% if pode %}
+<form method="post" action="/catalogos/{{ nome }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <textarea name="texto" rows="30" class="codigo" spellcheck="false">{{ texto }}</textarea>
+  <button type="submit">Validar e salvar</button>
+</form>
+{% else %}
+<pre>{{ texto }}</pre>
+<p class="discreto">Este arquivo é mantido por outro papel. Aqui ele só é lido.</p>
+{% endif %}
+{% endblock %}

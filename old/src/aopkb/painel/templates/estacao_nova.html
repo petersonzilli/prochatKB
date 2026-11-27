@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Estação não iniciada{% endblock %}
+{% block solto %}
+<section class="cartao">
+  {% if kind == "nova" %}
+  <h1>Estação não iniciada</h1>
+  <p class="discreto">Pasta: <code>{{ home }}</code>. Ainda não há usuários: estas ações não pedem entrada.</p>
+  {% else %}
+  <h1>Estação sem usuários</h1>
+  <p class="discreto">A estação em <code>{{ home }}</code> é anterior ao cadastro de usuários. Crie o primeiro, de engenharia. O resto da estação fica como está.</p>
+  {% endif %}
+
+  <h2>{% if kind == "nova" %}Iniciar uma estação nova{% else %}Criar o primeiro usuário{% endif %}</h2>
+  <form method="post" action="/estacao-nova/iniciar">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Usuário de engenharia <input name="usuario" value="{{ usuario or '' }}" autocomplete="username" required></label>
+    <label>Senha <input name="senha" type="password" autocomplete="new-password" minlength="{{ minimo }}" required></label>
+    <label>Repita a senha <input name="repetida" type="password" autocomplete="new-password" minlength="{{ minimo }}" required></label>
+    <button type="submit">{% if kind == "nova" %}Iniciar{% else %}Criar{% endif %}</button>
+  </form>
+  {% if erro_iniciar %}<p class="erro" role="alert">{{ erro_iniciar }}</p>{% endif %}
+
+  {% if kind == "nova" %}
+  <h2>Restaurar de um backup</h2>
+  <form method="post" action="/estacao-nova/restaurar">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Arquivo do backup <input name="arquivo" value="{{ arquivo or '' }}" placeholder="/Volumes/backup/aopkb-backup-20261117-180000.tar.gz" required></label>
+    <label>Frase-senha dos segredos <input name="frase" type="password" autocomplete="off"></label>
+    <label class="em-linha"><input type="checkbox" name="sem_segredos" value="1"> sem os segredos</label>
+    <p class="discreto">Quem restaura entra com um usuário do próprio backup, com o papel operador ou engenharia.</p>
+    <label>Usuário do backup <input name="usuario" value="{{ usuario_backup or '' }}" required></label>
+    <label>Senha <input name="senha" type="password" autocomplete="off" required></label>
+    <button type="submit">Restaurar</button>
+  </form>
+  {% if erro_restaurar %}<p class="erro" role="alert">Restauração recusada: {{ erro_restaurar }}</p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

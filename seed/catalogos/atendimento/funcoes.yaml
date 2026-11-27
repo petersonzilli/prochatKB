@@ -1,0 +1,6 @@
+entregar_resposta_aprovada:
+  entradas: {escolha: EscolhaResposta, candidatas: RespostasCandidatas}
+  saidas: {resposta_entregue: RespostaEntregue}
+entregar_resposta_atendente:
+  entradas: {texto: Texto, uso_do_rascunho: UsoRascunho}
+  saidas: {resposta_entregue: RespostaEntregue}

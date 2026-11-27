@@ -1,0 +1,39 @@
+# Roteiro de navegação. Mantido por Engenharia (INT-38).
+#
+# Roteiro do cnpj.biz real. Mantido como opção: nenhuma integração o usa (D-54).
+#
+# O que o site oferece sem cadastro (verificado em 15/11/2026, P-02 e P-03):
+# - a página de filtros informa só a contagem de empresas do recorte;
+# - o diretório do município lista as empresas mais recentes, por data de abertura.
+# O roteiro lê a contagem, percorre o diretório e guarda as empresas do período.
+roteiro: cnpj_biz.listar_empresas
+recurso: cnpj_biz
+dominios_permitidos: [cnpj.biz]
+entradas: {municipio: Texto, uf: Uf, abertura_de: Data, abertura_ate: Data, max_paginas: Inteiro}
+saidas: {empresas: "Lista[Empresa]", paginas_consultadas: Inteiro, total_informado: "Inteiro?", coleta: Coleta}
+
+etapas:
+  # Os filtros entram pelo endereço, na forma que o próprio site publica em seus links.
+  - abrir: "{base}/lista-de-empresas?cidade={municipio|slug}-{uf|minusculas}&data_abertura_inicio={abertura_de}&data_abertura_fim={abertura_ate}"
+  - conferir:
+      texto: ["Depois de: {abertura_de|data_br}", "Antes de: {abertura_ate|data_br}"]
+  - ler:
+      total_informado: 'Há\s*(\d+)\s*empresas'
+  - abrir: "{base}/empresas/{municipio|slug}-{uf|minusculas}"
+  - conferir:
+      texto: ["Ordenado por data de abertura"]
+  - repetir_por_pagina:
+      max: "{max_paginas}"
+      extrair:
+        # Lido do texto visível: razão social, CNPJ e data de abertura de cada empresa.
+        item: '(?P<razao_social>[^\n]+)\n(?P<cnpj>\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2})\n(?:(?!\d{2}\.\d{3}\.\d{3}/)[^\n]*\n){0,8}?Aberta em (?P<data_abertura>\d{2}/\d{2}/\d{4})'
+        datas: [data_abertura]
+        fixos: {municipio: "{municipio}"}
+      manter: {campo: data_abertura, de: "{abertura_de}", ate: "{abertura_ate}"}
+      parar_quando: {campo: data_abertura, antes_de: "{abertura_de}"}
+      proxima: {link: "Próxima Página"}
+
+objetivo: >
+  Ler, no diretório de empresas do município, a razão social, o CNPJ e a data de
+  abertura de cada empresa aberta entre as duas datas, percorrendo as páginas
+  até passar da data inicial.

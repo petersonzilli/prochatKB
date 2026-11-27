@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Estação{% endblock %}
+{% block content %}
+<h1>Estação</h1>
+<dl class="ficha">
+  <dt>Pasta</dt><dd><code>{{ estado.home }}</code></dd>
+  <dt>AOPs publicadas</dt>
+  <dd>{% if estado.published %}<ul>{% for ref in estado.published %}<li><code>{{ ref }}</code></li>{% endfor %}</ul>{% else %}nenhuma{% endif %}</dd>
+  <dt>Execuções aguardando</dt><dd>{{ estado.waiting_runs | join(", ") or "nenhuma" }}</dd>
+  <dt>Propostas abertas</dt>
+  <dd>{% if estado.open_proposals %}{% for pid, situacao in estado.open_proposals %}{{ pid }} ({{ situacao.replace("_", " ") }}){% if not loop.last %}, {% endif %}{% endfor %}{% else %}nenhuma{% endif %}</dd>
+  <dt>Último backup</dt>
+  <dd>{% if estado.last_backup %}{{ estado.last_backup.data["arquivo"] }} em {{ estado.last_backup.at | local }}{% else %}nenhum{% endif %}</dd>
+  {% if estado.restores %}
+  <dt>Restaurações</dt>
+  <dd><ul>{% for item in estado.restores %}<li>{{ item.at | local }} · de {{ item.data["arquivo"] }}, feito na máquina {{ item.data["maquina_de_origem"] }}</li>{% endfor %}</ul></dd>
+  {% endif %}
+</dl>
+<div class="botoes">
+  <a class="botao secundario-link" href="/estacao/conferir">Conferir a estação</a>
+  {% if pode_backup %}<a class="botao secundario-link" href="/estacao/backup">Fazer backup</a>{% endif %}
+</div>
+{% if gateway %}
+<h2>Gateway</h2>
+<form method="post" action="/estacao/gateway/{{ 'parar' if gateway.no_ar else 'iniciar' }}" class="botoes">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if gateway.no_ar %}<span class="ok">No ar em <code>{{ gateway.url }}</code> (pid {{ gateway.pid }})</span><button type="submit" class="secundario">Parar</button>
+  {% else %}<span>Parado. A estação o inicia quando uma execução precisa dele.</span><button type="submit">Iniciar</button>{% endif %}
+</form>
+<h2>Modo controlado · interruptores de falha</h2>
+<p class="discreto">Um recurso com a falha ligada fica sem resposta no modo controlado, para treinar a retomada.</p>
+<table>
+  <thead><tr><th>Recurso</th><th>Falha</th><th></th></tr></thead>
+  <tbody>
+  {% for recurso, ligada in gateway.falhas %}
+  <tr><td><code>{{ recurso }}</code></td><td>{% if ligada %}<span class="erro">ligada</span>{% else %}desligada{% endif %}</td>
+      <td><form method="post" action="/estacao/controlado/falha" class="em-linha"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="recurso" value="{{ recurso }}"><input type="hidden" name="ligar" value="{{ '0' if ligada else '1' }}"><button type="submit" class="link">{{ "desligar" if ligada else "ligar" }}</button></form></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<p class="discreto">Horários no fuso do computador ({{ zone() }}).</p>
+{% endblock %}

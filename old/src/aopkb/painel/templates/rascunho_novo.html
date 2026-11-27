@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Novo rascunho{% endblock %}
+{% block content %}
+<p><a href="/rascunhos">← Rascunhos</a></p>
+<h1>Novo rascunho por instruções</h1>
+<p class="discreto">O assistente escreve o rascunho em português estruturado a partir das instruções. Se faltar algo, ele pergunta. O rascunho passa pelo compilador e não é publicado (INT-13).</p>
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+<form method="post" action="/rascunhos/novo" class="cartao">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Domínio
+    <select name="dominio" required>{% for item in dominios %}<option value="{{ item }}"{% if valores.get("dominio") == item %} selected{% endif %}>{{ item }}</option>{% endfor %}</select>
+  </label>
+  <label>Nome, em minúsculas, sem espaços <input name="nome" value="{{ valores.get('nome', '') }}" pattern="[a-z][a-z0-9_]*" required></label>
+  <label>Instruções, em linguagem natural <textarea name="instrucoes" rows="10" required>{{ valores.get("instrucoes", "") }}</textarea></label>
+  {% set modo = valores.get("modo", "controlado") %}
+  <p>Modelo:
+    <label class="em-linha"><input type="radio" name="modo" value="controlado"{% if modo == "controlado" %} checked{% endif %}> do modo controlado</label>
+    <label class="em-linha"><input type="radio" name="modo" value="ao_vivo"{% if modo == "ao_vivo" %} checked{% endif %}> real (ao vivo)</label>
+  </p>
+  <button type="submit">Pedir o rascunho</button>
+</form>
+{% endblock %}

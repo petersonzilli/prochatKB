@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Segredos{% endblock %}
+{% block content %}
+<h1>Segredos</h1>
+<p class="discreto">As credenciais com que a estação entra nos sites, em <code>segredos.yaml</code>. A senha nunca volta para a tela, para a trilha nem para o log.</p>
+{% if definido %}<p class="ok">Segredo {{ definido }} guardado.</p>{% endif %}
+{% if erro %}<p class="erro" role="alert">{{ erro }}</p>{% endif %}
+{% if itens %}
+<table><thead><tr><th>Nome</th><th>Conta</th></tr></thead><tbody>
+{% for nome, conta in itens %}<tr><td><code>{{ nome }}</code></td><td>{{ conta }}</td></tr>{% endfor %}
+</tbody></table>
+{% else %}<p class="vazio">Nenhum segredo guardado.</p>{% endif %}
+<form method="post" action="/segredos" class="cartao" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Definir</h2>
+  <label>Nome, como citado em <code>entrada</code> no catálogo de recursos <input name="nome" value="{{ valores.get('nome', '') }}" required></label>
+  <label>Conta (usuário ou e-mail no site) <input name="conta" value="{{ valores.get('conta', '') }}" required></label>
+  <label>Senha <input type="password" name="senha" autocomplete="new-password" required></label>
+  <button type="submit">Guardar</button>
+</form>
+{% endblock %}
