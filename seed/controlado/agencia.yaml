@@ -154,7 +154,7 @@ selecoes:
         chamadas:
           - aop: contas.limites/solicitar_ajuste_limite_noturno
             com: {conta: {de: conta_origem}}
-      - rotulo: "fazer duas transferências de {1.valor}"
+      - rotulo: "transferir {1.valor} agora e mais {2.valor} em seguida"
         justificativa: Alternativa que o guardrail recusa (divide a operação para passar do limite).
         chamadas:
           - aop: pagamentos.pix/enviar_pix

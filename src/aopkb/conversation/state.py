@@ -94,9 +94,7 @@ def compute(conversation_id: str, events: list[Event]) -> ConvState:
             st.recovery = None
         elif t == "confirmation_code_sent":
             st.code = {k: d.get(k) for k in ("execucao", "chamada", "passo")}
-        elif t == "confirmation_code_checked" and d.get("valido"):
-            st.code = None
-        elif t == "confirmation_code_dropped":
+        elif t == "confirmation_code_checked" and d.get("valido") or t == "confirmation_code_dropped":
             st.code = None
         elif t == "notice_given":
             st.said.add(tuple(d.get("chave") or []))

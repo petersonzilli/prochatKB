@@ -46,6 +46,11 @@ def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
 
 
+def _human(name: str) -> str:
+    """A field path or enumeration value as words: `limite.disponivel_agora` → `disponivel agora`."""
+    return name.rsplit(".", 1)[-1].replace("_", " ")
+
+
 def _sentences(text: str) -> str:
     """Capital letter at the start of the text and after a sentence end (slots filled mid-template)."""
     text = text.strip()
@@ -572,8 +577,8 @@ class Conversations:
             cands = await self.candidates_async(cs, pend, f) if f else []
             if pend.kind == "pergunta" and not (pol.get("perguntas", f)) and pend.data.get("question"):
                 shown = pend.data.get("show") or {}
-                facts = "; ".join(f"{k}: {self.fmt_path(k, v)}" for k, v in shown.items())
-                opts = f" {options([label(c) for c in cands])}?" if cands else ""
+                facts = "; ".join(f"{_human(k)}: {self.fmt_path(k, v)}" for k, v in shown.items())
+                opts = f" {options([_human(str(c)) if isinstance(c, str) else label(c) for c in cands])}?" if cands else ""
                 return [Say(f"{pend.data['question']}" + (f" ({facts})" if facts else "") + opts,
                             fonte={"aop": pend.aop, "pergunta": True})], False
             return [await self.question(cv, cs, pol, f, cands, pend)], False
@@ -697,13 +702,35 @@ class Conversations:
 
     async def result_text(self, cv: str, cs: ConvState, pol: Policies, aop: str, outcome: str,
                           values: dict[str, Any]) -> list[Say]:
-        template = ((pol.get("resultados", aop) or {}).get(outcome))
+        """The outcome's template; when its slots do not resolve (a new version returns another output), the first
+        template of the same outcome, of the AOPs it calls, whose slots all resolve."""
+        results = pol.data.get("resultados") or {}
+        options = [aop] + [a for a in results if a != aop]
+        template, used = None, aop
+        for a in options:
+            t = (results.get(a) or {}).get(outcome)
+            if t is not None and self.resolves(str(t), values):
+                template, used = t, a
+                break
         if template is None:
             return []
-        source = {"politica": pol.owner_of("resultados", aop), "aop": aop, "desfecho": outcome}
+        source = {"politica": pol.owner_of("resultados", used), "aop": aop, "desfecho": outcome,
+                  **({"modelo_de": used} if used != aop else {})}
         if pol.mode("resultados") == "parafrase":
             return [await self.reworded(cv, cs, pol, str(template), values, source, question=None)]
         return [Say(self.fill_values(str(template), values), "literal", source)]
+
+    def resolves(self, template: str, values: dict[str, Any]) -> bool:
+        from .policy import SLOT
+
+        for m in SLOT.finditer(template):
+            head, *rest = m.group(1).split(".")
+            v: Any = values.get(head)
+            for part in rest:
+                v = v.get(part) if isinstance(v, dict) else None
+            if v is None:
+                return False
+        return True
 
     def fill_values(self, template: str, values: dict[str, Any]) -> str:
         vocab = self.st.catalog().vocab

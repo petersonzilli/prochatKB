@@ -102,7 +102,8 @@ PLAN_SCHEMA = schema_object({"texto": _S, "ponto": _SN})
 CANDIDATE_SCHEMA = schema_object({
     "ocorrido": _S, "solucao": _S, "aplicabilidade": _S, "riscos": _S,
     "mudancas": {"type": "array", "items": schema_object({
-        "artefato": _S, "tipo": {"type": "string", "enum": ["skill", "vocabulario", "integracao", "teste", "aop"]},
+        "artefato": _S, "tipo": {"type": "string", "enum": ["skill", "vocabulario", "integracao", "teste", "aop", "resposta",
+                                                         "politica_conversa"]},
         "dono": _SN, "justificativa": _S, "arquivo": _SN,
         "arquivos": nullable({"type": "array", "items": schema_object({"caminho": _S, "conteudo": _S})}),
         "substituir": nullable({"type": "array", "items": schema_object({"de": _S, "para": _S})})})},
@@ -124,12 +125,16 @@ INSTRUCTIONS = {
         "num plano declarado, 'ponto' vem null. Havendo 'erros_anteriores', corrija exatamente esses erros. Numa revisão, "
         "parta do 'plano_anterior' e atenda ao 'pedido'."),
     "candidato": (
-        "A partir da extensão autorizada, do diagnóstico e dos artefatos, redija uma proposta de mudança permanente: o que "
+        "A partir da extensão autorizada (com diagnóstico e artefatos), da recuperação de objetivo de uma conversa (a AOP "
+        "recusada, as alternativas oferecidas e a escolhida: a próxima versão da AOP oferece esse caminho publicado) ou da "
+        "resposta de um atendente (uma resposta aprovada no 'formato' das existentes, com o texto do atendente, as fontes do "
+        "rascunho, 'parafrase' e os trechos que ficam palavra por palavra), redija uma proposta de mudança permanente: o que "
         "ocorreu, a solução, a aplicabilidade, os riscos e uma mudança por artefato. Tipos: 'skill' traz em 'arquivos' "
         "todos os arquivos da nova versão (manifesto, código e testes); 'vocabulario' e 'integracao' trazem 'arquivo' "
         "(caminho do catálogo) e 'substituir' com trechos exatos do texto atual; 'teste' traz 'arquivos' com os casos; "
         "'aop' traz 'substituir' com trechos exatos do texto publicado (a versão sobe sozinha). Donos: engenharia para "
-        "skill e integração; arquiteto para vocabulário, teste e AOP. 'artefato' se escreve 'tipo:nome': "
+        "skill e integração; arquiteto para vocabulário, teste e AOP; política para resposta; canal para política de "
+        "conversa ('resposta' e 'politica_conversa' trazem em 'arquivos' o arquivo novo). 'artefato' se escreve 'tipo:nome': "
         "'skill:cadastros/validar_cnpj', 'vocabulario:Cnpj', 'integracao:cadastros.validar_cnpj', "
         "'teste:cadastros.comum/validar_cliente_pj', 'aop:cadastros.comum/validar_cliente_pj'. 'arquivo' é um caminho "
         "de catálogo de 'textos' (catalogos/...). Casos de teste novos vão em arquivos novos na pasta de casos da AOP "

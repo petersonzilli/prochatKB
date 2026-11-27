@@ -28,7 +28,8 @@ from aopkb.registry.publication import Publisher
 from .studio import CandidateSource, Studio
 
 ORDER = {"skill": 0, "integracao": 1, "roteiro": 1, "vocabulario": 2, "fonte": 2, "guardrail": 2, "supervisao": 2,
-         "teste": 3, "aop": 4}
+         "resposta": 2, "politica_conversa": 2, "teste": 3, "aop": 4}
+FILE_KINDS = ("teste", "resposta", "politica_conversa")  # changes that add whole files
 
 
 def _copy_station(src: Any, dest: Path) -> None:
@@ -55,7 +56,7 @@ def _apply(st: Any, changes: list[dict[str, Any]], skill_branches: dict[str, str
             tag_branch_copy(st.home / "skills", d["ramo"], f"{d['skill']}@{d['versao']}")
         elif "arquivo" in m:
             (st.base / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
-        elif m["tipo"] == "teste":
+        elif m["tipo"] in FILE_KINDS:
             for rel, content in m["arquivos"].items():
                 path = st.base / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -65,6 +66,36 @@ def _apply(st: Any, changes: list[dict[str, Any]], skill_branches: dict[str, str
             (st.drafts / f"{name}.aop").write_text(m["texto"], encoding="utf-8")
             drafts.append(name)
     return drafts
+
+
+def _file_problems(st: Any, changes: list[dict[str, Any]], cat: Any) -> list[str]:
+    """Approved answers cite existing sources and contain their mandatory passages; a conversation policy renders
+    confirmations only with modelo_fixo (catalogs §13)."""
+    import yaml
+
+    out = []
+    for m in changes:
+        for rel, content in (m.get("arquivos") or {}).items() if m["tipo"] in ("resposta", "politica_conversa") else []:
+            try:
+                data = yaml.safe_load(content) or {}
+            except yaml.YAMLError as exc:
+                out.append(f"{rel}: YAML inválido: {exc}")
+                continue
+            if m["tipo"] == "resposta":
+                text = " ".join(str(data.get("texto") or "").split())
+                for t in data.get("trechos_literais") or []:
+                    if " ".join(str(t).split()) not in text:
+                        out.append(f"{rel}: o trecho obrigatório não está no texto: {str(t)[:60]}")
+                for f in data.get("fontes") or []:
+                    if f not in cat.sources:
+                        out.append(f"{rel}: fonte desconhecida: {f}")
+                if data.get("parafrase", "proibida") not in ("permitida", "proibida"):
+                    out.append(f"{rel}: parafrase é permitida ou proibida")
+            else:
+                conf = (data.get("renderizacao") or {}).get("confirmacoes")
+                if conf not in (None, "modelo_fixo"):
+                    out.append(f"{rel}: confirmações só se renderizam com modelo_fixo")
+    return out
 
 
 async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
@@ -85,7 +116,7 @@ async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
             drafts = _apply(tst, p["mudancas"], branches)
             cat = tst.catalog()
             problems = validate_catalog(cat, functions_in_code=tst.functions.names(), skill_exists=tst.skills.exists)
-            report["catalogo"] = problems
+            report["catalogo"] = problems + _file_problems(tst, p["mudancas"], cat)
             for cid, d in branches.items():
                 res = await tst.sandbox.test(f"{d['skill']}@{d['versao']}")
                 report["skills"].append({"pedido": cid, "ok": res.ok, "testes": res.tests})
@@ -188,13 +219,13 @@ async def publish(station: Any, pid: str, actor: Actor) -> list[dict[str, Any]]:
             commit = pub.commit_files([m["arquivo"]], f"{m['tipo']}: {m['artefato']}", user=owner.user or "",
                                       role=owner.role or "", kind=m["tipo"], ref=m["artefato"], proposals=[pid])
             done.append({"artefato": m["artefato"], "commit": commit, "por": owner.user})
-        elif m["tipo"] == "teste":
+        elif m["tipo"] in FILE_KINDS:
             for rel, content in m["arquivos"].items():
                 path = station.base / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding="utf-8")
-            commit = pub.commit_files(list(m["arquivos"]), f"teste: {m['artefato']}", user=owner.user or "",
-                                      role=owner.role or "", kind="teste", ref=m["artefato"], proposals=[pid])
+            commit = pub.commit_files(list(m["arquivos"]), f"{m['tipo']}: {m['artefato']}", user=owner.user or "",
+                                      role=owner.role or "", kind=m["tipo"], ref=m["artefato"], proposals=[pid])
             done.append({"artefato": m["artefato"], "commit": commit, "por": owner.user})
         elif m["tipo"] == "aop":
             name = m["aop"].rsplit("/", 1)[1]

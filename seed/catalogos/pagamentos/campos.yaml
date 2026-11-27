@@ -75,7 +75,7 @@ campos:
     tipo: DataHora
     significado: Data e hora em que o Pix agendado será feito.
     origem: entrada da execução
-    classe: interno
+    classe: sigilo_bancario
   agendamento:
     tipo: AgendamentoPix
     significado: Agendamento de Pix registrado.

@@ -29,7 +29,9 @@ def _spec_view(spec: Any) -> dict[str, Any] | None:
 
 
 REQUIRED = {"skill": ("arquivos",), "teste": ("arquivos",), "aop": ("substituir",),
-            "vocabulario": ("arquivo", "substituir"), "integracao": ("arquivo", "substituir")}
+            "vocabulario": ("arquivo", "substituir"), "integracao": ("arquivo", "substituir"),
+            "resposta": ("arquivos",), "politica_conversa": ()}
+FILE_KINDS = ("teste", "resposta", "politica_conversa")  # changes that add whole files
 
 
 def _checked_changes(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -44,6 +46,8 @@ def _checked_changes(changes: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not art.startswith(f"{kind}:"):
             art = f"{kind}:{art.split(':', 1)[-1]}"
         missing = [f for f in REQUIRED[kind] if not m.get(f)]
+        if kind == "politica_conversa" and not m.get("arquivos") and not (m.get("base") and m.get("substituir")):
+            missing.append("arquivos, ou base e substituir")
         if missing or art == f"{kind}:":
             problems.append(f"mudança {i} ({art}): faltam {', '.join(missing) or 'o nome do artefato'}")
             continue
@@ -83,6 +87,9 @@ class Candidates:
             if c is None:
                 raise AopkbError("sem roteiro de candidato para esta extensão no modo controlado")
             return c
+        return await self._draft_live(context, check_aop)
+
+    async def _draft_live(self, context: dict[str, Any], check_aop: CheckAop | None) -> dict[str, Any]:
         from aopkb.agency.agency import GRAMMAR
         from aopkb.agency.models import LiveAgencyModel
 
@@ -157,6 +164,213 @@ class Candidates:
                 tests[str(f.relative_to(self.st.base))] = f.read_text(encoding="utf-8")
         return {"catalogos": catalogs, "aops": texts, "testes": tests}
 
+    async def _changes(self, pid: str, draft: dict[str, Any], actor: Actor) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """The draft's change set, each with its diff, its owner and the registry's impact; a skill change opens
+        its change request and runs its tests in the sandbox."""
+        draft["mudancas"] = _checked_changes(draft.get("mudancas") or [])
+        from aopkb.skills.changes import ChangeRequests
+
+        crs = ChangeRequests(self.st.trail, self.st.skills, self.st.sandbox)
+        changes: list[dict[str, Any]] = []
+        impact: dict[str, Any] = {}
+        for m in draft["mudancas"]:
+            kind = m["tipo"]
+            entry: dict[str, Any] = {"artefato": m["artefato"], "tipo": kind, "dono": m.get("dono") or OWNER[kind],
+                                     "domain": _domain(m["artefato"]), "justificativa": m.get("justificativa", "")}
+            if kind == "skill":
+                skill = m["artefato"].split(":", 1)[1]
+                cid = crs.create(skill, m["arquivos"], Actor("agente", name="agente"), pid, m.get("justificativa", ""))
+                test = await crs.test(cid, actor)
+                entry.update({"mudanca_id": cid, "diff": crs.diff(cid), "testes_sandbox": test})
+            elif kind in ("vocabulario", "integracao", "fonte", "guardrail", "supervisao", "roteiro"):
+                path = self.st.base / m["arquivo"]
+                old = path.read_text(encoding="utf-8")
+                new = apply_replacements(old, m["substituir"], m["arquivo"])
+                entry.update({"arquivo": m["arquivo"], "novo": new, "diff": unified(old, new, m["arquivo"]),
+                              "domain": m["arquivo"].split("/")[1]})
+                if kind == "vocabulario":
+                    t = m["artefato"].split(":", 1)[1]
+                    impact[m["artefato"]] = self.st.registry.impact("tipo", t, self.st.catalog())
+                if kind == "integracao":
+                    i = m["artefato"].split(":", 1)[1]
+                    impact[m["artefato"]] = self.st.registry.impact("integracao", i, self.st.catalog())
+            elif kind in FILE_KINDS:
+                if kind == "politica_conversa" and m.get("base"):
+                    # the policy's next version: the published file with the replacements, at the next version's path
+                    old_text = (self.st.base / m["base"]).read_text(encoding="utf-8")
+                    v = int((yaml.safe_load(old_text) or {}).get("versao", 1))
+                    new_text = apply_replacements(old_text, m["substituir"], m["base"]).replace(f"versao: {v}", f"versao: {v + 1}", 1)
+                    m = {**m, "arquivos": {m["base"].replace(f".v{v}.yaml", f".v{v + 1}.yaml"): new_text}}
+                files = {}
+                diffs = []
+                for rel, content in m["arquivos"].items():
+                    prev = m.get("base") if kind == "politica_conversa" else None
+                    old = (self.st.base / (prev or rel)).read_text(encoding="utf-8") if (self.st.base / (prev or rel)).exists() else ""
+                    files[rel] = content
+                    diffs.append(unified(old, content, rel))
+                entry.update({"arquivos": files, "diff": "".join(diffs)})
+                if kind != "teste":
+                    owner = next((yaml.safe_load(c).get("dono") for c in files.values() if c.strip()), None)
+                    entry["domain"] = str(owner).split("/", 1)[0] if owner else _domain(m["artefato"])
+            elif kind == "aop":
+                aop = m["artefato"].split(":", 1)[1]
+                v = self.st.registry.latest(aop)
+                row = self.st.registry.row(aop, v)
+                if row is None:
+                    raise AopkbError(f"AOP não publicada: {aop}")
+                old = row["text"]
+                new = apply_replacements(old, m["substituir"], aop).replace(f"versao: {v}", f"versao: {v + 1}", 1)
+                entry.update({"aop": aop, "versao": v + 1, "texto": new, "diff": unified(old, new, f"{aop}.v{v + 1}")})
+                impact[m["artefato"]] = {"aops": [f"{d['aop']}.v{d['version']}" for d in self.st.registry.dependents(aop, v)]}
+            else:
+                raise AopkbError(f"tipo de mudança desconhecido: {kind}")
+            changes.append(entry)
+        return changes, impact
+
+    # -- from conversations (learning §3: goal recoveries and attendant answers) -----------------------------------
+    async def generate_from_conversation(self, cv: str, actor: Actor, check_aop: CheckAop | None = None) -> list[str]:
+        """One candidate per goal recovery the customer resolved by choosing an alternative (procedural: the
+        refused AOP's next version) and per attendant answer (an approved answer). Origins already served by a
+        proposal are skipped."""
+        if actor.role != "operador":
+            raise Refused("gerar um candidato pede o papel operador", "papel")
+        trail = self.st.trail
+        if trail.conversation_row(cv) is None:
+            raise AopkbError(f"conversa não encontrada: {cv}")
+        events = trail.conversation_events(cv)
+        started = next(e for e in events if e.type == "conversation_started")
+        mode = started.data.get("modo", "ao_vivo")
+        served = {(o.get("conversa"), o.get("evento")) for p in Proposals(self.st).list() for o in p["origens"]}
+        pids: list[str] = []
+        for off in [e for e in events if e.type == "goal_recovery_offered" and e.data.get("opcoes")]:
+            chosen = next((e for e in events if e.type == "goal_recovery_chosen"
+                           and e.data.get("execucao") == off.data.get("execucao")), None)
+            if (cv, off.event_id) in served or chosen is None:
+                continue
+            aop = off.data["aop"]
+            v = self.st.registry.latest(aop)
+            row = self.st.registry.row(aop, v) if v else None
+            context = {"tipo": "recuperacao", "aop": aop, "desfecho": off.data["desfecho"], "escolhida": chosen.data.get("opcao"),
+                       "opcoes": [{"n": o["n"], "rotulo": o["rotulo"], "justificativa": o.get("justificativa"),
+                                   "chamadas": [{"aop": c["aop"], "entradas": sorted(c["entradas"])} for c in o["chamadas"]]}
+                                  for o in off.data["opcoes"]],
+                       "textos": self._texts_for(aop, row["text"] if row else "")}
+            draft = await self._draft_conversation(context, mode, check_aop)
+            pids.append(await self._open(draft, actor, mode, aop=aop, version=v, origins=[
+                {"tipo": "recuperacao", "conversa": cv, "evento": off.event_id, "execucao": off.data["execucao"],
+                 "aop": aop, "versao": v, "escolha": chosen.event_id}], conversation=cv))
+        for msg in [e for e in events if e.type == "attendant_message" and e.data.get("execucao")]:
+            if (cv, msg.event_id) in served:
+                continue
+            values = self._run_values(msg.data["execucao"])
+            rascunho = values.get("rascunho") or {}
+            context = {"tipo": "resposta_atendente", "pergunta": str(values.get("pergunta") or ""),
+                       "texto_atendente": msg.data.get("texto", ""), "uso_do_rascunho": msg.data.get("uso_do_rascunho") or "",
+                       "rascunho": rascunho.get("texto"), "fontes": ", ".join(rascunho.get("fontes") or []),
+                       "formato": self._answer_example()}
+            draft = await self._draft_conversation(context, mode, check_aop)
+            pids.append(await self._open(draft, actor, mode, aop=None, version=None, origins=[
+                {"tipo": "atendimento", "conversa": cv, "evento": msg.event_id, "execucao": msg.data["execucao"]}],
+                conversation=cv))
+        return pids
+
+    async def generate_from_analysis(self, since: str | None, actor: Actor) -> list[str]:
+        """Periodic analysis of conversations (learning §3, §12): a choice the customer answered by describing it
+        instead of picking an option is a clarification; for each field with clarifications, a conversational
+        candidate shows more distinguishing details in the channel policy. A field already served is skipped."""
+        if actor.role != "operador":
+            raise Refused("gerar um candidato pede o papel operador", "papel")
+        from aopkb.conversation.policy import Policies
+
+        found: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        modes: dict[str, str] = {}
+        for row in self.st.trail.conversations():
+            if since and row["at"] < since:
+                continue
+            cv = row["conversation_id"]
+            for e in self.st.trail.conversation_events(cv):
+                if e.type == "conversation_started":
+                    modes[cv] = e.data.get("modo", "ao_vivo")
+                pend = e.data.get("pendencia") or {}
+                if e.type == "dialogue_routed" and pend.get("tipo") == "escolha" and e.data.get("ato") == "resposta_pendente" \
+                        and any(v.get("texto") and v.get("opcao") is None for v in e.data.get("valores") or []):
+                    found.setdefault((row["channel"], str(pend.get("campo"))), []).append(
+                        {"conversa": cv, "evento": e.event_id, "aop": pend.get("aop")})
+        served = {(o.get("canal"), o.get("campo")) for p in Proposals(self.st).list() for o in p["origens"]
+                  if o.get("tipo") == "esclarecimentos" and p["estado"] not in ("recusada",)}
+        pids = []
+        for (channel, f), hits in sorted(found.items()):
+            if (channel, f) in served:
+                continue
+            pol = Policies(self.st.base, channel)
+            name = next((n for n in pol.all if f in (pol.all[n][-1][2].get("desambiguacao") or {})), None)
+            if name is None:
+                continue
+            version, path, data = pol.all[name][-1]
+            context = {"tipo": "esclarecimento", "canal": channel, "campo": f, "politica": name, "ocorrencias": len(hits),
+                       "conversas": sorted({h["conversa"] for h in hits}), "mostrar_atual": (data["desambiguacao"][f] or {}).get("mostrar"),
+                       "arquivo": str(path.relative_to(self.st.base)), "texto_politica": path.read_text(encoding="utf-8")}
+            mode = modes.get(hits[0]["conversa"], "ao_vivo")
+            draft = await self._draft_conversation(context, mode, None)
+            pid = await self._open(draft, actor, mode, aop=None, version=None, origins=[
+                {"tipo": "esclarecimentos", "canal": channel, "campo": f, "politica": f"{name}.v{version}", "ocorrencias": len(hits),
+                 "conversas": context["conversas"], "eventos": [h["evento"] for h in hits]}], learning="conversacional")
+            pids.append(pid)
+        return pids
+
+    def _texts_for(self, aop: str, text: str) -> dict[str, Any]:
+        domain = aop.split(".", 1)[0]
+        catalogs = {}
+        for fname in ("campos.yaml", "integracoes.yaml"):
+            rel = f"catalogos/{domain}/{fname}"
+            if (self.st.base / rel).exists():
+                catalogs[rel] = (self.st.base / rel).read_text(encoding="utf-8")
+        return {"aops": {aop: text}, "catalogos": catalogs}
+
+    def _answer_example(self) -> str:
+        found = sorted((self.st.base / "respostas").glob("**/*.yaml"))
+        return found[0].read_text(encoding="utf-8") if found else ""
+
+    def _run_values(self, run_id: str) -> dict[str, Any]:
+        events = self.st.trail.events(run_id)
+        root = next(e for e in events if e.type == "call_started" and not e.data.get("parent_call"))
+        values = {k: v["v"] for k, v in root.data["inputs"].items()}
+        for e in events:
+            if e.type == "step_finished" and e.call_id == root.call_id:
+                values.update({k: v["v"] for k, v in (e.data.get("writes") or {}).items()})
+        return values
+
+    async def _draft_conversation(self, context: dict[str, Any], mode: str, check_aop: CheckAop | None) -> dict[str, Any]:
+        if mode == "controlado":
+            path = self.st.home / "controlado" / "aprendizado.yaml"
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+            for c in data.get("candidatos_conversa", []):
+                if all(context.get(k) == v for k, v in (c.get("quando") or {}).items()):
+                    from aopkb.agency.models import _fill
+
+                    env = {k: str(v) for k, v in context.items() if isinstance(v, str | int)}
+                    return _fill(dict(c), env)
+            raise AopkbError(f"sem roteiro de candidato para {context.get('tipo')} no modo controlado")
+        return await self._draft_live(context, check_aop)
+
+    async def _open(self, draft: dict[str, Any], actor: Actor, mode: str, *, aop: str | None, version: int | None,
+                    origins: list[dict[str, Any]], conversation: str | None = None, learning: str = "procedimental") -> str:
+        seq = self.st.trail.next_seq("propostas")
+        pid = f"P-{seq:04d}"
+        changes, impact = await self._changes(pid, draft, actor)
+        agent = {"kind": "agente", "gerado_por": actor.to_obj(), "modelo": "deterministico" if mode == "controlado" else "agente"}
+        data = {"dominio_de_aprendizado": learning, "aop": aop, "versao": version, "passo": None, "linha": None,
+                "origens": origins, "ocorrido": str(draft.get("ocorrido", "")).strip(),
+                "solucao": str(draft.get("solucao", "")).strip(), "aplicabilidade": str(draft.get("aplicabilidade", "")).strip(),
+                "riscos": str(draft.get("riscos", "")).strip(), "mudancas": changes,
+                "testes": [rel for c in changes if c["tipo"] == "teste" for rel in c["arquivos"]], "impacto": impact,
+                "autor": agent, "evidencias": []}
+        self.st.trail.insert("propostas", {"proposta_id": pid, "seq": seq, "at": utcnow(), "data": jsonutil.dumps(data)})
+        Proposals(self.st)._event(pid, "estado", Actor("agente"), {"para": "aberta"})
+        self.st.trail.append(Event("learning_event_captured", run_id=None, conversation_id=conversation, actor=actor.to_obj(),
+                                   data={"proposta": pid, "origem": origins[0]["tipo"]}))
+        return pid
+
     async def generate_from_run(self, run_id: str, call_id: str, actor: Actor, check_aop: CheckAop | None = None) -> str:
         if actor.role != "operador":
             raise Refused("gerar um candidato pede o papel operador", "papel")
@@ -189,55 +403,9 @@ class Candidates:
         draft = await self._draft(context, self.st.trail.run_row(run_id)["data_mode"], check_aop)
         agent = {"kind": "agente", "gerado_por": actor.to_obj(), "modelo": "deterministico" if
                  self.st.trail.run_row(run_id)["data_mode"] == "controlado" else "agente"}
-        changes, impact = [], {}
-        from aopkb.skills.changes import ChangeRequests
-
-        crs = ChangeRequests(self.st.trail, self.st.skills, self.st.sandbox)
         seq = self.st.trail.next_seq("propostas")
         pid = f"P-{seq:04d}"
-        draft["mudancas"] = _checked_changes(draft.get("mudancas") or [])
-        for m in draft["mudancas"]:
-            kind = m["tipo"]
-            entry: dict[str, Any] = {"artefato": m["artefato"], "tipo": kind, "dono": m.get("dono") or OWNER[kind],
-                                     "domain": _domain(m["artefato"]), "justificativa": m.get("justificativa", "")}
-            if kind == "skill":
-                skill = m["artefato"].split(":", 1)[1]
-                cid = crs.create(skill, m["arquivos"], Actor("agente", name="agente"), pid, m.get("justificativa", ""))
-                test = await crs.test(cid, actor)
-                entry.update({"mudanca_id": cid, "diff": crs.diff(cid), "testes_sandbox": test})
-            elif kind in ("vocabulario", "integracao", "fonte", "guardrail", "supervisao", "roteiro"):
-                path = self.st.base / m["arquivo"]
-                old = path.read_text(encoding="utf-8")
-                new = apply_replacements(old, m["substituir"], m["arquivo"])
-                entry.update({"arquivo": m["arquivo"], "novo": new, "diff": unified(old, new, m["arquivo"]),
-                              "domain": m["arquivo"].split("/")[1]})
-                if kind == "vocabulario":
-                    t = m["artefato"].split(":", 1)[1]
-                    impact[m["artefato"]] = self.st.registry.impact("tipo", t, self.st.catalog())
-                if kind == "integracao":
-                    i = m["artefato"].split(":", 1)[1]
-                    impact[m["artefato"]] = self.st.registry.impact("integracao", i, self.st.catalog())
-            elif kind == "teste":
-                files = {}
-                diffs = []
-                for rel, content in m["arquivos"].items():
-                    old = (self.st.base / rel).read_text(encoding="utf-8") if (self.st.base / rel).exists() else ""
-                    files[rel] = content
-                    diffs.append(unified(old, content, rel))
-                entry.update({"arquivos": files, "diff": "".join(diffs)})
-            elif kind == "aop":
-                aop = m["artefato"].split(":", 1)[1]
-                v = self.st.registry.latest(aop)
-                row = self.st.registry.row(aop, v)
-                if row is None:
-                    raise AopkbError(f"AOP não publicada: {aop}")
-                old = row["text"]
-                new = apply_replacements(old, m["substituir"], aop).replace(f"versao: {v}", f"versao: {v + 1}", 1)
-                entry.update({"aop": aop, "versao": v + 1, "texto": new, "diff": unified(old, new, f"{aop}.v{v + 1}")})
-                impact[m["artefato"]] = {"aops": [f"{d['aop']}.v{d['version']}" for d in self.st.registry.dependents(aop, v)]}
-            else:
-                raise AopkbError(f"tipo de mudança desconhecido: {kind}")
-            changes.append(entry)
+        changes, impact = await self._changes(pid, draft, actor)
         data = {
             "dominio_de_aprendizado": "procedimental", "aop": gap.data.get("integration") and splice_call.data["aop"],
             "versao": splice_call.data.get("version"), "passo": ext.step_id, "linha": ext.line,
@@ -263,7 +431,7 @@ def _domain(artifact: str) -> str:
     kind, _, name = artifact.partition(":")
     if kind == "skill":
         return name.split("/", 1)[0]
-    if kind in ("aop", "teste"):
+    if kind in ("aop", "teste", "resposta"):
         return name.split(".", 1)[0]
     return "cadastros" if kind in ("vocabulario", "integracao") else ""
 

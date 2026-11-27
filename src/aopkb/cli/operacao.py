@@ -199,6 +199,31 @@ def _after_act(c: Any, run_id: str, act_event: Any = None, follow: bool = False,
 # --- registration --------------------------------------------------------------------------------------
 
 
+def _audit_conversation(st: Any, cv: str, as_json: bool) -> None:
+    """A conversation's events in order, then each instance it started with its outcome."""
+    if st.trail.conversation_row(cv) is None:
+        fail(f"conversa não encontrada: {cv}")
+    events = st.trail.conversation_events(cv)
+    runs = st.trail.conversation_runs(cv)
+    out = {"conversa": cv, "eventos": [{"evento": e.event_id, "tipo": e.type, "em": e.at, "ator": e.actor, "dados": e.data,
+                                         "evidencias": e.evidence} for e in events],
+           "instancias": [{"execucao": r["run_id"], "aop": r["aop"], "versao": r["version"],
+                           "estado": history.run_state(st.trail.events(r["run_id"])),
+                           "desfecho": next((e.data.get("outcome") for e in st.trail.events(r["run_id"]) if e.type == "run_finished"), None)}
+                          for r in runs]}
+    if as_json:
+        return out_json(out)
+    typer.echo(f"Conversa {cv}: {len(events)} eventos · {len(runs)} instâncias")
+    for e in out["eventos"]:
+        d = e["dados"]
+        brief = d.get("texto") or d.get("ato") or d.get("acao") or d.get("para") or ""
+        extra = {k: v for k, v in d.items() if k in ("aop", "execucao", "desfecho", "entregue", "valido", "opcao", "resultado")}
+        typer.echo(f"{e['evento']:>5} {show_time(e['em'])} {e['tipo']:26s} {brief} {extra if extra else ''}".rstrip())
+    typer.echo("Instâncias:")
+    for r in out["instancias"]:
+        typer.echo(f"  {r['execucao']} · {r['aop']}.v{r['versao']} · {r['estado']}" + (f" · {r['desfecho']}" if r["desfecho"] else ""))
+
+
 def register(app: typer.Typer) -> None:
     execucao = typer.Typer(no_args_is_help=True, help="Execuções.")
     proposta = typer.Typer(no_args_is_help=True, help="Propostas de aprendizado.")
@@ -444,13 +469,18 @@ def register(app: typer.Typer) -> None:
     # -- audit ---------------------------------------------------------------------------------------
     @app.command()
     @guard
-    def auditar(run_id: str, trilha: bool = typer.Option(False, "--trilha"), chamada: str = typer.Option(None, "--chamada"),
+    def auditar(run_id: str = typer.Argument(None), conversa: str = typer.Option(None, "--conversa"),
+                trilha: bool = typer.Option(False, "--trilha"), chamada: str = typer.Option(None, "--chamada"),
                 classe: str = typer.Option(None, "--classe"), revisoes: bool = typer.Option(False, "--revisoes"),
                 agencia: bool = typer.Option(False, "--agencia"), evidencia: str = typer.Option(None, "--evidencia"),
                 papel: str = PAPEL, json_: bool = JSON) -> None:
-        """Auditoria de uma execução: só lê a trilha e as evidências."""
+        """Auditoria de uma execução, ou de uma conversa com --conversa: só lê a trilha e as evidências."""
         c = ctx(papel)
         st = c.st
+        if conversa:
+            return _audit_conversation(st, conversa, json_)
+        if not run_id:
+            fail("informe a execução, ou --conversa <CV>")
         if evidencia:
             row = st.trail.evidence_row(evidencia)
             if row is None:

@@ -252,13 +252,19 @@ def register(app: typer.Typer) -> None:
 
         from .operacao import _print_proposal
         c = ctx(papel, roles=("operador",), act="gerar proposta")
-        if conversa:
-            fail("candidatos de conversa chegam na fase 1c")
-        if not (execucao and chamada):
-            fail("informe --execucao e --chamada")
         from aopkb.studio.studio import Studio
 
-        pid = asyncio.run(Candidates(c.st).generate_from_run(execucao, chamada, c.actor, check_aop=Studio(c.st).check_text))
+        check = Studio(c.st).check_text
+        if conversa:
+            pids = asyncio.run(Candidates(c.st).generate_from_conversation(conversa, c.actor, check_aop=check))  # type: ignore[arg-type]
+            if not pids:
+                typer.echo(f"{conversa} não tem recuperação de objetivo nem resposta de atendente sem proposta.")
+            for pid in pids:
+                _print_proposal(Proposals(c.st).get(pid))
+            return
+        if not (execucao and chamada):
+            fail("informe --execucao e --chamada, ou --conversa")
+        pid = asyncio.run(Candidates(c.st).generate_from_run(execucao, chamada, c.actor, check_aop=check))  # type: ignore[arg-type]
         _print_proposal(Proposals(c.st).get(pid))
 
     @proposta.command("editar")
@@ -344,10 +350,19 @@ def register(app: typer.Typer) -> None:
                 if e.type in ("answer_accepted", "gap_detected", "local_adjustment"):
                     groups.setdefault((run["aop"], e.line, e.type), []).append(run["run_id"])
         recurring = {k: v for k, v in groups.items() if len(v) >= 2}
-        if not recurring:
-            typer.echo("Nenhum padrão recorrente desde a data.")
         for (aop, line, kind), runs in sorted(recurring.items(), key=lambda x: -len(x[1])):
             typer.echo(f"{aop} · linha {line} · {kind} · {len(runs)} ocorrências ({', '.join(sorted(set(runs))[:5])})")
+        pids = []
+        if c.actor and c.actor.role == "operador":
+            from aopkb.learning.candidates import Candidates
+            from aopkb.learning.proposals import Proposals
+
+            from .operacao import _print_proposal
+            pids = asyncio.run(Candidates(c.st).generate_from_analysis(desde, c.actor))
+            for pid in pids:
+                _print_proposal(Proposals(c.st).get(pid))
+        if not recurring and not pids:
+            typer.echo("Nenhum padrão recorrente desde a data.")
 
     @app.command()
     @guard

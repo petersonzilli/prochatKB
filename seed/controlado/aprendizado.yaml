@@ -129,3 +129,111 @@ candidatos:
             para: "descricao: Valida o CNPJ informado, numérico ou alfanumérico, consulta a situação cadastral na Receita e devolve o cliente conferido."
           - de: "  # Normalizar o CNPJ informado e conferir os dígitos verificadores."
             para: "  # Normalizar o CNPJ informado (numérico ou alfanumérico) e conferir os dígitos verificadores."
+
+# Candidatos roteirizados de conversas (modo controlado): recuperação de objetivo e resposta do atendente.
+candidatos_conversa:
+  - quando: {tipo: recuperacao, aop: pagamentos.pix/enviar_pix, desfecho: limite_excedido}
+    ocorrido: >
+      Um Pix pedido à noite passou do limite do período e o enviar_pix v1 terminou em limite_excedido. A recuperação de
+      objetivo ofereceu alternativas publicadas para o canal e o cliente escolheu uma delas.
+    solucao: >
+      Na versão 2, quando o valor passa do limite do horário, a AOP pergunta ao solicitante como seguir e agenda o valor
+      inteiro para o início do próximo período chamando agendar_pix, ou cancela. O limite nunca é contornado.
+    aplicabilidade: >
+      Vale para todo Pix acima do limite do horário, nos dois harnesses. Não vale para saldo insuficiente nem para
+      destinatário não encontrado. Pedir um novo limite noturno pede que Contas compartilhe a AOP e o campo novo_limite.
+    riscos: >
+      As saídas passam a ser condicionais (comprovante_pix ou agendamento): a versão 2 é incompatível e nenhum chamador
+      a fixa sem homologação.
+    mudancas:
+      - artefato: "aop:pagamentos.pix/enviar_pix"
+        tipo: aop
+        dono: arquiteto
+        justificativa: A recusa por limite vira um caminho publicado que oferece o agendamento sem contornar o limite.
+        substituir:
+          - de: "saidas: comprovante_pix\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa)\n"
+            para: "saidas: nenhuma\nsaidas_condicionais: comprovante_pix, agendamento\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa), fora_do_limite (recusa)\n"
+          - de: "limites:\n  tempo_maquina: 3min\n  espera_humana: 10min\n"
+            para: "limites:\n  tempo_maquina: 8min\n  espera_humana: 40min\n"
+          - de: "  se nao limite.dentro_do_limite:\n    encerrar como limite_excedido\n"
+            para: |2
+                se nao limite.dentro_do_limite:
+                  # Oferecer as alternativas permitidas pela política de Pix, sem contornar o limite.
+                  solicitar a solicitante:
+                    pergunta: "Esse valor passa do limite para este horário. Como prefere seguir?"
+                    mostrar: limite.disponivel_agora, limite.proximo_periodo_inicio
+                    campos: alternativa_limite
+                    prazo: 10min
+                    ao_expirar: encerrar como limite_excedido
+
+                  escolher conforme alternativa_limite:
+                    quando agendar_tudo:
+                      agendamento = chamar pagamentos.pix/agendar_pix.v1 com cliente_id = cliente_id, conta_origem = conta_origem, destinatario_informado = destinatario_informado, valor = valor, quando = limite.proximo_periodo_inicio
+                      devolver agendamento
+                    quando cancelar:
+                      encerrar como cancelado
+                    outro:
+                      encerrar como limite_excedido
+      - artefato: "vocabulario:AlternativaLimite"
+        tipo: vocabulario
+        dono: arquiteto
+        arquivo: catalogos/pagamentos/campos.yaml
+        justificativa: O campo da escolha do solicitante quando o valor passa do limite do horário.
+        substituir:
+          - de: "campos:\n  destinatario_informado:"
+            para: "  AlternativaLimite:\n    enum: [agendar_tudo, cancelar]\ncampos:\n  alternativa_limite:\n    tipo: AlternativaLimite\n    significado: Como o solicitante quer seguir quando o valor passa do limite do horário.\n    origem: solicitante\n    classe: interno\n  destinatario_informado:"
+  - quando: {tipo: resposta_atendente}
+    ocorrido: >
+      O cliente perguntou "{pergunta}" e não havia resposta aprovada. O atendente revisou o rascunho com fontes
+      ({uso_do_rascunho}) e respondeu.
+    solucao: >
+      A resposta revisada do atendente vira uma resposta aprovada, com as fontes do rascunho, que pode ser reformulada
+      dentro dos limites e mantém palavra por palavra a regra sobre o mecanismo de devolução do Pix.
+    aplicabilidade: >
+      Vale para perguntas sobre Pix enviado por engano em todos os canais. Não cobre fraude nem falha operacional, que
+      seguem o mecanismo especial de devolução.
+    riscos: >
+      O texto segue o regulamento do Pix vigente; uma mudança do regulamento pede uma nova versão.
+    mudancas:
+      - artefato: "resposta:atendimento.pix_enviado_por_engano"
+        tipo: resposta
+        dono: politica
+        justificativa: Resposta do atendente revisada, com fontes, para todos os canais.
+        arquivos:
+          respostas/atendimento/pix_enviado_por_engano.v1.yaml: |
+            resposta: atendimento.pix_enviado_por_engano
+            versao: 1
+            pergunta_canonica: Se eu fizer um Pix errado, consigo o dinheiro de volta?
+            variacoes:
+              - "{pergunta}"
+              - Mandei Pix para a pessoa errada, como recupero?
+              - Pix errado tem devolução?
+            texto: "{texto_atendente}"
+            fontes: [{fontes}]
+            classe: publico
+            canais: [conversa, processo]
+            vigencia: {de: 2026-12-01}
+            parafrase: permitida
+            trechos_literais:
+              - O mecanismo especial de devolução do Pix vale para fraude ou falha operacional, não para engano de quem enviou.
+            dono: atendimento/politica
+  - quando: {tipo: esclarecimento, canal: chat, campo: destinatario}
+    ocorrido: >
+      Ao escolher o destinatário entre contatos com nomes parecidos, o cliente precisou descrever qual era (por exemplo,
+      pela grafia do nome): as opções mostravam só o nome de exibição. Ocorrências no período: {ocorrencias}.
+    solucao: >
+      A desambiguação do destinatário passa a mostrar também a chave mascarada, a instituição e a data da última
+      transferência, que distinguem contatos de nomes parecidos.
+    aplicabilidade: >
+      Vale para a escolha do destinatário no canal de chat. A AOP de Pix não muda; a política só decide o que se mostra.
+    riscos: >
+      A chave aparece sempre mascarada; nenhum dado novo é pedido ao cliente.
+    mudancas:
+      - artefato: "politica_conversa:chat.pix"
+        tipo: politica_conversa
+        dono: canal
+        justificativa: Mostrar o que distingue contatos de nomes parecidos.
+        base: politicas_conversa/chat/pix.v1.yaml
+        substituir:
+          - de: "  destinatario: {mostrar: [nome_exibicao]}"
+            para: "  destinatario: {mostrar: [nome_exibicao, chave_mascarada, instituicao, ultima_transferencia]}"

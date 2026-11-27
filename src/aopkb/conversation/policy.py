@@ -112,7 +112,7 @@ def label(value: Any, show: list[str] | None = None) -> str:
     """How a record is named in a dialogue: the attributes the policy shows, or its usual name."""
     if isinstance(value, dict):
         if show:
-            parts = [fmt(value.get(s), None, None) for s in show if value.get(s) not in (None, "")]
+            parts = [_attr(value.get(s)) for s in show if value.get(s) not in (None, "")]
             if parts:
                 head, rest = parts[0], parts[1:]
                 return head + (f" ({', '.join(rest)})" if rest else "")
@@ -120,6 +120,16 @@ def label(value: Any, show: list[str] | None = None) -> str:
             if value.get(k):
                 return str(value[k])
         return ", ".join(f"{k}: {v}" for k, v in value.items())
+    return fmt(value, None, None)
+
+
+def _attr(value: Any) -> str:
+    """An attribute shown in an option: ISO dates and times written the Brazilian way."""
+    text = str(value)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return fmt(text, None, "data")
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}T[\d:.+-]+", text):
+        return fmt(text, None, "data_hora")
     return fmt(value, None, None)
 
 

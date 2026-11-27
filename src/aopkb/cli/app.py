@@ -43,6 +43,9 @@ operacao.register(app)
 from . import agencia  # noqa: E402
 
 agencia.register(app)
+from . import conversa  # noqa: E402
+
+conversa.register(app)
 
 PAPEL = typer.Option(None, "--papel", help="Papel ativo entre os papéis do usuário.")
 JSON = typer.Option(False, "--json", help="Saída em JSON.")
