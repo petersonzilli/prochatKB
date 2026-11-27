@@ -272,6 +272,46 @@ class Harness:
             raise AopkbError("nenhuma chamada aguarda o navegador")
         return [self.record(run_id, "assistance_finished", actor, it, {}) for it in items]
 
+    # -- agency acts (process-harness §7) ----------------------------------------------------------
+    def authorize(self, run_id: str, call_id: str, actor: Actor, justification: str, agreement: str | None = None,
+                  refuse: bool = False) -> Event:
+        items = self.open_items(run_id, call_id, "authorize")
+        if not items:
+            raise self.refuse(run_id, actor, "autorizar plano", f"não há plano aguardando autorização em {call_id}", call_id)
+        item = items[0]
+        roles = item.data.get("roles") or []
+        if actor.role not in roles:
+            raise self.refuse(run_id, actor, "autorizar plano",
+                              f"a alçada {item.data.get('alcada')} pede {' + '.join(roles)}; o papel ativo é {actor.role}",
+                              item.call_id)
+        if not justification.strip():
+            raise AopkbError("a justificativa é obrigatória")
+        mine = [e for e in self.station.trail.events(run_id) if e.type == "authorization_granted" and e.call_id == item.call_id
+                and e.step_id == item.step_id and (e.event_id or 0) > (item.event_id or 0) and (e.actor or {}).get("user") == actor.user]
+        if mine and not refuse:
+            raise self.refuse(run_id, actor, "autorizar plano", "a mesma pessoa não autoriza duas vezes", item.call_id)
+        return self.record(run_id, "authorization_refused" if refuse else "authorization_granted", actor, item,
+                           {"justificativa": justification, "acordo": agreement, "revisao": item.data.get("revisao"),
+                            "alcada": item.data.get("alcada")})
+
+    def request_revision(self, run_id: str, call_id: str, actor: Actor, request: str) -> Event:
+        items = self.open_items(run_id, call_id, "authorize")
+        if not items:
+            raise AopkbError(f"não há plano aguardando autorização em {call_id}")
+        if not request.strip():
+            raise AopkbError("descreva o pedido de revisão")
+        return self.record(run_id, "plan_revision_requested", actor, items[0], {"pedido": request,
+                                                                                "revisao": items[0].data.get("revisao")})
+
+    def diagnose_gap(self, run_id: str, call_id: str, actor: Actor, guidance: str | None) -> Event:
+        items = self.open_items(run_id, call_id, "pause") + self.open_items(run_id, call_id, "interrupt")
+        if not items:
+            raise AopkbError(f"não há chamada pausada ou aguardando resposta em {call_id}")
+        paused = [i for i in items if i.data.get("class") != "violacao_de_controle"]
+        if not paused:
+            raise self.refuse(run_id, actor, "diagnosticar lacuna", "uma violação de controle nunca vai para a agência", call_id)
+        return self.record(run_id, "gap_diagnosis_requested", actor, paused[0], {"orientacao": guidance})
+
     def change_mode(self, run_id: str, mode: str, actor: Actor) -> Event:
         run = self.station.trail.run_row(run_id)
         events = self.station.trail.events(run_id)

@@ -91,6 +91,8 @@ class Controlado:
     # -- entry -------------------------------------------------------------------------
     def handle(self, integration: str, resource: str, writes: bool, inputs: dict[str, Any], key: str) -> Reply:
         switches = self.switches()
+        if switches.get(f"permissao:{resource}"):
+            return Reply("falha", reason=f"o usuário de serviço não tem permissão em {resource}", error_kind="permissao")
         if switches.get(resource):
             if writes:
                 # accepts the write and drops the response: exercises uncertain results

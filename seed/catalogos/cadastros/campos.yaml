@@ -21,7 +21,7 @@ tipos:
   FichaReceita:
     registro:
       encontrado: Logico
-      cnpj: Cnpj?
+      cnpj: Texto?                    # como a Receita o mostra
       razao_social: Texto?
       natureza_juridica: Texto?
       natureza_descricao: Texto?

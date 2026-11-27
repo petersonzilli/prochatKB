@@ -147,6 +147,11 @@ passos:
 
 def test_s1a_04_compatible_version_homologated_per_caller(st: Any) -> None:
     studio = Studio(st)
+    import hashlib
+
+    pair = "|".join(sorted(["cadastros.pj/chamador_compativel", "cadastros.pj/chamador_fixo"]))
+    studio.distinct("quase-" + hashlib.sha256(pair.encode()).hexdigest()[:8],
+                    "Um chamador fixa a versão e o outro segue as compatíveis: o teste precisa dos dois.", ARQ)
     for name, nome, ver in (("chamador_compativel", "Chamador compatível", "v1+"), ("chamador_fixo", "Chamador fixo", "v1")):
         (st.drafts / f"{name}.aop").write_text(CALLER.format(name=name, nome=nome, ver=ver))
         run(studio.publish(name, ARQ))
@@ -422,8 +427,30 @@ def test_s1a_01_draft_from_instructions_asks_then_corrects(st: Any, tmp_path: Pa
     from aopkb.adapters.model import ModelPort
     from aopkb.core.ports import Observation
 
-    good = (st.drafts / "consultar_saldo.aop").read_text().replace("contas.saldos/consultar_saldo", "contas.saldos/saldo_rapido") \
-        .replace("Consultar saldo", "Saldo rápido").replace("tentativas: 2", "tentativas: 1")
+    good = """aop: pagamentos.pix/conferir_saldo_para_pix
+versao: 1
+nome: Conferir saldo para Pix
+descricao: Confere se a conta de origem tem saldo para o valor pedido antes de oferecer a transferência.
+entradas: conta_origem, valor
+saidas: saldo
+desfechos: sem_saldo_para_pix (recusa)
+recursos: simbanco.contas
+limites:
+  tempo_maquina: 1min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  saldo = executar contas.consultar_saldo:
+    com: conta = conta_origem
+    tentativas: 2
+    prazo: 10s
+
+  se saldo.disponivel < valor:
+    encerrar como sem_saldo_para_pix
+
+  devolver saldo
+"""
     broken = good.replace("devolver saldo", "devolver saldo_errado")
     calls: list[dict[str, Any]] = []
 
@@ -438,9 +465,9 @@ def test_s1a_01_draft_from_instructions_asks_then_corrects(st: Any, tmp_path: Pa
 
     st.model_port = lambda: Scripted(st.catalog(), lambda n: None, None)  # type: ignore[method-assign]
     studio = Studio(st)
-    out = run(studio.draft_from_instructions("Informe o saldo de uma conta.", "contas.saldos", "saldo_rapido", [], ARQ))
+    out = run(studio.draft_from_instructions("Confira o saldo antes do Pix.", "pagamentos.pix", "conferir_saldo_para_pix", [], ARQ))
     assert out["perguntas"] and out["rascunho"] is None
-    out = run(studio.draft_from_instructions("Informe o saldo de uma conta.", "contas.saldos", "saldo_rapido",
+    out = run(studio.draft_from_instructions("Confira o saldo antes do Pix.", "pagamentos.pix", "conferir_saldo_para_pix",
                                              ["A conta escolhida pelo cliente."], ARQ))
     assert out["compila"], out["erros"]
     assert "C204" in calls[-1]["erros"] or "C101" in calls[-1]["erros"] or "C203" in calls[-1]["erros"]

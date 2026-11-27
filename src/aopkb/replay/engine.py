@@ -22,6 +22,7 @@ OPENINGS = ("interrupt_opened", "confirmation_requested", "step_paused", "assist
 ACTS = ("answer_submitted", "confirmation_given", "confirmation_refused", "retry_requested", "assistance_finished",
         "gate_released", "authorization_granted", "authorization_refused", "plan_revision_requested",
         "gap_diagnosis_requested")
+# acts answered by an opening event recorded at another address (the authorization request at the splice point)
 PRESEED = ("local_adjustment", "supervision_changed")
 
 
@@ -164,6 +165,52 @@ class RecordedPort:
         return obs
 
 
+AGENCY_EVENTS = ("diagnosis_started", "investigation_action_proposed", "investigation_action_checked",
+                 "investigation_action_executed", "diagnosis_finished", "plan_requested", "plan_generated", "plan_compiled",
+                 "agency_no_plan")
+
+
+class ReplayAgency:
+    """Agency in replay: re-appends the recorded batch for the same address instead of calling a model (R5)."""
+
+    def __init__(self, original: list[Event]) -> None:
+        self.batches: dict[tuple[Any, ...], dict[int, list[Event]]] = defaultdict(dict)
+        for e in original:
+            if e.type in AGENCY_EVENTS and e.data.get("lote") is not None:
+                self.batches[(e.call_id, e.step_id, e.iteration)].setdefault(int(e.data["lote"]), []).append(e)
+
+    def _replay(self, ex: Any, addr: tuple[Any, ...]) -> list[Event]:
+        done = {int(e.data["lote"]) for e in ex.journal.at(tuple(addr)) if e.data.get("lote") is not None}
+        pending = sorted(n for n in self.batches.get(tuple(addr), {}) if n not in done)
+        if not pending:
+            return []
+        out = []
+        for e in self.batches[tuple(addr)][pending[0]]:
+            out.append(ex.emit(_copy(e)))
+        return out
+
+    def _result(self, evs: list[Event]) -> dict[str, Any]:
+        for e in reversed(evs):
+            if e.type == "agency_no_plan" or (e.type == "plan_compiled" and e.data.get("ok")):
+                return dict(e.data)
+        return {"ok": False, "erros": "sem lote gravado"}
+
+    async def emergent(self, ex: Any, ctx: Any) -> dict[str, Any]:
+        return self._result(self._replay(ex, ctx.addr))
+
+    async def revise(self, ex: Any, ctx: Any, request: str, previous: dict[str, Any]) -> dict[str, Any]:
+        return self._result(self._replay(ex, ctx.addr))
+
+    async def plan_node(self, ex: Any, ctx: Any, step: Any, request: str | None = None,
+                        previous: dict[str, Any] | None = None) -> dict[str, Any]:
+        return self._result(self._replay(ex, ctx.addr))
+
+    async def diagnose_node(self, ex: Any, ctx: Any, step: Any) -> dict[str, Any]:
+        evs = self._replay(ex, ctx.addr)
+        fin = [e for e in evs if e.type == "diagnosis_finished"]
+        return fin[-1].data.get("diagnostico", {}) if fin else {}
+
+
 class ReplayDecider(Decider):
     def __init__(self, original: list[Event]) -> None:
         super().__init__(lambda: datetime(2000, 1, 1, tzinfo=UTC))
@@ -199,7 +246,7 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
     source = _Source(original)
     ex = Executor(trail=rtrail, source=source, contracts=contracts, ports={v: port for v in
                   ("gateway", "skill", "navegador", "modelo", "local", "conhecimento")}, functions=functions,
-                  decider=ReplayDecider(events), observer=observer, poll_interval=0)
+                  decider=ReplayDecider(events), observer=observer, poll_interval=0, agency=ReplayAgency(events))
     root = next(e for e in events if e.type == "call_started" and not e.data.get("parent_call"))
     input_meta = {k: v["m"] for k, v in root.data["inputs"].items()}
     try:

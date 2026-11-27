@@ -109,6 +109,16 @@ class Sandbox:
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
 
+    async def run_code(self, code: str, inputs: dict[str, Any], timeout: float = 20.0) -> SandboxResult:
+        """Runs code written for an investigation test: a module with `executar(**entradas)`."""
+        workdir = self._workdir()
+        try:
+            (workdir / "teste_investigacao.py").write_text(code, encoding="utf-8")
+            return await self._run(workdir, {"acao": "executar", "entrada": "teste_investigacao:executar", "entradas": inputs},
+                                   timeout)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+
     async def test(self, ref: str | None = None, folder: Path | None = None, timeout: float = 60.0,
                    extra: dict[str, str] | None = None) -> SandboxResult:
         """Runs a skill's unit tests (at a tag, or from a folder with a change), plus extra files."""

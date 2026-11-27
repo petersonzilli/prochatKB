@@ -36,12 +36,12 @@ class Pending:
 
 def _closes(open_type: str) -> tuple[str, ...]:
     return {
-        "interrupt_opened": ("answer_accepted", "interrupt_expired"),
+        "interrupt_opened": ("answer_accepted", "interrupt_expired", "item_superseded"),
         "confirmation_requested": ("confirmation_accepted", "confirmation_closed", "confirmation_expired"),
         "gate_opened": ("gate_released",),
         "assistance_requested": ("assistance_finished",),
-        "step_paused": ("retry_requested",),
-        "authorization_requested": ("authorization_closed",),
+        "step_paused": ("retry_requested", "item_superseded"),
+        "authorization_requested": ("authorization_closed", "authorization_requested"),
     }[open_type]
 
 
@@ -141,11 +141,15 @@ def pending(events: list[Event]) -> list[Pending]:
                                f"aopkb assistir {run_id} {call} --concluido"))
         elif kind == "pause":
             out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line,
-                               f"{d.get('reason', 'pausa')}: {d.get('detail', '')}".rstrip(": "), "operador", None, d,
+                               f"{d.get('reason', 'pausa')}: {d.get('detail', '')}".rstrip(": "), d.get("escalar") or "operador",
+                               None, d,
                                f"aopkb retomar {run_id} {call}"))
         elif kind == "authorize":
-            out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line, "autorização de plano",
-                               d.get("alcada", ""), d.get("until"), d, f"aopkb plano ver {run_id} {call}"))
+            roles = d.get("roles") or []
+            who = f"alçada {d.get('alcada', '')}: {(' + ' if d.get('mode') == 'all' else ', ').join(roles)}"
+            out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line,
+                               f"autorização de {'extensão' if d.get('kind') == 'extensao' else 'plano'} {d.get('aop', '')}",
+                               who, d.get("until"), d, f"aopkb plano ver {run_id} {call}"))
     return out
 
 

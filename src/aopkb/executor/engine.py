@@ -697,6 +697,11 @@ class Executor:
             if step.op == "compute":
                 return self.compute(frame, step, iteration)
             if self.paused_open(frame, step, iteration):
+                genuine = self.genuine_gap(frame, step, iteration)
+                if genuine is not None:
+                    return await self.on_gap(frame, step, iteration, "lacuna_genuina", "pedido do operador",
+                                             guidance=genuine.data.get("orientacao"),
+                                             failing={"integration": step.integration, "reasons": [], "inputs": {}})
                 return Wait("aguardando_retomada")
             return await self.external(frame, step, iteration)
         except _Pause as p:
@@ -829,7 +834,7 @@ class Executor:
                 if isinstance(verified, _Pause):
                     raise verified
             if len(done) >= max_attempts + cycle["extra"]:
-                return self.exhausted(frame, step, iteration, spec, done)
+                return await self.exhausted(frame, step, iteration, spec, done)
             reached = self.limit_reached(model)
             if reached and not cycle["limit_released"]:
                 raise _Pause("limite", reached, klass="limite")
@@ -1025,7 +1030,7 @@ class Executor:
             return "resultado_inesperado", "erro não declarado pelo contrato"
         return "transitoria", "falha nas tentativas"
 
-    def exhausted(self, frame: Frame, step: Step, iteration: str, spec: IntegrationSpec, done: list[Event]) -> Flow:
+    async def exhausted(self, frame: Frame, step: Step, iteration: str, spec: IntegrationSpec, done: list[Event]) -> Flow:
         klass, rule = self.classify(spec, done)
         addr = (frame.call_id, step.id, iteration)
         if not [e for e in self.journal.at(addr, "failure_classified") if (e.event_id or 0) > (done[-1].event_id or 0)]:
@@ -1041,7 +1046,14 @@ class Executor:
                 return self.finish(frame, step, iteration, writes, extra={"exhausted": True})
             raise _Pause("esgotado", f"tentativas esgotadas em {spec.name}", klass=klass)
         if klass == "resultado_inesperado":
-            self.step_event("gap_detected", frame, step, iteration, {"class": klass, "rule": rule})
+            if not self.journal.at(addr, "gap_detected"):
+                self.step_event("gap_detected", frame, step, iteration, {"class": klass, "rule": rule,
+                                                                         "integration": spec.name})
+            if self.agency is not None:
+                return await self.on_gap(frame, step, iteration, klass, rule, failing={
+                    "integration": spec.name, "reasons": [e.data.get("verdict", {}).get("reason") for e in done],
+                    "inputs": (self.journal.at(addr, "attempt_started")[-1].data.get("inputs") if self.journal.at(
+                        addr, "attempt_started") else {})})
             raise _Pause("lacuna", f"resultado inesperado em {spec.name}: {rule}", klass=klass)
         raise _Pause(klass, f"{rule} em {spec.name}", klass=klass)
 
@@ -1059,7 +1071,10 @@ class Executor:
         last_retry = self.journal.last(addr, "retry_requested")
         if last_pause is not None and (last_retry is None or (last_retry.event_id or 0) < (last_pause.event_id or 0)):
             return Wait("aguardando_retomada")
-        self.step_event("step_paused", frame, step, iteration, {"reason": p.reason, "detail": p.detail, "class": p.klass})
+        data = {"reason": p.reason, "detail": p.detail, "class": p.klass}
+        if p.klass == "permissao_insuficiente":
+            data["escalar"] = "gerente"
+        self.step_event("step_paused", frame, step, iteration, data)
         return Wait("aguardando_retomada")
 
     def paused_open(self, frame: Frame, step: Step, iteration: str) -> bool:
@@ -1102,20 +1117,346 @@ class Executor:
         return flow
 
     async def do_plan(self, frame: Frame, step: Step, iteration: str) -> Flow:
+        if self.agency is not None:
+            return await self.declared_plan(frame, step, iteration)
         if self.agency is None:
             if self.paused_open(frame, step, iteration) or self.journal.last((frame.call_id, step.id, iteration), "step_paused"):
                 return Wait("aguardando_retomada")
             return self.pause(frame, step, iteration, _Pause("agencia_indisponivel",
                                                               "planejar precisa do módulo de agência", klass="lacuna"))
-        return await self.agency.plan_step(self, frame, step, iteration)
+        return Wait("aguardando_retomada")
 
     async def do_diagnose(self, frame: Frame, step: Step, iteration: str) -> Flow:
+        if self.agency is not None:
+            return await self.declared_diagnose(frame, step, iteration)
         if self.agency is None:
             if self.journal.last((frame.call_id, step.id, iteration), "step_paused"):
                 return Wait("aguardando_retomada")
             return self.pause(frame, step, iteration, _Pause("agencia_indisponivel",
                                                               "diagnosticar precisa do módulo de agência", klass="lacuna"))
-        return await self.agency.diagnose_step(self, frame, step, iteration)
+        return Wait("aguardando_retomada")
+
+
+    # ======================================================================================
+    # emergent agency, authorization and extensions (executor §7, §9)
+    # ======================================================================================
+    def genuine_gap(self, frame: Frame, step: Step, iteration: str) -> Event | None:
+        acts = [e for e in self.journal.call_events(frame.call_id, "gap_diagnosis_requested") if e.step_id in (None, step.id)]
+        return acts[-1] if acts else None
+
+    def governing(self, frame: Frame) -> Frame | None:
+        """The nearest call on the route whose AOP permits emergent agency. A failure inside an
+        extension never starts another one."""
+        g: Frame | None = frame
+        while g is not None:
+            if g.bp.aop.startswith("inst/"):
+                return None
+            g = g.parent
+        f: Frame | None = frame
+        while f is not None:
+            if f.bp.agency.get("emergent") and f.iteration_of is None:
+                return f
+            f = f.parent
+        return None
+
+    def available(self, frame: Frame) -> list[str]:
+        return sorted(frame.state)
+
+    def splices(self, frame: Frame, step: Step, iteration: str, gov: Frame) -> list[dict[str, Any]]:
+        out = []
+        outcomes = [o for o in gov.bp.outcomes if o != "concluido"]
+
+        def point(f: Frame, s: Step, it: str) -> dict[str, Any]:
+            lines = f.revision.text.split("\n")
+            return {"ponto": f"{f.call_id}:{s.id}", "call": f.call_id, "step": s.id, "iteration": it, "line": s.line,
+                    "text": lines[s.line - 1].strip() if 0 < s.line <= len(lines) else "", "writes": list(s.writes),
+                    "desfechos": [o for o in f.bp.outcomes if o != "concluido"], "campos": self.available(f),
+                    "aop": f.bp.ref}
+
+        if frame is gov:
+            out.append(point(frame, step, iteration))
+        child = frame
+        f = frame.parent
+        while f is not None and child is not gov:
+            started = self.journal.call_events(child.call_id, "call_started")
+            sid = started[0].data.get("step_id") if started else None
+            it = started[0].data.get("iteration", "") if started else ""
+            if sid and child.iteration_of is None:
+                try:
+                    s = f.bp.step(sid)
+                except KeyError:
+                    s = None
+                if s is not None and s.kind == "call":
+                    out.append(point(f, s, it))
+            if f is gov:
+                break
+            child, f = f, f.parent
+        for p in out:
+            p["desfechos"] = [o for o in p["desfechos"] if o in outcomes] or p["desfechos"]
+        return out
+
+    def gap_context(self, frame: Frame, step: Step, iteration: str, klass: str, rule: str, gov: Frame,
+                    failing: dict[str, Any], guidance: str | None) -> Any:
+        from types import SimpleNamespace
+
+        lines = frame.revision.text.split("\n")
+        fail = dict(failing, aop=frame.bp.ref, call=frame.call_id, step=step.id, line=step.line,
+                    text=lines[step.line - 1].strip() if 0 < step.line <= len(lines) else "")
+        ag = gov.bp.agency
+        return SimpleNamespace(run_id=self.run_id, addr=(frame.call_id, step.id, iteration), klass=klass, rule=rule,
+                               failing=fail, governing={"aop": gov.bp.ref, "call": gov.call_id, "domain": gov.bp.domain,
+                                                        "invariantes": gov.bp.invariants},
+                               splices=self.splices(frame, step, iteration, gov), ceiling=list(ag.get("capabilities", [])),
+                               level=ag.get("authorization", ""), budget=dict(ag.get("investigation", {})), guidance=guidance,
+                               channel=self.run.get("channel", "processo"), data_mode=self.run.get("data_mode", "controlado"))
+
+    def extension_at(self, addr: tuple[Any, ...]) -> Event | None:
+        evs = [e for e in self.journal.of_type("extension_applied")
+               if (e.call_id, e.step_id, e.iteration) == tuple(addr)]
+        return evs[-1] if evs else None
+
+    def latest_plan(self, addr: tuple[Any, ...]) -> Event | None:
+        evs = [e for e in self.journal.at(addr, "plan_compiled", "agency_no_plan") if e.data.get("ok") or e.type == "agency_no_plan"]
+        return evs[-1] if evs else None
+
+    def authorization_verdict(self, splice: tuple[Any, ...], opened: Event, level: dict[str, Any], revision: int) -> str:
+        """pendente | autorizado | recusado. Records refused acts with their reason."""
+        acts = [e for e in self.journal.call_events(splice[0], "authorization_granted", "authorization_refused")
+                if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, splice[1])]
+        checked = {e.data.get("ato") for e in self.journal.at(splice, "authorization_rejected")}
+        roles, mode = list(level.get("roles", [])), level.get("mode", "any")
+        granted: dict[str, str] = {}  # role -> user
+        users: set[str] = set()
+        for act in acts:
+            actor = Actor.from_obj(act.actor) or EXECUTOR
+            problem = None
+            if act.data.get("revisao") not in (None, revision):
+                problem = f"a autorização cita a revisão {act.data.get('revisao')}; a pendente é a {revision}"
+            elif actor.role not in roles:
+                problem = f"a alçada pede {' + '.join(roles) if mode == 'all' else ', '.join(roles)}; o papel ativo é {actor.role}"
+            elif act.type == "authorization_granted" and actor.user in users:
+                problem = "a mesma pessoa não autoriza duas vezes"
+            elif act.type == "authorization_granted" and actor.role in granted:
+                problem = f"o papel {actor.role} já autorizou"
+            if problem:
+                if act.event_id not in checked:
+                    self.emit(Event("authorization_rejected", call_id=splice[0], step_id=splice[1], iteration=splice[2],
+                                    actor=act.actor, data={"ato": act.event_id, "reason": problem}))
+                continue
+            if act.type == "authorization_refused":
+                return "recusado"
+            granted[actor.role or ""] = actor.user or ""
+            users.add(actor.user or "")
+            if mode == "any" or set(roles) <= set(granted):
+                return "autorizado"
+        return "pendente"
+
+    def request_authorization(self, splice: tuple[Any, ...], plan: dict[str, Any], gap: tuple[Any, ...],
+                              level_name: str, level: dict[str, Any], kind: str, timeout: str | None = None) -> None:
+        self.emit(Event("authorization_requested", call_id=splice[0], step_id=splice[1], iteration=splice[2],
+                        line=(plan.get("ponto") or {}).get("linha"), conversation_id=self.run.get("conversation_id"),
+                        data={"alcada": level_name, "roles": level.get("roles", []), "mode": level.get("mode", "any"),
+                              "revisao": plan.get("revisao"), "revision_id": plan.get("revision_id"), "aop": plan.get("aop"),
+                              "gap": list(gap), "kind": kind, "timeout": timeout,
+                              "until": history.deadline(Event("x", at=_now_iso(self.decider.now())), timeout)}))
+
+    async def on_gap(self, frame: Frame, step: Step, iteration: str, klass: str, rule: str, *, failing: dict[str, Any],
+                     guidance: str | None = None) -> Flow:
+        addr = (frame.call_id, step.id, iteration)
+        gov = self.governing(frame)
+        if gov is None or self.run.get("channel") == "conversa":
+            raise _Pause("lacuna", f"{rule}; a política de agência não permite um caminho emergente", klass=klass)
+        ctx = self.gap_context(frame, step, iteration, klass, rule, gov, failing, guidance)
+        level_name = gov.bp.agency.get("authorization", "")
+        level = gov.bp.alcadas.get(level_name, {"roles": ["operador"], "mode": "any"})
+        plan = self.latest_plan(addr)
+        genuine_wait = Wait("aguardando_resposta" if step.kind == "interrupt" else "aguardando_retomada")
+        if plan is None:
+            result = await self.agency.emergent(self, ctx)
+            plan = self.latest_plan(addr)
+            if not result.get("ok"):
+                if klass == "lacuna_genuina":
+                    return genuine_wait  # the call keeps waiting as it was; the diagnosis is on record
+                raise _Pause("lacuna", f"sem plano que caiba no teto: {result.get('erros', '')[:300]}", klass=klass)
+            if klass == "lacuna_genuina":
+                for t in ("step_paused", "interrupt_opened"):
+                    if self.journal.last(addr, t) is not None and not self.journal.at(addr, "item_superseded"):
+                        self.step_event("item_superseded", frame, step, iteration, {"by": "agencia", "item": t})
+            sp = result["ponto"]
+            self.request_authorization((sp["call"], sp["step"], sp["iteration"]), result, addr, level_name, level, "extensao")
+            return Wait("aguardando_autorizacao")
+        if plan.type == "agency_no_plan":
+            if klass == "lacuna_genuina":
+                return genuine_wait
+            raise _Pause("lacuna", "sem plano que caiba no teto", klass=klass)
+        data = plan.data
+        splice = (data["ponto"]["call"], data["ponto"]["step"], data["ponto"]["iteration"])
+        ext = self.extension_at(splice)
+        if ext is None:
+            opened = self.journal.last(splice, "authorization_requested")
+            closed = self.journal.last(splice, "authorization_closed")
+            if closed is not None and opened is not None and (closed.event_id or 0) > (opened.event_id or 0):
+                if closed.data.get("result") == "recusado":
+                    raise _Pause("lacuna", "o plano foi recusado; a chamada aguarda a operação", klass=klass)
+            else:
+                assert opened is not None
+                revs = [e for e in self.journal.call_events(splice[0], "plan_revision_requested")
+                        if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, splice[1])]
+                if revs:
+                    result = await self.agency.revise(self, ctx, str(revs[-1].data.get("pedido", "")), data)
+                    if result.get("ok"):
+                        sp = result["ponto"]
+                        self.request_authorization((sp["call"], sp["step"], sp["iteration"]), result, addr, level_name, level,
+                                                   "extensao")
+                    return Wait("aguardando_autorizacao")
+                verdict = self.authorization_verdict(splice, opened, level, int(data.get("revisao", 1)))
+                if verdict == "pendente":
+                    return Wait("aguardando_autorizacao")
+                self.emit(Event("authorization_closed", call_id=splice[0], step_id=splice[1], iteration=splice[2],
+                                data={"result": verdict, "revisao": data.get("revisao"), "revision_id": data.get("revision_id")}))
+                if verdict == "recusado":
+                    raise _Pause("lacuna", "o plano foi recusado; a chamada aguarda a operação", klass=klass)
+                ext = self.emit(Event("extension_applied", call_id=splice[0], step_id=splice[1], iteration=splice[2],
+                                      revision_id=data.get("revision_id"),
+                                      data={"aop": data.get("aop"), "revision_id": data.get("revision_id"),
+                                            "revisao": data.get("revisao"), "gap": list(addr),
+                                            "replaces": "step" if splice == addr else "call",
+                                            "diagnostico": data.get("diagnostico"), "kind": "extensao"}))
+        if splice == addr:
+            return await self.run_extension(frame, step, iteration, ext)
+        return self.finish(frame, step, iteration, {}, EndFlow("substituido"), extra={"substituido_por": ext.data.get("aop")})
+
+    async def run_extension(self, frame: Frame, step: Step, iteration: str, ext: Event) -> Flow:
+        rev = self.revision(ext.data["revision_id"])
+        bp = rev.blueprint
+        key = (frame.call_id, step.id, iteration, -1)
+        child_id = self.journal.children.get(key)
+        if child_id is None:
+            inputs = {}
+            for name in bp.inputs:
+                if name == "diagnostico":
+                    inputs[name] = {"v": ext.data.get("diagnostico") or {}, "m": self.meta_for(
+                        {"kind": "agencia", "event": ext.event_id}, name, ext.at)}
+                elif ext.data.get("kind") == "plano" and name in step.args:
+                    value = self.eval(frame, step.args[name], self.fields_of(step))
+                    root = step.args[name].split(".", 1)[0]
+                    meta = frame.state[root]["m"] if root in frame.state else {}
+                    inputs[name] = {"v": value, "m": meta}
+                elif name in frame.state:
+                    inputs[name] = frame.state[name]
+                else:
+                    raise RunFailure(f"a extensão lê {name}, ausente em {frame.call_id}")
+            missing = [r for r in bp.resource_names if r not in frame.scope]
+            if missing:
+                raise RunFailure(f"escopo: a extensão usa {', '.join(missing)}, fora do escopo de {frame.bp.ref}")
+            child_id = self.trail.new_call(self.run_id, {"aop": bp.aop, "version": bp.version, "revision_id": rev.revision_id,
+                                                         "parent_call": frame.call_id, "step_id": step.id,
+                                                         "iteration": iteration, "item": -1})
+            self.emit(Event("call_started", call_id=child_id, revision_id=rev.revision_id,
+                            conversation_id=self.run.get("conversation_id"),
+                            data={"aop": bp.aop, "version": bp.version, "parent_call": frame.call_id, "step_id": step.id,
+                                  "iteration": iteration, "item": -1, "inputs": inputs, "route": frame.route + [bp.ref],
+                                  "guardrails": frame.guardrails, "extension": True}))
+        started = self.journal.call_events(child_id, "call_started")[0]
+        child = Frame(call_id=child_id, revision=rev, steps=bp.body, state=copy.deepcopy(started.data["inputs"]),
+                      scope=set(bp.resource_names), guardrails=list(started.data.get("guardrails", [])),
+                      route=list(started.data.get("route", [])), parent=frame)
+        result = await self.run_call(child)
+        if isinstance(result, Wait):
+            return result
+        if result.outcome != "concluido":
+            return self.finish(frame, step, iteration, {}, EndFlow(result.outcome), extra={"extension": bp.ref})
+        targets = list(step.returns or step.writes) if step.kind == "plan" else list(step.writes)
+        writes = {}
+        for target in targets:
+            if target in result.outputs:
+                val = result.outputs[target]
+                writes[target] = {"v": val["v"], "m": dict(val["m"], origin={"kind": "extensao", "call": child_id})}
+        return self.finish(frame, step, iteration, writes, extra={"extension": bp.ref})
+
+    async def declared_plan(self, frame: Frame, step: Step, iteration: str) -> Flow:
+        from types import SimpleNamespace
+
+        addr = (frame.call_id, step.id, iteration)
+        level = frame.bp.alcadas.get(step.authorization or "", {"roles": ["operador"], "mode": "any"})
+        caps = list(step.capabilities)
+        ctx = SimpleNamespace(run_id=self.run_id, addr=addr, klass="planejar", rule="nó declarado",
+                              failing={"objetivo": step.objective}, governing={"aop": frame.bp.ref, "call": frame.call_id,
+                                                                               "domain": frame.bp.domain,
+                                                                               "invariantes": frame.bp.invariants},
+                              splices=[{"ponto": f"{frame.call_id}:{step.id}", "call": frame.call_id, "step": step.id,
+                                        "iteration": iteration, "line": step.line, "text": "", "writes": list(step.returns),
+                                        "desfechos": [], "campos": list(step.args), "aop": frame.bp.ref}],
+                              ceiling=caps, level=step.authorization or "", budget={}, guidance=None,
+                              channel=self.run.get("channel", "processo"), data_mode=self.run.get("data_mode", "controlado"))
+        ext = self.extension_at(addr)
+        if ext is not None:
+            return await self.run_extension(frame, step, iteration, ext)
+        plan = self.latest_plan(addr)
+        if plan is None:
+            result = await self.agency.plan_node(self, ctx, step)
+            if not result.get("ok"):
+                return self.pause(frame, step, iteration, _Pause("lacuna", "nenhum plano cabe nas capacidades declaradas",
+                                                                 klass="lacuna"))
+            self.request_authorization(addr, result, addr, step.authorization or "", level, "plano", step.timeout)
+            return Wait("aguardando_autorizacao")
+        if plan.type == "agency_no_plan":
+            return self.pause(frame, step, iteration, _Pause("lacuna", "nenhum plano cabe nas capacidades declaradas",
+                                                             klass="lacuna"))
+        data = plan.data
+        opened = self.journal.last(addr, "authorization_requested")
+        assert opened is not None
+        closed = self.journal.last(addr, "authorization_closed")
+        verdict = closed.data["result"] if closed is not None and (closed.event_id or 0) > (opened.event_id or 0) else None
+        if verdict is None:
+            revs = [e for e in self.journal.call_events(frame.call_id, "plan_revision_requested")
+                    if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, step.id)]
+            if revs:
+                result = await self.agency.plan_node(self, ctx, step, request=str(revs[-1].data.get("pedido", "")),
+                                                     previous=data)
+                if result.get("ok"):
+                    self.request_authorization(addr, result, addr, step.authorization or "", level, "plano", step.timeout)
+                return Wait("aguardando_autorizacao")
+            verdict = self.authorization_verdict(addr, opened, level, int(data.get("revisao", 1)))
+            if verdict == "pendente" and self.decider.deadline_passed(addr, opened, step.timeout):
+                verdict = "expirado"
+            if verdict == "pendente":
+                return Wait("aguardando_autorizacao")
+            self.emit(Event("authorization_closed", call_id=frame.call_id, step_id=step.id, iteration=iteration,
+                            data={"result": verdict, "revisao": data.get("revisao"), "revision_id": data.get("revision_id")}))
+        if verdict == "autorizado":
+            ext = self.emit(Event("extension_applied", call_id=frame.call_id, step_id=step.id, iteration=iteration,
+                                  revision_id=data.get("revision_id"),
+                                  data={"aop": data.get("aop"), "revision_id": data.get("revision_id"),
+                                        "revisao": data.get("revisao"), "gap": list(addr), "replaces": "step",
+                                        "kind": "plano"}))
+            return await self.run_extension(frame, step, iteration, ext)
+        h = step.on_rejected if verdict == "recusado" else step.on_timeout
+        if h is None or h.kind == "pause":
+            return self.pause(frame, step, iteration, _Pause("plano", f"plano {verdict}", klass="lacuna"))
+        if h.kind == "end":
+            return self.finish(frame, step, iteration, {}, EndFlow(h.outcome or ""), extra={"plan": verdict})
+        return self.finish(frame, step, iteration, self.continue_with(frame, step, h), extra={"plan": verdict})
+
+    async def declared_diagnose(self, frame: Frame, step: Step, iteration: str) -> Flow:
+        from types import SimpleNamespace
+
+        addr = (frame.call_id, step.id, iteration)
+        done = self.journal.last(addr, "diagnosis_finished")
+        if done is None:
+            ctx = SimpleNamespace(run_id=self.run_id, addr=addr, klass="diagnosticar", rule="nó declarado",
+                                  failing={"objetivo": step.objective}, governing={"aop": frame.bp.ref, "call": frame.call_id,
+                                                                                   "domain": frame.bp.domain},
+                                  splices=[], ceiling=list(step.sources), level="", budget=dict(step.budget),
+                                  guidance=None, channel=self.run.get("channel", "processo"),
+                                  data_mode=self.run.get("data_mode", "controlado"))
+            await self.agency.diagnose_node(self, ctx, step)
+            done = self.journal.last(addr, "diagnosis_finished")
+        assert done is not None
+        target = step.writes[0]
+        value = self.typed(target, done.data["diagnostico"])
+        return self.finish(frame, step, iteration, {target: {"v": value, "m": self.meta_for(
+            {"kind": "agencia", "event": done.event_id}, target, done.at)}})
 
     # ======================================================================================
     # control flow
@@ -1369,6 +1710,11 @@ class Executor:
                                       {"handling": step.on_timeout.to_obj() if step.on_timeout else "pause"})
         if expired is not None:
             return self.apply_timeout(frame, step, iteration, step.on_timeout)
+        genuine = self.genuine_gap(frame, step, iteration)
+        if genuine is not None:
+            return await self.on_gap(frame, step, iteration, "lacuna_genuina", "pedido do operador",
+                                     guidance=genuine.data.get("orientacao"), failing={"integration": None, "reasons": [],
+                                                                                       "inputs": {}, "question": step.question})
         return Wait("aguardando_resposta")
 
     def answer_problem(self, step: Step, values: dict[str, Any], choices: Any) -> str | None:
@@ -1510,7 +1856,10 @@ class Executor:
         if isinstance(result, Wait):
             return result
         if result.outcome == "substituido":
-            return CONTINUE
+            ext = self.extension_at((frame.call_id, step.id, iteration))
+            if ext is None:
+                raise RunFailure(f"{child_id} foi substituída sem extensão registrada")
+            return await self.run_extension(frame, step, iteration, ext)
         if result.outcome != "concluido":
             return self.finish(frame, step, iteration, {}, EndFlow(result.outcome), extra={"child": child_id})
         callee = rev.blueprint

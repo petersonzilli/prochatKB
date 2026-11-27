@@ -61,6 +61,8 @@ class PlanContext:
     allowed_outcomes: list[str]
     invariants: list[dict[str, Any]] = field(default_factory=list)
     limits: dict[str, Any] = field(default_factory=dict)
+    domain: str = ""  # the domain of the AOP the plan serves
+    capabilities: list[str] = field(default_factory=list)  # integrations, functions and AOPs the plan may use
 
 
 @dataclass
@@ -96,12 +98,13 @@ class _Avail:
 
 
 def compile_text(text: str, catalog: Catalog, source: BlueprintSource, *, published: list[Blueprint] | None = None,
-                 distinct: set[str] | None = None, plan: PlanContext | None = None) -> CompileResult:
+                 distinct: set[str] | None = None, plan: PlanContext | None = None,
+                 near_threshold: float = 0.85) -> CompileResult:
     try:
         draft = parser.read(text)
     except AopSyntaxError as exc:
         return CompileResult(None, None, errors=exc.problems)
-    return Compiler(catalog, source, published or [], distinct or set(), plan).compile(draft)
+    return Compiler(catalog, source, published or [], distinct or set(), plan, near_threshold).compile(draft)
 
 
 def compile_blueprint(bp: Blueprint, catalog: Catalog, source: BlueprintSource, **kw: Any) -> CompileResult:
@@ -112,7 +115,8 @@ def compile_blueprint(bp: Blueprint, catalog: Catalog, source: BlueprintSource, 
 
 class Compiler:
     def __init__(self, catalog: Catalog, source: BlueprintSource, published: list[Blueprint], distinct: set[str],
-                 plan: PlanContext | None) -> None:
+                 plan: PlanContext | None, near_threshold: float = 0.85) -> None:
+        self.near_threshold = near_threshold
         self.cat = catalog
         self.src = source
         self.published = published
@@ -152,6 +156,7 @@ class Compiler:
             if self.errors:
                 raise _Stop
             self.fnf3(bp)
+            self.near_copies(bp)
             self.fnf4(bp)
             self.data_classes(bp)
             if self.errors:
@@ -165,10 +170,12 @@ class Compiler:
                 ext.append("C")
             if self.transactional(bp):
                 ext.append("T")
+            if self.reachable(bp):
+                ext.append("R")
             order = ["O", "B", "C", "T", "R"]
             bp.signature = {
                 "fnf": 4,
-                "fnf3_search": "exact",
+                "fnf3_search": "exact_and_near",
                 "extensions": [e for e in order if e in ext],
                 "ai_level": self.ai_level(bp),
                 "emergent_ai_level": self.emergent_ai_level(bp),
@@ -189,8 +196,8 @@ class Compiler:
     # =====================================================================================
     def names(self, bp: Blueprint) -> None:
         cat, dom = self.cat, bp.domain
-        if bp.aop.startswith("inst/"):
-            dom = self.plan_domain if hasattr(self, "plan_domain") else dom
+        if bp.aop.startswith("inst/") and self.plan is not None:
+            dom = self.plan.domain or dom
         for key, items in (("entradas", bp.inputs), ("saidas", bp.outputs), ("saidas_condicionais", bp.optional_outputs)):
             for f in items:
                 if f not in self.vocab.fields:
@@ -844,6 +851,25 @@ class Compiler:
                              hints=["Fatore o trecho numa AOP compartilhada e chame-a, ou declare o par distinto:",
                                     f"  aopkb aop distinto {code} --justificativa \"...\""])
 
+    def near_copies(self, bp: Blueprint) -> None:
+        """FNF-3 near copies: TF-IDF cosine over the full definition (compiler §3.4)."""
+        if bp.aop.startswith("inst/"):
+            return
+        others = [b for b in self.published if b.aop != bp.aop]
+        if not others:
+            return
+        docs = [_definition(bp)] + [_definition(b) for b in others]
+        vecs = _tfidf(docs)
+        for other, vec in zip(others, vecs[1:], strict=True):
+            sim = _cosine(vecs[0], vec)
+            if sim >= self.near_threshold:
+                code = "quase-" + hashlib.sha256("|".join(sorted([bp.aop, other.aop])).encode()).hexdigest()[:8]
+                if code in self.distinct:
+                    continue
+                self.err("C303", self.hline("aop"), f"quase cópia de {other.ref} (similaridade {sim:.2f}; código {code})",
+                         bp.aop, ["Fatore o que é comum numa AOP compartilhada, ou declare o par distinto:",
+                                  f"  aopkb aop distinto {code} --justificativa \"...\""])
+
     @staticmethod
     def fingerprint(s: Step) -> Any:
         d = {k: v for k, v in s.__dict__.items() if k not in ("id", "line", "comment", "branches", "body", "reads")}
@@ -937,6 +963,14 @@ class Compiler:
             for name in used:
                 if name not in self.plan.ceiling:
                     self.err("C404", line, f"o plano usa um recurso fora do teto de escopo: \"{name}\"", name)
+            allowed = set(self.plan.capabilities)
+            for s in walk(bp.body):
+                used_cap = s.integration if s.kind == "action" and s.op in ("invoke", "retrieve") else (
+                    f"{s.aop}.v{s.version}" if s.kind == "call" else None)
+                if used_cap and allowed and used_cap not in allowed and not (
+                        s.kind == "call" and any(c.startswith(f"{s.aop}.v") for c in allowed)):
+                    self.err("C404", s.line, f"o plano usa uma capacidade fora do teto: \"{used_cap}\"", used_cap or "",
+                             [f"Capacidades permitidas: {', '.join(sorted(allowed))}."])
         bp.resources = [{"name": n, "from": used.get(n, bp.ref)} for n in declared]
         bp.guardrails = [{"name": g, "from": bp.ref} for g in bp.declared_guardrails]
         for lvl in [bp.agency.get("authorization")] if bp.agency.get("emergent") else []:
@@ -1215,6 +1249,107 @@ class Compiler:
         return ok
 
     # =====================================================================================
+    # 3.11 +R
+    # =====================================================================================
+    def reachable(self, bp: Blueprint) -> bool:
+        ok = True
+        # liveness: every value written by a pure step is read later, returned or collected
+        read: set[str] = set(bp.outputs) | set(bp.optional_outputs)
+        for inv in bp.invariants:
+            read |= set(inv.get("reads", []))
+        for s in walk(bp.body):
+            read |= set(s.reads)
+            for b in s.branches:
+                read |= set(b.reads)
+            if s.kind == "return":
+                read |= set(s.fields)
+            if s.kind == "foreach" and s.collect:
+                read.add(s.collect)
+            for h in (s.on_exhausted, s.on_timeout, s.on_rejected):
+                if h is not None and h.kind == "continue_with":
+                    pass
+        for s in walk(bp.body):
+            if s.kind == "action" and s.op in ("compute", "assign"):
+                unused = [w for w in s.writes if w not in read]
+                for w in unused:
+                    ok = False
+                    self.err("C901", s.line, f"valor calculado e nunca usado: \"{w}\"", w,
+                             ["Retire o passo, ou use o valor numa condição, num passo seguinte ou nas saídas."], finding=True)
+        # reachability: constant facts along each path decide some conditions
+        def walk_block(steps: list[Step], facts: dict[str, Any]) -> None:
+            nonlocal ok
+            facts = dict(facts)
+            for s in steps:
+                if s.kind == "if":
+                    decided_true = False
+                    neg: list[dict[str, Any]] = []
+                    for b in s.branches:
+                        if decided_true:
+                            ok = False
+                            self.err("C902", s.line, "braço inalcançável: um braço anterior sempre vale", "",
+                                     ["Retire o braço, ou revise as condições anteriores."], finding=True)
+                            continue
+                        local = dict(facts)
+                        for n in neg:
+                            local.update(n)
+                        if b.when == "otherwise":
+                            walk_block(b.body, local)
+                            continue
+                        verdict = _decide(b.when, local)
+                        if verdict is False:
+                            ok = False
+                            self.err("C902", s.line, f"braço inalcançável: \"{b.when}\" nunca vale neste caminho", b.when,
+                                     ["Revise a condição com o que já se sabe neste ponto."], finding=True)
+                            continue
+                        if verdict is True:
+                            decided_true = True
+                        walk_block(b.body, {**local, **_facts_of(b.when, True)})
+                        neg.append(_facts_of(b.when, False))
+                    for w in _writes_deep(s):
+                        facts.pop(w, None)
+                elif s.kind == "switch":
+                    known = facts.get(s.by or "")
+                    for b in s.branches:
+                        if b.when == "otherwise":
+                            if known is not None and known[0] == "eq" and any(
+                                    _lit(v) == known[1] for bb in s.branches if bb.when != "otherwise" for v in bb.when):
+                                ok = False
+                                self.err("C902", s.line, f"o caso outro é inalcançável: {s.by} vale {known[1]!r}", "",
+                                         finding=True)
+                            else:
+                                walk_block(b.body, facts)
+                            continue
+                        if known is not None and known[0] == "eq" and all(_lit(v) != known[1] for v in b.when):
+                            ok = False
+                            self.err("C902", s.line, f"caso inalcançável: {', '.join(b.when)} (o valor é {known[1]!r})",
+                                     b.when[0], ["Retire o caso, ou revise de onde vem o valor."], finding=True)
+                            continue
+                        walk_block(b.body, {**facts, s.by or "": ("eq", _lit(b.when[0]))} if len(b.when) == 1 else facts)
+                    for w in _writes_deep(s):
+                        facts.pop(w, None)
+                elif s.kind in ("loop", "foreach"):
+                    walk_block(s.body, facts)
+                    for w in _writes_deep(s):
+                        facts.pop(w, None)
+                else:
+                    for w in s.writes:
+                        facts.pop(w, None)
+                        for k in [k for k in facts if k.startswith(w + ".")]:
+                            facts.pop(k, None)
+                    if s.kind == "action" and s.op == "assign" and s.expr is not None:
+                        try:
+                            node = ex.parse(s.expr)
+                        except ex.ExpressionError:
+                            node = None
+                        if isinstance(node, ex.Lit):
+                            facts[s.writes[0]] = ("eq", node.value)
+                        elif isinstance(node, ex.Path) and len(node.parts) == 1 and node.root not in self.vocab.fields:
+                            facts[s.writes[0]] = ("eq", node.root)
+
+        walk_block(bp.body, {})
+        return ok
+
+    # =====================================================================================
     # 3.14 Signature
     # =====================================================================================
     def ai_level(self, bp: Blueprint) -> Any:
@@ -1309,3 +1444,121 @@ def walk_calls(bp: Blueprint, get: Callable[[str, int], Blueprint | None]) -> li
 
 __all__ = ["BlueprintSource", "CompileResult", "Compiler", "PlanContext", "compatibility", "compile_blueprint",
            "compile_text", "domain_of"]
+
+
+# =====================================================================================
+# +R and near-copy helpers
+# =====================================================================================
+
+
+def _definition(bp: Blueprint) -> str:
+    body = print_text(bp)[0].split("passos:", 1)[-1]
+    return " ".join([bp.name, bp.description, " ".join(bp.inputs), " ".join(bp.outputs), body])
+
+
+def _tokens(text: str) -> list[str]:
+    import re
+    return re.findall(r"[a-záéíóúâêôãõç_0-9]+", text.lower())
+
+
+def _tfidf(docs: list[str]) -> list[dict[str, float]]:
+    toks = [_tokens(d) for d in docs]
+    df: dict[str, int] = {}
+    for t in toks:
+        for w in set(t):
+            df[w] = df.get(w, 0) + 1
+    n = len(docs)
+    out = []
+    for t in toks:
+        tf: dict[str, int] = {}
+        for w in t:
+            tf[w] = tf.get(w, 0) + 1
+        out.append({w: c * (math.log((1 + n) / (1 + df[w])) + 1) for w, c in tf.items()})
+    return out
+
+
+def _cosine(a: dict[str, float], b: dict[str, float]) -> float:
+    num = sum(v * b.get(k, 0.0) for k, v in a.items())
+    den = math.sqrt(sum(v * v for v in a.values())) * math.sqrt(sum(v * v for v in b.values()))
+    return num / den if den else 0.0
+
+
+def _lit(text: str) -> Any:
+    try:
+        return ex.literal_value(text)
+    except ex.ExpressionError:
+        return text
+
+
+def _writes_deep(s: Step) -> set[str]:
+    out = set(s.writes)
+    for x in walk(s.body):
+        out |= set(x.writes)
+    for b in s.branches:
+        for x in walk(b.body):
+            out |= set(x.writes)
+    return out
+
+
+def _facts_of(text: str, truth: bool) -> dict[str, Any]:
+    """Facts that hold when a condition is true (or false), for simple conditions."""
+    try:
+        node = ex.parse(text)
+    except ex.ExpressionError:
+        return {}
+    if isinstance(node, ex.Not):
+        return _facts_of(ex.to_text(node.arg), not truth)
+    if isinstance(node, ex.Path):
+        return {node.text: ("eq", truth)}
+    if isinstance(node, ex.Cmp) and node.op in ("==", "!=") and isinstance(node.left, ex.Path):
+        value = node.right.value if isinstance(node.right, ex.Lit) else (
+            node.right.root if isinstance(node.right, ex.Path) and len(node.right.parts) == 1 else None)
+        if value is None:
+            return {}
+        positive = (node.op == "==") == truth
+        return {node.left.text: ("eq", value)} if positive else {node.left.text: ("ne", value)}
+    if isinstance(node, ex.BoolOp) and node.op == "e" and truth:
+        out: dict[str, Any] = {}
+        for a in node.args:
+            out.update(_facts_of(ex.to_text(a), True))
+        return out
+    return {}
+
+
+def _decide(text: str, facts: dict[str, Any]) -> bool | None:
+    """True or False when the facts decide the condition; None when unknown."""
+    try:
+        node = ex.parse(text)
+    except ex.ExpressionError:
+        return None
+
+    def d(n: ex.Node) -> bool | None:
+        if isinstance(n, ex.Not):
+            v = d(n.arg)
+            return None if v is None else not v
+        if isinstance(n, ex.Lit) and isinstance(n.value, bool):
+            return n.value
+        if isinstance(n, ex.Path):
+            f = facts.get(n.text)
+            return f[1] if f and f[0] == "eq" and isinstance(f[1], bool) else None
+        if isinstance(n, ex.BoolOp):
+            vals = [d(a) for a in n.args]
+            if n.op == "e":
+                return False if False in vals else (True if all(v is True for v in vals) else None)
+            return True if True in vals else (False if all(v is False for v in vals) else None)
+        if isinstance(n, ex.Cmp) and n.op in ("==", "!=") and isinstance(n.left, ex.Path):
+            f = facts.get(n.left.text)
+            value = n.right.value if isinstance(n.right, ex.Lit) else (
+                n.right.root if isinstance(n.right, ex.Path) and len(n.right.parts) == 1 else None)
+            if f is None or value is None:
+                return None
+            if f[0] == "eq":
+                same = f[1] == value
+            elif f[1] == value:
+                same = False
+            else:
+                return None
+            return same if n.op == "==" else not same
+        return None
+
+    return d(node)

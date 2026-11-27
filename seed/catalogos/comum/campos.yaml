@@ -68,6 +68,11 @@ tipos:
       itens: Lista[RespostaCandidata]
 
 campos:
+  diagnostico:
+    tipo: Diagnostico
+    significado: Diagnóstico de uma lacuna ou de um nó diagnosticar, com hipóteses e evidências.
+    origem: agência
+    classe: interno
   verificacao:
     tipo: ResultadoVerificacao
     significado: Veredito de um verificador de guardrail sobre a saída de uma tentativa.

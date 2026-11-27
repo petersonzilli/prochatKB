@@ -1,0 +1,131 @@
+# Roteiros do modelo determinístico para a agência (modo controlado). Fictícios.
+# A agência executa e confere cada ação proposta; o roteiro só propõe.
+investigacoes:
+  - quando: {integracao: cadastros.validar_cnpj}
+    acoes:
+      - {acao: ler_contexto}
+      - {acao: ler_artefato, alvo: "skill:cadastros/validar_cnpj@1"}
+      - {acao: ler_artefato, alvo: "skill:cadastros/validar_cnpj@1/validar_cnpj.py"}
+      - {acao: pesquisar, alvo: receita.cnpj_alfanumerico, consulta: "CNPJ alfanumérico letras dígito verificador", fontes: [receita.cnpj_alfanumerico]}
+      - {acao: ler, alvo: "{primeiro_resultado}"}
+      - acao: testar_em_sandbox
+        hipotese: H1
+        args: {cnpj: "{cnpj_informado}"}
+        codigo: |
+          def _dv(base):
+              valores = [ord(c) - 48 for c in base]
+              def digito(vs, pesos):
+                  resto = sum(v * p for v, p in zip(vs, pesos)) % 11
+                  return 0 if resto < 2 else 11 - resto
+              d1 = digito(valores, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+              d2 = digito(valores + [d1], [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+              return f"{d1}{d2}"
+
+          def executar(cnpj):
+              c = "".join(ch for ch in cnpj.upper() if ch.isalnum())
+              return {"cnpj": c, "valido_pelo_algoritmo_oficial": len(c) == 14 and _dv(c[:12]) == c[12:]}
+      - {acao: consultar, alvo: receita.pesquisar_cnpj, hipotese: H1, args: {termo: "{cnpj_informado}"}}
+    conclusao:
+      hipoteses:
+        - descricao: "O CNPJ informado está no formato alfanumérico, válido pelo algoritmo oficial, e a empresa existe e está ativa na Receita."
+          evidencias: [4, 5, 6, 7]
+          confirmada: true
+        - descricao: "A habilidade validar_cnpj@1 converte o CNPJ para número inteiro e falha com letras."
+          evidencias: [1, 2, 3]
+          confirmada: true
+      lacuna: "O validador legado não trata CNPJ alfanumérico; a AOP não tem caminho para esse formato."
+      proximos_passos:
+        - "Confirmar a empresa na Receita e encaminhar o caso ao cadastro manual com as evidências."
+        - "Propor a atualização da habilidade, do tipo Cnpj e dos casos de regressão."
+      conclusivo: true
+
+planos:
+  - quando: {integracao: cadastros.validar_cnpj}
+    revisoes:
+      - texto: |
+          aop: inst/{run}/ext-1
+          versao: 1
+          nome: Verificar CNPJ na Receita e encaminhar ao cadastro manual
+          descricao: Confirma a existência do CNPJ informado pela pesquisa da Receita e entrega o caso ao cadastro manual com as evidências.
+          entradas: solicitacao, diagnostico
+          saidas: nenhuma
+          saidas_condicionais: protocolo
+          desfechos: encaminhado_ao_manual (encaminhado), cnpj_invalido (recusa)
+          recursos: receita.cnpjota, processo_manual
+          limites:
+            tempo_maquina: 3min
+            espera_humana: 0s
+            chamadas_de_modelo: 0
+
+          passos:
+            fichas = executar receita.pesquisar_cnpj:
+              com: termo = solicitacao.cnpj_informado
+              tentativas: 2
+              prazo: 45s
+
+            se tamanho(fichas) != 1:
+              encerrar como cnpj_invalido
+
+            protocolo = executar manual.entregar_caso:
+              com: caso = solicitacao, evidencias = diagnostico.evidencias, motivo = "CNPJ alfanumérico confirmado na Receita; validador legado não suporta o formato."
+              tentativas: 3
+              prazo: 30s
+
+            encerrar como encaminhado_ao_manual
+      - quando_pedido: motivo
+        texto: |
+          aop: inst/{run}/ext-1
+          versao: 2
+          nome: Verificar CNPJ na Receita e encaminhar ao cadastro manual
+          descricao: Confirma a existência do CNPJ informado pela pesquisa da Receita e entrega o caso ao cadastro manual com as evidências e o motivo.
+          entradas: solicitacao, diagnostico
+          saidas: nenhuma
+          saidas_condicionais: protocolo
+          desfechos: encaminhado_ao_manual (encaminhado), cnpj_invalido (recusa)
+          recursos: receita.cnpjota, processo_manual
+          limites:
+            tempo_maquina: 3min
+            espera_humana: 0s
+            chamadas_de_modelo: 0
+
+          passos:
+            fichas = executar receita.pesquisar_cnpj:
+              com: termo = solicitacao.cnpj_informado
+              tentativas: 2
+              prazo: 45s
+
+            se tamanho(fichas) != 1:
+              encerrar como cnpj_invalido
+
+            # O pacote leva o motivo para o cadastro manual e a referência da documentação da Receita.
+            protocolo = executar manual.entregar_caso:
+              com: caso = solicitacao, evidencias = diagnostico.evidencias, motivo = "Cadastro manual: CNPJ alfanumérico confirmado na pesquisa da Receita; o validador legado validar_cnpj@1 só aceita números. Referência: documentação oficial da Receita sobre o CNPJ alfanumérico (receita.cnpj_alfanumerico)."
+              tentativas: 3
+              prazo: 30s
+
+            encerrar como encaminhado_ao_manual
+  - quando: {objetivo: "Atender os pedidos complementares aprovados na avaliação."}
+    revisoes:
+      - texto: |
+          aop: inst/{run}/plano-1
+          versao: 1
+          nome: Encaminhar comprovante ao gerente responsável
+          descricao: Localiza o gerente comercial responsável pela conta e envia o comprovante de inscrição como documento interno.
+          entradas: resumo_cliente, comprovante
+          saidas: atendimento_pedidos
+          recursos: simbanco.gerentes, simbanco.comunicacao
+          limites:
+            tempo_maquina: 5min
+            espera_humana: 0s
+            chamadas_de_modelo: 0
+
+          passos:
+            gerente = executar gerentes.localizar_responsavel com cnpj = resumo_cliente.cnpj
+
+            envio = executar comunicacao.enviar_documento_interno:
+              com: destinatario = gerente.caixa_interna, assunto = "Comprovante de inscrição do cliente", documento = comprovante
+              tentativas: 2
+              prazo: 30s
+
+            atendimento_pedidos = atendido
+            devolver atendimento_pedidos

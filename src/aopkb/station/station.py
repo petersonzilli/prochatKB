@@ -196,14 +196,81 @@ class Station:
             "navegador": BrowserPort(catalog=cat, page_factory=self.page_for, base_for=self.base_for,
                                      secret=self.secret, proposer=self.proposer, release=self.release_page),
             "modelo": self.model_port(),
-            "conhecimento": KnowledgePort(self.base, cat),
+            "conhecimento": self.knowledge_port(),
         }
 
     def executor(self, *, source: Any = None, gates: GatePolicy | None = None, observer: StepObserver | None = None,
                  poll_interval: float = 0.5) -> Executor:
         return Executor(trail=self.trail, source=source or self.registry, contracts=self.contracts(), ports=self.ports(),
                         functions=self.functions, gates=gates, observer=observer, poll_interval=poll_interval,
-                        code_version=self.code_version())
+                        code_version=self.code_version(), agency=self.agency(source))
+
+    def knowledge_port(self) -> KnowledgePort:
+        return KnowledgePort(self.base, self.catalog(), corporate=self.home / "controlado" / "dados.yaml", cases=self.past_cases)
+
+    def past_cases(self) -> list[Any]:
+        """Masked summaries of past executions, for knowledge search (no personal values)."""
+        from aopkb.knowledge.index import Passage
+
+        out = []
+        for run in self.trail.runs():
+            if run["test"]:
+                continue
+            evs = self.trail.events(run["run_id"])
+            fin = [e for e in evs if e.type == "run_finished"]
+            gaps = [e.data.get("integration") for e in evs if e.type == "gap_detected"]
+            exts = [e.data.get("aop") for e in evs if e.type == "extension_applied"]
+            text = (f"Execução de {run['aop']}.v{run['version']}; desfecho {fin[-1].data.get('outcome') if fin else 'em aberto'}; "
+                    f"lacunas em {', '.join(g for g in gaps if g) or 'nenhuma'}; extensões {', '.join(e for e in exts if e) or 'nenhuma'}.")
+            out.append(Passage(id=f"caso:{run['run_id']}", fonte="casos", texto=text, titulo=run["run_id"], tipo="casos",
+                               autoridade="operacional", classificacao="interno", canais=["processo"]))
+        return out
+
+    def read_artifact(self, kind: str, name: str) -> str:
+        cat = self.catalog()
+        if kind == "skill":
+            ref, _, path = name.partition("/") if name.count("/") > 1 else (name, "", "")
+            if name.count("/") > 1:
+                dom, rest = name.split("/", 1)
+                skill_name, _, path = rest.partition("/")
+                ref = f"{dom}/{skill_name}"
+            if path:
+                return self.skills.source(ref, path)
+            return yaml.safe_dump(self.skills.manifest(ref), allow_unicode=True)
+        if kind == "integracao":
+            spec = cat.integrations[name]
+            return yaml.safe_dump({k: (str(v) if not isinstance(v, (dict, list, int, bool, type(None))) else v)
+                                   for k, v in spec.__dict__.items() if k not in ("entradas", "saidas")} |
+                                  {"entradas": {k: str(v) for k, v in spec.entradas.items()},
+                                   "saidas": {k: str(v) for k, v in spec.saidas.items()}}, allow_unicode=True)
+        if kind == "guardrail":
+            return yaml.safe_dump(cat.contracts.guardrails[name].__dict__, allow_unicode=True)
+        if kind == "funcao":
+            f = cat.contracts.functions[name]
+            return yaml.safe_dump({"entradas": {k: str(v) for k, v in f.entradas.items()},
+                                   "saidas": {k: str(v) for k, v in f.saidas.items()}}, allow_unicode=True)
+        if kind == "tipo":
+            t = cat.vocab.types[name]
+            return yaml.safe_dump({"kind": t.kind, "formato": t.formato, "normalizar": t.normalizar, "valores": t.values,
+                                   "membros": {k: str(v) for k, v in t.members.items()}}, allow_unicode=True)
+        raise KeyError(f"artefato desconhecido: {kind}:{name}")
+
+    def agency(self, source: Any = None) -> Any:
+        from aopkb.agency.agency import Agency, Services
+        from aopkb.agency.models import ProviderAgencyModel, ScriptedAgencyModel
+
+        async def sandbox_code(code: str, inputs: dict[str, Any]) -> dict[str, Any]:
+            res = await self.sandbox.run_code(code, inputs)
+            return {"ok": res.ok, "saidas": res.outputs, "erro": res.error}
+
+        def model(mode: str) -> Any:
+            if mode == "controlado":
+                return ScriptedAgencyModel(self.home / "controlado" / "agencia.yaml")
+            return ProviderAgencyModel(self.model_port(), self.catalog())
+
+        return Agency(Services(catalog=self.catalog, source=source or self.registry, published=self.registry.all_latest,
+                               knowledge=lambda: self.knowledge_port().index(), sandbox_code=sandbox_code,
+                               read_artifact=self.read_artifact, model=model))
 
     def code_version(self) -> dict[str, Any]:
         root = Path(aopkb.__file__).resolve().parents[2]

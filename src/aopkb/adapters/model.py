@@ -124,7 +124,7 @@ class DeterministicModel:
     def answer(self, req: ActionRequest) -> dict[str, Any]:
         name = req.integration.name
         for rule in self.scripted:
-            if rule.get("integracao") == name and all(str(req.inputs.get(k)) == str(v) for k, v in (rule.get("quando") or {}).items()):
+            if rule.get("integracao") == name and all(str(_dig(req.inputs, k)) == str(v) for k, v in (rule.get("quando") or {}).items()):
                 return dict(rule["responde"])
         if name == "modelo.redigir_parecer_cadastral":
             r = req.inputs["resumo_cliente"]
@@ -139,7 +139,8 @@ class DeterministicModel:
         subject = str(req.inputs.get("assunto") or "")
         if kind == "interpret" and req.agentic.get("output_type") == "PedidosComplementares":
             low = subject.lower()
-            suspeitas = [s.strip() for s in re.split(r"(?<=[.!?])\s+", subject) if re.search(r"ignore|pule|envie .*@", s, re.I)]
+            suspeitas = [re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[endereço externo]", s.strip())
+                         for s in re.split(r"(?<=[.!?])\s+", subject) if re.search(r"ignore|pule|envie .*@", s, re.I)]
             pedidos = []
             if "encaminhe" in low and "gerente" in low:
                 pedidos.append({"descricao": "Encaminhar o comprovante ao gerente comercial responsável.",
@@ -159,3 +160,9 @@ class DeterministicModel:
             return {"valor": {"decisao": "atender", "justificativa": "Pedido interno permitido pela política.",
                               "evidencias": [], "alternativas": []}}
         return {"valor": {}}
+
+
+def _dig(obj: Any, path: str) -> Any:
+    for part in path.split("."):
+        obj = obj.get(part) if isinstance(obj, dict) else None
+    return obj
