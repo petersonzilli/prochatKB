@@ -91,7 +91,7 @@ campos:
 - **Basic types:** `Texto`, `Inteiro`, `Decimal`, `Dinheiro`, `Data`, `DataHora`, `Duracao`, `Logico`, `Qualquer`.
 - **Composites:** `enum`, `registro`, `Lista[T]`; `T?` marks a value that may be missing. A `texto` type adds a `formato` (regular expression after normalization) and a `normalizar` rule (`sem_pontuacao`, `maiusculas`, `aparar`).
 - **Field keys:** `tipo`, `significado`, `origem` and `classe` are mandatory; `validade`, `resolucao` and `compartilhado` are optional.
-- **Data classes:** `publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`. A record's class is the most restrictive of its parts unless the field declares one.
+- **Data classes:** `publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`, from least to most restrictive. Every field declares its class. A type may declare `classe` too (`Cnpj: publico`, `Socio: pessoal`): a member path whose type declares a class carries that class; otherwise it carries its field's class ([compiler.md](compiler.md) §3.6).
 - **Validity:** how long a value stays current after it was observed. A read after the validity is a stale read (see [executor.md](executor.md)).
 - **Resolution:** how a harness finds candidates for a missing input: an integration that lists options, and what to do with a single candidate (`usar` or `confirmar`). The listing integration receives the run's `cliente_id` input when present, otherwise the requester's customer identity.
 

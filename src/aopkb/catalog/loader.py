@@ -17,7 +17,17 @@ import yaml
 from aopkb.core.contracts import WRITE_UNCERTAIN, Contracts, FunctionSpec, GuardrailSpec, IntegrationSpec
 from aopkb.core.durations import is_duration
 from aopkb.core.errors import AopkbError
-from aopkb.core.types import BASIC, CLASSES, NORMALIZERS, FieldDef, Resolution, TypeDef, TypeRef, Vocabulary, parse_type
+from aopkb.core.types import (
+    BASIC,
+    CLASSES,
+    NORMALIZERS,
+    FieldDef,
+    Resolution,
+    TypeDef,
+    TypeRef,
+    Vocabulary,
+    parse_type,
+)
 
 VIAS = ("gateway", "navegador", "modelo", "local", "skill", "conhecimento")
 EFFECTS = ("none", "api", "browser", "desktop", "file", "model", "retrieve", "interpret", "assess", "plan", "diagnose")

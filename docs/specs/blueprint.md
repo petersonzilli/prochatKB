@@ -93,7 +93,7 @@ body:
 |---|---|
 | `blueprint` | Format version. |
 | `aop`, `version`, `name`, `description` | Identity and discovery. |
-| `shared`, `channels` | Cross-domain sharing; harnesses that may start it. |
+| `shared`, `channels` | Cross-domain sharing; harnesses that may start it, as written (an empty list means `processo`). |
 | `contract` | Inputs, outputs, optional outputs, and outcomes with their class (`sucesso`, `recusa`, `encaminhado`). |
 | `scope.resources` | Resources used by the AOP and its callees, each with its origin AOP. |
 | `scope.guardrails` | Guardrails the AOP declares, with origin. Callers' guardrails are added per route by the executor. |
@@ -112,15 +112,15 @@ Every step has `id` (positional and stable: `p1`, `p2.1.1`; the second number is
 
 | `kind` | Own keys |
 |---|---|
-| `action` | `effect`, `op` (`invoke`, `retrieve`, `compute`, `assign`), `integration` or `function`, `args`, `instruction`, `precondition`, `postcondition`, `adjustable_by`, `attempts`, `timeout`, `on_exhausted`. |
-| `interpret` | `objective`, `output_type`, `args`, `postcondition`, `adjustable_by`, `attempts`, `timeout`, `on_exhausted`. |
-| `assess` | `objective`, `criteria`, `decisions`, `args`, `attempts`, `timeout`, `on_exhausted`. |
+| `action` | `effect`, `op` (`invoke`, `retrieve`, `compute`, `assign`), `integration` or `function`, `expr` (assignments), `args`, `instruction`, `precondition`, `postcondition`, `adjustable_by`, `attempts`, `timeout`, `on_exhausted`. |
+| `interpret` | `subject` (what is interpreted), `objective`, `output_type`, `args`, `postcondition`, `adjustable_by`, `attempts`, `timeout`, `on_exhausted`. |
+| `assess` | `subject`, `objective`, `criteria`, `decisions`, `args`, `attempts`, `timeout`, `on_exhausted`. |
 | `plan` | `objective`, `args`, `returns`, `capabilities`, `authorization`, `plan_limits`, `timeout`, `on_rejected`, `on_timeout`. |
-| `diagnose` | `objective`, `args`, `sources`, `budget`. |
+| `diagnose` | `subject`, `objective`, `args`, `sources`, `budget`. |
 | `if` | `branches`: `{when, reads, body}`; the last may be `when: otherwise`. |
 | `switch` | `by`, `branches`: `{when: [values], comment, body}`; last `when: otherwise`, mandatory. |
 | `loop` | `until`, `max_iterations`, `on_exhausted`, `body`. |
-| `foreach` | `item`, `source`, `max_items`, `parallel` (absent or K), `collect`, `body`. |
+| `foreach` | `item`, `source`, `max_items`, `requested_parallel` (K as written, when parallelism was not proven), `parallel` (absent or K, when proven), `collect`, `body`. |
 | `interrupt` | `to` (`role:<papel>`, `requester`, `attendant`), `question`, `show`, `fields`, `choose_from`, `alcada`, `timeout`, `on_timeout`. |
 | `confirm` | `show`, `authenticate`, `timeout`, `on_timeout`, `on_rejected`. |
 | `checkpoint` | `name`. |

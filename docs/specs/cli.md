@@ -13,6 +13,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 - Every output that cites a step shows its Structured Portuguese line. Times are shown in the computer's zone with the zone indicated.
 - Exit codes: `0` success; `1` usage error or something missing; `2` compilation error; `3` act refused by role, authority level or separation of duties; `4` run or conversation waiting; `5` run failed.
 - A refused act is recorded in the trail with user, role and reason.
+- Commands that act on a waiting call (`responder`, `confirmar`, `avancar`, `retomar`, `assistir`, `ajustar`) accept any call of the run, for example a queue item's call: they act on the open item in that call or in the calls it started.
 
 ## 2. Station
 

@@ -15,7 +15,7 @@ The trail is the permanent record of what happened: executions, agency, conversa
 
 | Table | Content | Key |
 |---|---|---|
-| `runs` | One row per execution: AOP, version, inputs, actor, channel, data mode, supervision mode, conversation, test flag, time. | `run_id` (`E-0001`) |
+| `runs` | One row per execution: AOP, version, inputs, actor, channel, data mode, supervision mode, conversation, test flag, time. | `run_id` (`E-0001`; test runs and regression cases `T-0001`, numbered apart) |
 | `calls` | One row per call: run, parent call, AOP, version (including `inst/...`), step, iteration and item position that created it. | `run_id`, `call_id` (`C-01`) |
 | `events` | All events, in order. | increasing `event_id` |
 | `revisions` | Canonical text and blueprint of every effective revision, by hash; origin `publicada`, `ajuste_local`, `extensao` or `candidata`; for ephemeral AOPs, the instance record. | `revision_id` (SHA-256 of the blueprint YAML) |
@@ -95,7 +95,7 @@ Third parties' personal data outside an integration's contract are never stored 
 
 ## 5. Effective revisions
 
-Every step event points to a `revision_id`. A published revision enters the table the first time it is used; a local adjustment or an extension creates a new revision linked to the published one; a test run uses a `candidata` revision; investigations and plans are revisions of ephemeral AOPs. The `line` of every event refers to the canonical text of **that** revision, so the auditor opens the exact text of every step without Git.
+Every step event points to a `revision_id`. A published revision enters the table the first time it is used; a local adjustment or an extension creates a new revision linked to the published one; a test run uses a `candidata` revision, recorded under its own identifier even when its content equals the version later published; investigations and plans are revisions of ephemeral AOPs. The `line` of every event refers to the canonical text of **that** revision, so the auditor opens the exact text of every step without Git.
 
 ## 6. Conduction
 

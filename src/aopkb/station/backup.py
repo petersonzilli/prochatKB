@@ -71,6 +71,14 @@ def backup(st: Station, dest: Path, *, user: str, secrets: bool = True, passphra
         src.backup(dst)
         dst.close()
         src.close()
+        # the package carries its own custody record, so a restored station receives it
+        from aopkb.trail.store import Trail
+        staged = Trail(stage / "trilha.sqlite")
+        staged.add_custody("backup", {"arquivo": name, "segredos": bool(secrets and st.secrets_file.exists()),
+                                      "quem": user, "maquina": platform.node()})
+        staged.close()
+        for extra in ("trilha.sqlite-wal", "trilha.sqlite-shm"):
+            (stage / extra).unlink(missing_ok=True)
         users_copy = stage / "usuarios.sqlite"
         src = sqlite3.connect(st.home / "usuarios.sqlite")
         dst = sqlite3.connect(users_copy)

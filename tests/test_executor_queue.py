@@ -11,7 +11,6 @@ import pytest
 from aopkb.adapters.local import LocalFunctions
 from aopkb.core import history
 from aopkb.core.events import Actor, Event
-from aopkb.core.ports import Observation
 from aopkb.executor.engine import Executor
 from aopkb.trail.store import memory_trail
 

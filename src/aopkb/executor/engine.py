@@ -184,6 +184,9 @@ class Decider:
     def replaying(self) -> bool:
         return False
 
+    def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
+        return False
+
 
 def _now_iso(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat(timespec="milliseconds")
@@ -556,8 +559,9 @@ class Executor:
         opened = self.journal.last(addr, "gate_opened")
         if opened is None:
             if self.decider.replaying():
-                return None
-            if self.gates is None or not self.gates.opens(view, self.supervision_mode()):
+                if not self.decider.gate_recorded(addr):
+                    return None
+            elif self.gates is None or not self.gates.opens(view, self.supervision_mode()):
                 return None
             data = {"step": step.id, "line": step.line, "text": view.text, "reads": view.reads, "does": view.does,
                     "klass": view.klass, "mode": self.supervision_mode()}
@@ -580,14 +584,16 @@ class Executor:
         return Wait("aguardando_liberacao")
 
     def active_range(self, frame: Frame, step: Step, view: StepView, opened: Event) -> Event | None:
-        """A release with `ate` keeps releasing gates of the call until the target is reached."""
-        rel = [e for e in self.journal.events if e.type == "gate_released" and not e.data.get("auto")
-               and e.call_id in (None, frame.call_id) and e.data.get("ate")]
+        """A release with `ate` keeps releasing gates until the target is reached. A line or step
+        target refers to the call where the release was given; a class target holds in every call."""
+        rel = [e for e in self.journal.events if e.type == "gate_released" and not e.data.get("auto") and e.data.get("ate")]
         if not rel:
             return None
         last = rel[-1]
         target = str(last.data["ate"])
-        reached = (target.isdigit() and step.line >= int(target)) or target == step.id or target == view.klass
+        same_call = last.call_id in (None, frame.call_id)
+        reached = (target == view.klass or (same_call and ((target.isdigit() and step.line >= int(target))
+                                                          or target == step.id)))
         return None if reached else last
 
     # ======================================================================================

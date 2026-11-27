@@ -170,6 +170,10 @@ class ReplayDecider(Decider):
         self.expired = {(e.call_id, e.step_id, e.iteration) for e in original
                         if e.type == "interrupt_expired" or (e.type == "confirmation_closed" and e.data.get("result") == "expirado")}
         self.refreshed = {(e.call_id, e.step_id, e.iteration, e.data.get("field")) for e in original if e.type == "value_refreshed"}
+        self.gates = {(e.call_id, e.step_id, e.iteration) for e in original if e.type == "gate_opened"}
+
+    def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
+        return tuple(addr) in self.gates
 
     def deadline_passed(self, addr: tuple[Any, ...], opened: Event, timeout: str | None) -> bool:
         return tuple(addr) in self.expired

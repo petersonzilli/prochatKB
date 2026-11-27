@@ -26,7 +26,16 @@ from aopkb.core import expressions as ex
 from aopkb.core.blueprint import Blueprint, Step, walk
 from aopkb.core.durations import fmt, to_seconds
 from aopkb.core.ids import domain_of
-from aopkb.core.types import CLASS_RANK, TypeDef, TypeRef, Vocabulary, compatible, literal_fits, most_restrictive, parse_type
+from aopkb.core.types import (
+    CLASS_RANK,
+    TypeDef,
+    TypeRef,
+    Vocabulary,
+    compatible,
+    literal_fits,
+    most_restrictive,
+    parse_type,
+)
 from aopkb.language import parser
 from aopkb.language.errors import AopSyntaxError, Problem
 from aopkb.language.printer import print_text

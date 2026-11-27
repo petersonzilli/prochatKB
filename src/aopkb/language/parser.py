@@ -32,6 +32,12 @@ BUDGET_KEYS = {"tempo_maquina": "machine_time", "chamadas_de_modelo": "model_cal
 VERBS = ("executar", "buscar", "calcular", "interpretar", "avaliar", "planejar", "diagnosticar", "chamar",
          "solicitar", "confirmar", "se", "escolher", "repetir", "para cada", "checkpoint", "devolver", "encerrar")
 OUTCOME_CLASSES = ("recusa", "encaminhado")
+# common words people write for an instruction, mapped to the instruction
+SYNONYMS = {"consult": "executar", "execut": "executar", "rod": "executar", "cham": "chamar", "invoc": "chamar",
+            "busc": "buscar", "procur": "buscar", "pesquis": "buscar", "calcul": "calcular", "comput": "calcular",
+            "pergunt": "solicitar", "pec": "solicitar", "pedir": "solicitar", "confirm": "confirmar", "retorn": "devolver",
+            "devolv": "devolver", "termin": "encerrar", "fim": "encerrar", "interpret": "interpretar", "avali": "avaliar",
+            "planej": "planejar", "diagnost": "diagnosticar", "enquanto": "repetir", "repit": "repetir"}
 ROLE_TARGETS = ("solicitante", "atendente")
 
 # options per instruction, in canonical order
@@ -537,7 +543,8 @@ class Reader:
 
     def unknown(self, line: Line, word: str | None = None) -> None:
         word = word or line.text.split(" ", 1)[0].rstrip(":")
-        close = difflib.get_close_matches(word, [v for v in VERBS if " " not in v], n=1, cutoff=0.5)
+        close = [SYNONYMS[k] for k in SYNONYMS if word.lower().startswith(k)][:1] or difflib.get_close_matches(
+            word, [v for v in VERBS if " " not in v], n=1, cutoff=0.5)
         hints = ["As instruções são: executar, buscar, calcular, interpretar, avaliar, planejar, diagnosticar,",
                  "chamar, solicitar, confirmar, se, escolher, repetir, para cada, checkpoint, devolver, encerrar."]
         if close:

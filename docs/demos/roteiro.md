@@ -53,7 +53,7 @@ como eng
 ```
 
 ```bash
-for u in "ana operador" "gil gerente" "arq arquiteto" "pol politica" "can canal" "ate atendente" "aud auditoria"; do set -- $u; AOPKB_SENHA_NOVA="$SENHA_INICIAL" uv run aopkb usuario criar $1 --com-papel $2; done
+for u in ana:operador gil:gerente arq:arquiteto pol:politica can:canal ate:atendente aud:auditoria; do AOPKB_SENHA_NOVA="$SENHA_INICIAL" uv run aopkb usuario criar ${u%%:*} --com-papel ${u##*:}; done
 ```
 
 ```bash

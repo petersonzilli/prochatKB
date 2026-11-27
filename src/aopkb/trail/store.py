@@ -23,7 +23,7 @@ from aopkb.core.ports import Evidence, Revision
 SCHEMA_VERSION = 1
 
 _TABLES = {
-    "runs": """run_id TEXT PRIMARY KEY, seq INTEGER UNIQUE, aop TEXT, version INTEGER, inputs TEXT, actor TEXT,
+    "runs": """run_id TEXT PRIMARY KEY, seq INTEGER, aop TEXT, version INTEGER, inputs TEXT, actor TEXT,
                channel TEXT, data_mode TEXT, supervision TEXT, conversation_id TEXT, test INTEGER, domain TEXT,
                at TEXT""",
     "calls": """run_id TEXT, call_id TEXT, seq INTEGER, parent_call TEXT, aop TEXT, version INTEGER,
@@ -125,9 +125,11 @@ class Trail:
 
     # -- runs and calls -------------------------------------------------------------------
     def new_run(self, data: dict[str, Any]) -> str:
+        prefix = "T" if data.get("test") else "E"  # test runs never take the numbers of real executions
         with self.tx() as db:
-            seq = (db.execute("SELECT COALESCE(MAX(seq), 0) FROM runs").fetchone()[0] or 0) + 1
-            run_id = f"E-{seq:04d}"
+            seq = (db.execute("SELECT COALESCE(MAX(seq), 0) FROM runs WHERE run_id LIKE ?", (f"{prefix}-%",)).fetchone()[0]
+                   or 0) + 1
+            run_id = f"{prefix}-{seq:04d}"
             db.execute(
                 "INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (run_id, seq, data["aop"], data["version"], jsonutil.dumps(data.get("inputs", {})),
@@ -157,7 +159,7 @@ class Trail:
         return d
 
     def runs(self) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT run_id FROM runs ORDER BY seq").fetchall()
+        rows = self.db.execute("SELECT run_id FROM runs ORDER BY at, run_id").fetchall()
         return [r for r in (self.run_row(x[0]) for x in rows) if r]
 
     def call_rows(self, run_id: str) -> list[dict[str, Any]]:

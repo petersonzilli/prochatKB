@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import signal
-import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any

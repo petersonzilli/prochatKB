@@ -8,7 +8,7 @@ from dataclasses import dataclass
 NAME = r"[a-z_][a-z0-9_]*"
 AOP_ID = rf"{NAME}\.{NAME}/{NAME}"
 AOP_ID_RE = re.compile(rf"^{AOP_ID}$")
-INST_ID_RE = re.compile(r"^inst/E-\d{4,}/(?:ext|plano|diag)-\d+$")
+INST_ID_RE = re.compile(r"^inst/[ET]-\d{4,}/(?:ext|plano|diag)-\d+$")
 REF_RE = re.compile(rf"^(?P<aop>{AOP_ID})\.v(?P<version>\d+)(?P<plus>\+)?$")
 NAME_RE = re.compile(rf"^{NAME}$")
 

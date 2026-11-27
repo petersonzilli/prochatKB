@@ -85,7 +85,7 @@ Checks:
 
 ### 3.6 Data classes
 
-For every action, agentic node and call, the data class of each field sent must be accepted by the receiving resource: the integration's resource, or the model resource mapped to the agentic integration. A record's class is that of its most restrictive part unless the field declares otherwise. Violations are errors (CMP-11).
+For every action, agentic node and call, the data class of each field sent must be accepted by the receiving resource: the integration's resource, or the model resource mapped to the agentic integration. The class of a field is the one it declares; a member path (`cliente.cnpj`) carries the class of its parent field, unless the member's type declares a class of its own in the vocabulary (`Cnpj` is `publico`, so `cliente.cnpj` may go where `cliente` may not). In a call, each argument's class may not exceed the class declared for the callee's input field: a value never loses its class by crossing a call. Violations are errors (CMP-11).
 
 ### 3.7 +B · Bounded
 
@@ -220,7 +220,7 @@ Campos disponíveis neste ponto: solicitacao, cliente, comprovante, checklist, r
 | C902 | +R | Unreachable branch arm (or not proved). |
 | C951 | Plan | Plan ends with an outcome its call does not declare, or breaks an invariant. |
 
-C9xx findings block the `R` certification; whether a missing extension blocks publication is a governance policy on the signature ([governance.md](governance.md)).
+Name, FNF-1 to FNF-4 and data-class errors (C1xx to C4xx, C451, C951) are blocking: no blueprint is emitted. Extension checks (C5xx to C9xx) are findings: the blueprint is emitted without that extension in its signature, and the domain's signature policy ([governance.md](governance.md)) decides whether that signature may be published or run in a supervision preset. `O` is certified only for an AOP with a parallel loop, and `T` only for an AOP whose body or callees write; for an AOP without either, the extension does not apply and is not listed. When a message has no specific suggestion, the code's standard suggestion is shown.
 
 ## 5. Tests
 

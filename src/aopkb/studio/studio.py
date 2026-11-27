@@ -37,7 +37,9 @@ class CandidateSource:
         self.override = resolve_override or {}
         for bp in candidates or []:
             y = to_yaml(bp)
-            self.cands[(bp.aop, bp.version)] = Revision(revision_id(y), bp, print_text(bp)[0], origin="candidata")
+            # a candidate is recorded apart from the published revision with the same content
+            self.cands[(bp.aop, bp.version)] = Revision(revision_id(y + "# candidata\n"), bp, print_text(bp)[0],
+                                                        origin="candidata")
 
     def get(self, aop: str, version: int) -> Blueprint | None:
         if (aop, version) in self.cands:
