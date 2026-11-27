@@ -5,3 +5,15 @@ verificar_sem_dados_pessoais:
 verificar_alternativas_sem_contorno:
   entradas: {saida: Qualquer, entrada: Qualquer}
   saidas: {verificacao: ResultadoVerificacao}
+aplicar_derivacao:
+  entradas: {operacao: OperacaoDerivacao, base: Decimal, parametro: "Decimal?"}
+  saidas: {resultado: Decimal}
+verificar_parafrase_fatos:
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {verificacao: ResultadoVerificacao}
+verificar_parafrase_trechos:
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {verificacao: ResultadoVerificacao}
+verificar_parafrase_limites:
+  entradas: {saida: Qualquer, entrada: Qualquer}
+  saidas: {verificacao: ResultadoVerificacao}

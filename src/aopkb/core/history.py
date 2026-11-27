@@ -77,7 +77,8 @@ def open_items(events: list[Event]) -> list[tuple[Event, str]]:
 def run_state(events: list[Event], conducting: bool = False) -> str:
     types = {e.type for e in events}
     if "run_finished" in types:
-        return "concluida"
+        fin = next(e for e in events if e.type == "run_finished")
+        return "abandonada" if fin.data.get("abandoned") else "concluida"
     if "run_failed" in types:
         return "falhou"
     if conducting:

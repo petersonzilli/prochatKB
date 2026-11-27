@@ -95,6 +95,8 @@ class DeterministicModel:
     def answer(self, req: ActionRequest) -> dict[str, Any]:
         name = req.integration.name
         for rule in self.scripted:
+            if rule.get("como") and rule["como"] != req.agentic.get("output_type"):
+                continue  # a rule may answer only one output type (the router's Roteamento, for example)
             if rule.get("integracao") == name and all(str(_dig(req.inputs, k)) == str(v) for k, v in (rule.get("quando") or {}).items()):
                 return dict(rule["responde"])
         if name == "modelo.redigir_parecer_cadastral":
@@ -106,8 +108,14 @@ class DeterministicModel:
             fontes = req.inputs.get("fontes") or []
             return {"rascunho": {"texto": " ".join(f["trecho"] for f in fontes[:2]) or "Sem fontes para responder.",
                                  "fontes": [f["fonte"] for f in fontes[:2]], "limitacoes": "Rascunho gerado só das fontes."}}
+        if name == "agente.reformular":
+            return {"texto": req.inputs.get("fonte", "")}       # without a scripted rewording, the source itself
+        if name == "agente.verificar_parafrase":
+            return {"veredito": {"fiel": True, "problemas": []}}
         kind = req.agentic.get("kind")
         subject = str(req.inputs.get("assunto") or "")
+        if kind == "interpret" and req.agentic.get("output_type") == "Roteamento":
+            return {"valor": {"ato": "social"}}                   # an unscripted turn is not understood
         if kind == "interpret" and req.agentic.get("output_type") == "PedidosComplementares":
             low = subject.lower()
             suspeitas = [re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[endereço externo]", s.strip())

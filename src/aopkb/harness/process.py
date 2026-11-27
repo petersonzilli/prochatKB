@@ -98,7 +98,11 @@ class Harness:
         return n
 
     # -- inputs -----------------------------------------------------------------------------------
-    async def resolve_inputs(self, bp: Any, inputs: dict[str, Any], actor: Actor, mode: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    async def resolve_inputs(self, bp: Any, inputs: dict[str, Any], actor: Actor, mode: str,
+                             defer: bool = False) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Validates given inputs and resolves missing ones from their resolution source (a single candidate
+        with `unica: usar`). With `defer`, what is still missing is left for the requester (§6 of the
+        conversational harness) instead of refusing the start."""
         vocab = self.station.catalog().vocab
         meta: dict[str, Any] = {}
         for name, value in list(inputs.items()):
@@ -126,7 +130,7 @@ class Harness:
                     meta[name] = {"origin": {"kind": "resolucao", "integracao": fdef.resolucao.candidatos, "escolha": True}}
                     continue
             missing[name] = cands
-        if missing:
+        if missing and not defer:
             raise MissingInputs(missing)
         return inputs, meta
 
@@ -151,23 +155,28 @@ class Harness:
 
     async def start(self, aop: str, version: int | None, inputs: dict[str, Any], actor: Actor, *, mode: str = "controlado",
                     supervision: str | None = None, test: bool = False, source: Any = None,
-                    resolutions: dict[str, int] | None = None, channel: str = "processo") -> RunReport:
+                    resolutions: dict[str, int] | None = None, channel: str = "processo", defer: bool = False,
+                    conversation_id: str | None = None, platform: bool = False) -> RunReport:
+        """Starts a run. `defer` leaves missing inputs for the requester; `platform` is for the harness's own
+        instances (the conversational router), which no channel starts."""
         reg = self.station.registry
         version = version or reg.latest(aop)
         if version is None and source is None:
             raise AopkbError(f"AOP não publicada: {aop}")
         src = source or reg
         bp = src.revision_for(aop, version).blueprint
-        if channel not in bp.effective_channels:
+        if channel not in bp.effective_channels and not platform:
             raise Refused(f"{bp.ref} não é iniciada pelo canal {channel}", "canal")
         sup = supervision or self.default_mode(aop)
         if not test:
             self.check_mode(aop, version, sup, actor)
-        values, meta = await self.resolve_inputs(bp, dict(inputs), actor, mode)
+        values, meta = await self.resolve_inputs(bp, dict(inputs), actor, mode, defer=defer)
         ex = self.station.executor(source=src, gates=self.gates, observer=self.observer, poll_interval=self.poll_interval)
         res = resolutions if resolutions is not None else reg.resolutions(bp)
+        deferred = [i for i in bp.inputs if i not in values] if defer else None
         return await ex.start(aop=aop, version=version, inputs=values, actor=actor, data_mode=mode, supervision=sup,
-                              resolutions=res, test=test, input_meta=meta, channel=channel)
+                              resolutions=res, test=test, input_meta=meta, channel=channel, deferred=deferred,
+                              conversation_id=conversation_id)
 
     async def conduct(self, run_id: str, source: Any = None) -> RunReport:
         ex = self.station.executor(source=source or self.station.registry, gates=self.gates, observer=self.observer,
@@ -246,12 +255,27 @@ class Harness:
                 raise AopkbError(f"resposta inválida: {exc}") from exc
         return self.record(run_id, "answer_submitted", actor, item, {"values": typed})
 
-    def confirm(self, run_id: str, call_id: str, actor: Actor, refuse: bool = False) -> Event:
+    def confirm(self, run_id: str, call_id: str, actor: Actor, refuse: bool = False, authenticated: bool | None = None) -> Event:
+        """A confirmation act. A signed-in operator is authenticated by the session; a customer only when the
+        channel verified the strong confirmation (`authenticated`)."""
         items = self.open_items(run_id, call_id, "confirm")
         if not items:
             raise self.refuse(run_id, actor, "confirmar", f"não há confirmação aberta em {call_id}", call_id)
+        auth = authenticated if authenticated is not None else actor.kind == "usuario"
         return self.record(run_id, "confirmation_refused" if refuse else "confirmation_given", actor, items[0],
-                           {"authenticated": not refuse and actor.kind == "usuario"})
+                           {"authenticated": not refuse and auth})
+
+    def abandon(self, run_id: str, actor: Actor) -> Event:
+        """The requester gives up a run that wrote nothing yet; it closes as `abandonada`."""
+        events = self.station.trail.events(run_id)
+        cat = self.station.catalog()
+        writes = [e for e in events if e.type == "attempt_started"
+                  and getattr(cat.integrations.get(e.data.get("integration", "")), "acesso", "") == "escrita"]
+        if writes:
+            raise self.refuse(run_id, actor, "abandonar", "a execução já começou a escrever; não pode ser abandonada")
+        items = [e for e, _ in history.open_items(events)]
+        item = items[0] if items else None
+        return self.record(run_id, "run_abandoned", actor, item, {"motivo": "o solicitante desistiu"})
 
     def release(self, run_id: str, call_id: str | None, actor: Actor, until: str | None = None) -> list[Event]:
         items = self.open_items(run_id, call_id, "gate")

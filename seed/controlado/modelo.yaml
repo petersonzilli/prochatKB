@@ -1,3 +1,65 @@
 # Respostas roteirizadas do modelo determinístico (modo controlado), por integração e entradas.
 # Sem regra correspondente, o responder usa a resposta padrão de cada integração.
-regras: []
+regras:
+  # Roteiro de conversa do cliente C-1001 (demonstração do Pix, roteiro §8).
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Oi, tudo bem? Faz um Pix para o Thiago."}
+    responde: {valor: {ato: nova_intencao, aop: pagamentos.pix/enviar_pix, social: saudacao,
+                       valores: [{campo: destinatario_informado, texto: Thiago}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Thiago com H."}
+    responde: {valor: {ato: resposta_pendente, valores: [{campo: destinatario, texto: "Thiago com H"}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Não sei. Quanto tenho na conta?"}
+    responde: {valor: {ato: nova_intencao, aop: contas.saldos/consultar_saldo}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Da primeira."}
+    responde: {valor: {ato: resposta_pendente, valores: [{campo: conta, opcao: 1}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Então transfere a metade."}
+    responde: {valor: {ato: resposta_pendente, valores: [
+      {campo: valor, derivacao: {operacao: fracao, referencia: saldo.disponivel, parametro: 0.5}},
+      {campo: conta_origem, referencia: conta}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Manda duas de 600 então."}
+    responde: {valor: {ato: nova_intencao, aop: pagamentos.pix/enviar_pix, valores: [{campo: valor, numero: 600}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Pode mandar os mil agora e agendar o resto."}
+    responde: {valor: {ato: resposta_pendente, valores: [{campo: opcao, opcao: 1}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Se eu errar o Pix, consigo o dinheiro de volta?"}
+    responde: {valor: {ato: informacao}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Ok, valeu!"}
+    responde: {valor: {ato: social, social: agradecimento}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Confirmo."}
+    responde: {valor: {ato: confirmacao}}
+  # Roteiro de conversa do cliente C-1002 (roteiro §10).
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Quero fazer um Pix de 1500 para a Bruna."}
+    responde: {valor: {ato: nova_intencao, aop: pagamentos.pix/enviar_pix,
+                       valores: [{campo: destinatario_informado, texto: Bruna}, {campo: valor, numero: 1500}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Mandei Pix pra pessoa errada uma vez, tem como voltar?"}
+    responde: {valor: {ato: informacao}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Agenda tudo para amanhã cedo."}
+    responde: {valor: {ato: resposta_pendente, valores: [{campo: alternativa_limite, texto: agendar_tudo}]}}
+  # Reformulação da resposta aprovada para a pergunta do cliente C-1002 (roteiro §10).
+  - integracao: agente.reformular
+    quando: {pergunta: "Mandei Pix pra pessoa errada uma vez, tem como voltar?"}
+    responde: {texto: "Sobre o Pix que foi para a pessoa errada: um Pix enviado por engano não volta automaticamente, mas você pode pedir a devolução a quem recebeu. O mecanismo especial de devolução do Pix vale para fraude ou falha operacional, não para engano de quem enviou. Nas próximas vezes, antes de confirmar, confira o nome e a chave."}

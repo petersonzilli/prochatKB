@@ -726,6 +726,33 @@ def controlado_falha(recurso: str, ligar: bool = typer.Option(False, "--ligar"),
     typer.echo(f"Falhas ligadas: {', '.join(k for k, v in r.json()['falhas'].items() if v) or 'nenhuma'}")
 
 
+@controlado.command("relogio")
+@guard
+def controlado_relogio(definir: str = typer.Option(None, "--definir", help="Instante ISO 8601, como 2026-12-02T22:10-03:00."),
+                       papel: str = PAPEL) -> None:
+    """Fixa (ou, sem --definir, devolve ao dos dados) o relógio do modo controlado."""
+    import httpx
+
+    c = ctx(papel, roles=("engenharia", "operador"), act="relógio do modo controlado")
+    with httpx.Client(transport=None) as client:
+        r = client.post(f"{c.st.gateway_url()}/v1/controlado/relogio", json={"agora": definir})
+    typer.echo(f"Relógio controlado: {r.json()['relogio']}" + (" (fixado)" if definir else ""))
+
+
+@controlado.command("codigo")
+@guard
+def controlado_codigo(cliente: str = typer.Option(..., "--cliente"), papel: str = PAPEL) -> None:
+    """O último código de confirmação forte enviado ao app simulado do cliente, no modo controlado."""
+    import httpx
+
+    c = ctx(papel)
+    with httpx.Client(transport=None) as client:
+        r = client.get(f"{c.st.gateway_url()}/v1/controlado/codigo", params={"cliente": cliente})
+    if r.status_code != 200:
+        fail(r.json().get("motivo", "sem código"))
+    typer.echo(r.json()["codigo"])
+
+
 @skill.command("listar")
 @guard
 def skill_listar(papel: str = PAPEL) -> None:

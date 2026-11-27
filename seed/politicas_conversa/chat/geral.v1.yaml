@@ -1,0 +1,30 @@
+politica: chat.geral
+versao: 1
+dono: atendimento/canal
+descricao: Conversa social, atendimento humano e confirmação forte do canal de chat.
+renderizacao:
+  perguntas: literal
+  confirmacoes: modelo_fixo
+  respostas: parafrase
+  resultados: literal
+  social: literal
+parafrase:
+  estilo: Tom cordial e direto, na segunda pessoa, sem gírias.
+  maximo_caracteres: 600
+  termos_proibidos: [garantimos, garantido, sem risco, com certeza, prometo]
+conversa_social:
+  saudacao: "Oi! Tudo bem por aqui."
+  agradecimento: "De nada!"
+  despedida: "Até mais!"
+  nao_entendi: "Não entendi. Pode dizer de outro jeito?"
+  nada_a_confirmar: "Não há nada para confirmar agora."
+  cancelado: "Tudo bem, deixei de lado."
+  nao_cancela: "Não dá para cancelar agora: a operação já começou."
+  usar_unica: "Vou usar a {opcao}."
+  espera: "Um instante: essa operação precisa de uma pessoa da equipe."
+  valor_invalido: "Não consegui usar esse valor: {motivo}."
+atendimento:
+  aguarde: "Vou confirmar essa informação com um especialista, um instante."
+confirmacao_forte:
+  pedir_codigo: "Para confirmar, digite o código que enviei para o app do banco."
+  codigo_invalido: "Esse código não confere ({motivo}). Digite o código que está no app."

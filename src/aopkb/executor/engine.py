@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 import re
 import time
 from collections.abc import Callable
@@ -136,6 +137,8 @@ class Journal:
 # --- frames ---------------------------------------------------------------------------------
 
 
+DEFERRED_SUFFIX = "~entradas"  # address of the requester question for deferred inputs, next to the step
+
 @dataclass
 class Frame:
     call_id: str
@@ -252,10 +255,11 @@ class Executor:
     async def start(self, *, aop: str, version: int, inputs: dict[str, Any], actor: Actor, channel: str = "processo",
                     data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
                     test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
-                    input_meta: dict[str, dict[str, Any]] | None = None) -> RunReport:
+                    input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None) -> RunReport:
         rev = self.source.revision_for(aop, version)
         bp = rev.blueprint
-        values = self.validate_inputs(bp, inputs)
+        deferred = [d for d in bp.inputs if d in set(deferred or []) and d not in inputs]
+        values = self.validate_inputs(bp, inputs, deferred)
         run_id = self.trail.new_run({"aop": aop, "version": version, "inputs": values, "actor": actor.to_obj(),
                                      "channel": channel, "data_mode": data_mode, "supervision": supervision,
                                      "conversation_id": conversation_id, "test": test, "domain": bp.domain})
@@ -270,7 +274,7 @@ class Executor:
                         conversation_id=conversation_id, evidence=[snap],
                         data={"aop": aop, "version": version, "inputs": values, "channel": channel, "data_mode": data_mode,
                               "supervision": supervision, "resolutions": resolutions or {}, "contracts": snap,
-                              "code": self.code_version, "test": test}), journal=False)
+                              "code": self.code_version, "test": test, "deferred": deferred}), journal=False)
         root_id = self.trail.new_call(run_id, {"aop": aop, "version": version, "revision_id": rev.revision_id})
         now = _now_iso(self.decider.now())
         state = {}
@@ -286,10 +290,12 @@ class Executor:
                               "guardrails": [dict(g) for g in bp.guardrails]}), journal=False)
         return await self.conduct(run_id)
 
-    def validate_inputs(self, bp: Blueprint, inputs: dict[str, Any]) -> dict[str, Any]:
+    def validate_inputs(self, bp: Blueprint, inputs: dict[str, Any], deferred: list[str] | None = None) -> dict[str, Any]:
         out = {}
         for name in bp.inputs:
             if name not in inputs:
+                if name in (deferred or []):
+                    continue  # asked of the requester when a step first reads it
                 raise ContractError(f"entrada ausente: {name}")
             out[name] = validate(inputs[name], self.vocab.field_type(name), self.vocab, name)
         extra = set(inputs) - set(bp.inputs)
@@ -317,6 +323,7 @@ class Executor:
         self.journal = Journal(events)
         started = self.journal.of_type("run_started")[0]
         self.resolutions = started.data.get("resolutions", {})
+        self.deferred = set(started.data.get("deferred") or [])
         for e in self.journal.of_type("run_finished", "run_failed"):
             return self.report()
         self.totals = {"machine": 0.0, "model_calls": 0, "tokens": 0}
@@ -324,6 +331,12 @@ class Executor:
             self._count(e.data)
         while True:
             mark = self.journal.last_id
+            abandoned = self.journal.of_type("run_abandoned")
+            if abandoned:  # the requester gave up before any write: the run closes without an outcome of the AOP
+                self.emit(Event("run_finished", run_id=self.run_id, call_id=self.root_call_id(),
+                                data={"outcome": "abandonado", "outputs": {}, "abandoned": abandoned[-1].event_id,
+                                      "totals": dict(self.totals)}))
+                return self.report()
             try:
                 result = await self.run_root()
             except RunFailure as exc:
@@ -458,10 +471,21 @@ class Executor:
 
     async def step(self, frame: Frame, step: Step, iteration: str) -> Flow:
         addr = (frame.call_id, step.id, iteration)
+        deferred = self.deferred_here(frame, step)
+        if deferred is not None:
+            given = self.journal.last((frame.call_id, deferred, iteration), "step_finished")
+            if given is not None:
+                self.apply_finished(frame, given)
         fin = self.journal.last(addr, "step_finished")
         if fin is not None:
             return self.apply_finished(frame, fin)
         started = self.journal.last(addr, "step_started")
+        if started is None and deferred is not None:
+            need = [i for i in frame.bp.inputs if i in self.deferred and i not in frame.state and i in step.reads]
+            if need:
+                asked = await self.ask_inputs(frame, step, iteration, need)
+                if asked is not None:
+                    return asked
         if started is None:
             step = self.effective(frame, step, iteration)
             view = self.view(frame, step, iteration)
@@ -479,6 +503,21 @@ class Executor:
             step = frame.revision.blueprint.step(step.id) if step.id else step
         handler = getattr(self, f"do_{step.kind}")
         return await handler(frame, step, iteration)
+
+    def deferred_here(self, frame: Frame, step: Step) -> str | None:
+        """The address of the input request for this step, when the run has deferred inputs and this is the root call."""
+        if not getattr(self, "deferred", None) or frame.parent is not None or not step.id:
+            return None
+        return f"{step.id}{DEFERRED_SUFFIX}"
+
+    async def ask_inputs(self, frame: Frame, step: Step, iteration: str, need: list[str]) -> Flow | None:
+        """Asks the requester for deferred inputs the step reads, as a requester interrupt at its own address;
+        None once they are given and written as inputs."""
+        pseudo = dataclasses.replace(step, id=f"{step.id}{DEFERRED_SUFFIX}", kind="interrupt", to="requester",
+                                     question=None, show=[], fields=list(need), choose_from=None, alcada=None,
+                                     timeout=None, on_timeout=None, reads=[], writes=list(need))
+        flow = await self.do_interrupt(frame, pseudo, iteration)
+        return flow if isinstance(flow, Wait) else None
 
     def apply_finished(self, frame: Frame, fin: Event) -> Flow:
         for name, val in (fin.data.get("writes") or {}).items():
@@ -1700,6 +1739,7 @@ class Executor:
             level = frame.bp.alcadas.get(step.alcada or "") if step.alcada else None
             opened = self.step_event("interrupt_opened", frame, step, iteration, {
                 "to": step.to, "question": step.question, "show": shown, "fields": step.fields,
+                "entradas": step.id.endswith(DEFERRED_SUFFIX),
                 "types": {f: str(self.vocab.fields[f].tipo) for f in step.fields if f in self.vocab.fields},
                 "choices": choices, "alcada": step.alcada, "roles": level["roles"] if level else [],
                 "timeout": step.timeout, "until": history.deadline(Event("x", at=_now_iso(self.decider.now())), step.timeout)})
@@ -1914,7 +1954,7 @@ class Executor:
 
 _ACT_TYPES = {"answer_submitted", "confirmation_given", "confirmation_refused", "gate_released", "retry_requested",
               "assistance_finished", "supervision_changed", "local_adjustment", "authorization_granted",
-              "authorization_refused", "plan_revision_requested", "gap_diagnosis_requested"}
+              "authorization_refused", "plan_revision_requested", "gap_diagnosis_requested", "run_abandoned"}
 
 
 class _Pause(Exception):

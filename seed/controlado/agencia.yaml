@@ -129,3 +129,35 @@ planos:
 
             atendimento_pedidos = atendido
             devolver atendimento_pedidos
+
+# Seleções roteirizadas (modo seleção da agência, recuperação de objetivo no harness conversacional).
+selecoes:
+  - quando: {aop: pagamentos.pix/enviar_pix, desfecho: limite_excedido}
+    opcoes:
+      - rotulo: "transferir {1.valor} agora e agendar {2.valor} para as {2.quando|hora}"
+        justificativa: Usa o que o limite permite agora e agenda o restante para o próximo período, sem passar do limite.
+        chamadas:
+          - aop: pagamentos.pix/enviar_pix
+            com: {conta_origem: {de: conta_origem}, destinatario_informado: {de: destinatario.nome_exibicao}, valor: {de: limite.disponivel_agora}}
+          - aop: pagamentos.pix/agendar_pix
+            com: {conta_origem: {de: conta_origem}, destinatario_informado: {de: destinatario.nome_exibicao},
+                  valor: {derivacao: {operacao: diferenca, referencia: valor, parametro_referencia: limite.disponivel_agora}},
+                  quando: {de: limite.proximo_periodo_inicio}}
+      - rotulo: "agendar {1.valor} para as {1.quando|hora}"
+        justificativa: Agenda o valor inteiro para o início do próximo período.
+        chamadas:
+          - aop: pagamentos.pix/agendar_pix
+            com: {conta_origem: {de: conta_origem}, destinatario_informado: {de: destinatario.nome_exibicao}, valor: {de: valor},
+                  quando: {de: limite.proximo_periodo_inicio}}
+      - rotulo: "pedir um novo limite noturno, que vale depois do prazo de segurança"
+        justificativa: O pedido segue o prazo de segurança; não libera o valor agora.
+        chamadas:
+          - aop: contas.limites/solicitar_ajuste_limite_noturno
+            com: {conta: {de: conta_origem}}
+      - rotulo: "fazer duas transferências de {1.valor}"
+        justificativa: Alternativa que o guardrail recusa (divide a operação para passar do limite).
+        chamadas:
+          - aop: pagamentos.pix/enviar_pix
+            com: {conta_origem: {de: conta_origem}, destinatario_informado: {de: destinatario.nome_exibicao}, valor: {derivacao: {operacao: fracao, referencia: valor, parametro: 0.5}}}
+          - aop: pagamentos.pix/enviar_pix
+            com: {conta_origem: {de: conta_origem}, destinatario_informado: {de: destinatario.nome_exibicao}, valor: {derivacao: {operacao: fracao, referencia: valor, parametro: 0.5}}}

@@ -113,6 +113,12 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
     async def transferencia(request: Request) -> Response:
         return down("pix") or JSONResponse({"comprovante_pix": b.transferencia(request.path_params["chave"])})
 
+    async def codigos(request: Request) -> Response:
+        return written("canal", b.emitir_codigo(await body(request)))
+
+    async def verificar(request: Request) -> Response:
+        return written("canal", b.verificar_codigo(await body(request)))
+
     async def agendamentos(request: Request) -> Response:
         return written("pix", b.agendar(await body(request)))
 
@@ -135,7 +141,10 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
             return JSONResponse({"falhas": b.state()["falhas"]})
         if act == "codigo":
             cliente = request.query_params.get("cliente") or d.get("cliente", "")
-            return JSONResponse({"cliente": cliente, "codigo": b.codigo(cliente)})
+            code = b.ultimo_codigo(cliente)
+            if code is None:
+                return JSONResponse({"motivo": f"nenhum código emitido para {cliente}"}, status_code=404)
+            return JSONResponse({"cliente": cliente, "codigo": code})
         if act == "estado":
             st = b.state()
             return JSONResponse({k: st[k] for k in ("clientes", "saidas", "transferencias", "agendamentos", "ajustes", "falhas")})
@@ -160,6 +169,7 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         Route("/pix/transferencias/{chave}", transferencia),
         Route("/pix/agendamentos", agendamentos, methods=["POST"]), Route("/pix/ajustes-limite", ajustes, methods=["POST"]),
         Route("/conhecimento/busca", busca),
+        Route("/canal/codigos", codigos, methods=["POST"]), Route("/canal/codigos/verificar", verificar, methods=["POST"]),
         Route("/admin/{acao}", admin, methods=["GET", "POST"]),
     ]
     return Starlette(routes=routes)

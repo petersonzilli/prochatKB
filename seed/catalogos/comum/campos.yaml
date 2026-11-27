@@ -29,9 +29,19 @@ tipos:
     registro:
       ato: AtoDialogo
       aop: Texto?
-      resposta: Texto?
-      valores: Qualquer?
+      social: MensagemSocial?
+      valores: Lista[ValorExtraido]?
       referencias: Lista[Texto]?
+  MensagemSocial:
+    enum: [saudacao, agradecimento, despedida]
+  ValorExtraido:
+    registro:
+      campo: Texto
+      texto: Texto?
+      numero: Decimal?
+      opcao: Inteiro?
+      referencia: Texto?
+      derivacao: Derivacao?
   OperacaoDerivacao:
     enum: [fracao, percentual, soma, diferenca, igual]
   Derivacao:
@@ -39,6 +49,11 @@ tipos:
       operacao: OperacaoDerivacao
       referencia: Texto
       parametro: Decimal?
+      parametro_referencia: Texto?
+  VerificacaoParafrase:
+    registro:
+      fiel: Logico
+      problemas: Lista[Texto]
   RascunhoResposta:
     registro:
       texto: Texto

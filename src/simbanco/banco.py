@@ -16,7 +16,8 @@ from typing import Any
 
 import yaml
 
-SYSTEMS = ("cadastro", "listas", "gerentes", "comunicacao", "operacoes", "contas", "pix", "dict", "conhecimento")
+SYSTEMS = ("cadastro", "listas", "gerentes", "comunicacao", "operacoes", "contas", "pix", "dict", "conhecimento", "canal")
+CODE_TTL = timedelta(minutes=5)
 NAMED_QUERIES = ("clientes_por_cnpj", "solicitacoes_por_cnpj", "solicitacoes_por_data")
 
 
@@ -195,7 +196,8 @@ class Banco:
             nome = norm(c["nome_exibicao"])
             if t and (t in nome or any(w in nome.split() for w in t.split()) or t == norm(c["chave"])):
                 out.append(dict(c))
-        return out
+        exact = [c for c in out if norm(c["nome_exibicao"]) == t or norm(c["chave"]) == t]
+        return exact or out  # a full name or a key names one contact
 
     def periodo(self, when: datetime) -> tuple[str, Decimal, datetime, datetime]:
         cfg = self.data.get("pix", {})
@@ -262,13 +264,35 @@ class Banco:
             return {"pedido_limite": pedido}
         return self.write("pix", body["chave_idempotencia"], fn)
 
-    def codigo(self, cliente: str) -> str:
-        with self.lock:
-            st = self.state()
+    # -- channel: one-time codes of the strong confirmation, sent to the customer's simulated app ------
+    def emitir_codigo(self, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        def fn(st: dict[str, Any]) -> dict[str, Any]:
             code = f"{random.SystemRandom().randint(0, 999999):06d}"
-            st["codigos"][cliente] = {"codigo": code, "em": self.now().isoformat()}
-            self.save(st)
-            return code
+            st["codigos"][body["cliente_id"]] = {"codigo": code, "em": self.now().isoformat(), "usado": False}
+            return {"envio_codigo": {"canal": "app", "enviado_em": self.now().isoformat()}}
+        return self.write("canal", body["chave_idempotencia"], fn)
+
+    def verificar_codigo(self, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+        def fn(st: dict[str, Any]) -> dict[str, Any]:
+            reg = st["codigos"].get(body["cliente_id"])
+            motivo = None
+            if reg is None:
+                motivo = "nenhum código emitido"
+            elif reg.get("usado"):
+                motivo = "código já usado"
+            elif self.now() - datetime.fromisoformat(reg["em"]) > CODE_TTL:
+                motivo = "código vencido"
+            elif str(body.get("codigo", "")).strip() != reg["codigo"]:
+                motivo = "código incorreto"
+            if motivo:
+                return {"verificacao_codigo": {"valido": False, "motivo": motivo}}
+            reg["usado"] = True
+            return {"verificacao_codigo": {"valido": True}}
+        return self.write("canal", body["chave_idempotencia"], fn)
+
+    def ultimo_codigo(self, cliente: str) -> str | None:
+        reg = self.state()["codigos"].get(cliente)
+        return reg["codigo"] if reg else None
 
     def busca(self, q: str) -> list[dict[str, Any]]:
         docs = self.data.get("conhecimento", [])

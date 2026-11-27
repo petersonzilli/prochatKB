@@ -263,6 +263,20 @@ class Trail:
             db.execute("INSERT INTO conversations VALUES (?,?,?,?,?)", (cid, seq, customer, channel, utcnow()))
         return cid
 
+    def conversations(self) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.db.execute("SELECT * FROM conversations ORDER BY seq")]
+
+    def conversation_row(self, conversation_id: str) -> dict[str, Any] | None:
+        r = self.db.execute("SELECT * FROM conversations WHERE conversation_id=?", (conversation_id,)).fetchone()
+        return dict(r) if r else None
+
+    def conversation_events(self, conversation_id: str, after: int = 0) -> list[Event]:
+        """The conversation's own events (turns, routing, focus, context, renderings), not its instances'."""
+        return self.events_where("conversation_id=? AND run_id IS NULL AND event_id>?", (conversation_id, after))
+
+    def conversation_runs(self, conversation_id: str) -> list[dict[str, Any]]:
+        return [r for r in self.runs() if r.get("conversation_id") == conversation_id]
+
     def custody(self) -> list[dict[str, Any]]:
         out = []
         for r in self.db.execute("SELECT * FROM custody ORDER BY seq"):

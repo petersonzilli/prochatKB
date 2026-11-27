@@ -9,4 +9,6 @@ por_integracao:
   agente.diagnosticar: modelo
   modelo.redigir_parecer_cadastral: modelo
   modelo.redigir_rascunho_resposta: modelo
+  agente.reformular: modelo
+  agente.verificar_parafrase: modelo
 controlado: deterministico

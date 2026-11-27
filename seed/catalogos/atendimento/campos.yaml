@@ -12,6 +12,14 @@ tipos:
       resposta_id: Texto?
   UsoRascunho:
     enum: [usado, corrigido, descartado]
+  EnvioCodigo:
+    registro:
+      canal: Texto
+      enviado_em: DataHora
+  VerificacaoCodigo:
+    registro:
+      valido: Logico
+      motivo: Texto?
 
 campos:
   pergunta:

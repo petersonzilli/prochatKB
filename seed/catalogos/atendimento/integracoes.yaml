@@ -9,3 +9,27 @@ modelo.redigir_rascunho_resposta:
   prazo: 1min
   concorrencia: 4
   resultado_incerto: repetir
+canal.emitir_codigo:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.canal
+  entradas: {cliente_id: Texto}
+  saidas: {envio_codigo: EnvioCodigo}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave
+canal.verificar_codigo:
+  via: gateway
+  efeito: api
+  acesso: escrita
+  recurso: simbanco.canal
+  entradas: {cliente_id: Texto, codigo: Texto}
+  saidas: {verificacao_codigo: VerificacaoCodigo}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir_com_chave
+  idempotencia: chave

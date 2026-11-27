@@ -1,0 +1,42 @@
+politica: chat.pix
+versao: 1
+dono: atendimento/canal
+descricao: Perguntas, desambiguação, confirmações e resultados de Pix e saldo no chat.
+perguntas:
+  destinatario: "Encontrei {opcoes}. Qual deles?"
+  valor: "Qual valor você quer transferir?"
+  conta_origem: "De qual conta? {opcoes}?"
+  conta: "De qual conta? {opcoes}?"
+  quando: "Para quando?"
+  novo_limite: "Qual novo limite noturno você quer pedir?"
+desambiguacao:
+  destinatario: {mostrar: [nome_exibicao]}
+  conta_origem: {mostrar: [apelido]}
+  conta: {mostrar: [apelido]}
+confirmacoes:
+  pagamentos.pix/enviar_pix: "Confirma um Pix de {valor} da {conta_origem.apelido} para {destinatario.nome_exibicao} ({destinatario.chave_mascarada})?"
+  pagamentos.pix/agendar_pix: "Confirma o agendamento de um Pix de {valor} para {quando|data_hora}, da {conta_origem.apelido} para {destinatario.nome_exibicao} ({destinatario.chave_mascarada})?"
+  contas.limites/solicitar_ajuste_limite_noturno: "Confirma o pedido de limite noturno de {novo_limite} para a {conta.apelido}?"
+resultados:
+  contas.saldos/consultar_saldo:
+    concluido: "Você tem {saldo.disponivel} na {conta.apelido}."
+  pagamentos.pix/enviar_pix:
+    concluido: "Pix de {comprovante_pix.valor} enviado para {destinatario.nome_exibicao}. Comprovante {comprovante_pix.id}."
+    limite_excedido: "Esse valor passa do seu limite para este horário: até {limite.disponivel_agora} agora; o próximo período começa às {limite.proximo_periodo_inicio|hora}."
+    saldo_insuficiente: "O saldo da {conta_origem.apelido} não cobre esse valor."
+    destinatario_nao_encontrado: "Não encontrei esse destinatário entre os seus contatos."
+    cancelado: "Tudo bem, não fiz o Pix."
+    nao_confirmado: "Como não houve confirmação, não fiz o Pix."
+  pagamentos.pix/agendar_pix:
+    concluido: "Pix de {agendamento.valor} agendado para {agendamento.quando|data_hora}."
+    fora_do_limite: "Esse valor passa do limite do período agendado."
+    cancelado: "Tudo bem, não agendei o Pix."
+    nao_confirmado: "Como não houve confirmação, não agendei o Pix."
+  contas.limites/solicitar_ajuste_limite_noturno:
+    concluido: "Pedido {pedido_limite.protocolo} registrado: o novo limite vale a partir de {pedido_limite.vale_a_partir_de|data_hora}."
+    cancelado: "Tudo bem, não pedi o novo limite."
+recuperacao:
+  pagamentos.pix/enviar_pix:
+    limite_excedido:
+      oferta: "Posso: {opcoes}."
+      contorno: "Não consigo dividir para passar do limite: o limite vale para o período. Posso seguir com uma das opções."

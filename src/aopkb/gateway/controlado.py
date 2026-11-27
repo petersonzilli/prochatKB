@@ -86,7 +86,8 @@ class Controlado:
             self.save(st)
 
     def now(self) -> datetime:
-        return datetime.fromisoformat(self.data.get("relogio", "2026-11-30T10:00:00-03:00"))
+        """The controlled clock: set by `aopkb controlado relogio`, otherwise the data's fixed time."""
+        return datetime.fromisoformat(self.state().get("relogio") or self.data.get("relogio", "2026-11-30T10:00:00-03:00"))
 
     # -- entry -------------------------------------------------------------------------
     def handle(self, integration: str, resource: str, writes: bool, inputs: dict[str, Any], key: str) -> Reply:
@@ -271,7 +272,8 @@ class Controlado:
             nome = norm_text(c["nome_exibicao"])
             if termo and (termo in nome or any(t in nome.split() for t in termo.split()) or termo == norm_text(c["chave"])):
                 found.append(dict(c))
-        return ok({"candidatos": found})
+        exact = [c for c in found if norm_text(c["nome_exibicao"]) == termo or norm_text(c["chave"]) == termo]
+        return ok({"candidatos": exact or found})
 
     def periodo(self, when: datetime) -> tuple[str, Decimal, datetime, datetime]:
         cfg = self.data.get("pix", {})
@@ -329,6 +331,33 @@ class Controlado:
             if t.get("chave_idempotencia") == inputs["chave_idempotencia"]:
                 return ok({"comprovante_pix": t["comprovante"]})
         return ok({"comprovante_pix": None})
+
+    # -- channel: strong-confirmation codes (fixed per sequence, so tests and scripts can read them) --------
+    def h_canal__emitir_codigo(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        n = self.next_seq(st)
+        code = f"{(n * 7919 + 104729) % 1000000:06d}"
+        st.setdefault("codigos", {})[inputs["cliente_id"]] = {"codigo": code, "usado": False}
+        return ok({"envio_codigo": {"canal": "app", "enviado_em": self.now().isoformat()}})
+
+    def h_canal__verificar_codigo(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
+        assert st is not None
+        reg = st.setdefault("codigos", {}).get(inputs["cliente_id"])
+        if reg is None or reg.get("usado") or str(inputs.get("codigo", "")).strip() != reg["codigo"]:
+            motivo = "nenhum código emitido" if reg is None else ("código já usado" if reg.get("usado") else "código incorreto")
+            return ok({"verificacao_codigo": {"valido": False, "motivo": motivo}})
+        reg["usado"] = True
+        return ok({"verificacao_codigo": {"valido": True}})
+
+    def last_code(self, cliente: str) -> str | None:
+        reg = self.state().get("codigos", {}).get(cliente)
+        return reg["codigo"] if reg else None
+
+    def set_clock(self, iso: str | None) -> None:
+        with self.lock:
+            st = self.state()
+            st["relogio"] = iso
+            self.save(st)
 
     def h_pix__agendar(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
         assert st is not None

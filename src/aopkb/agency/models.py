@@ -51,6 +51,12 @@ class ScriptedAgencyModel:
         return env
 
     async def __call__(self, kind: str, req: dict[str, Any]) -> dict[str, Any]:
+        if kind == "selecionar":
+            for script in self.data.get("selecoes", []):
+                when = script.get("quando") or {}
+                if all(req.get(k) == v for k, v in when.items()):
+                    return {"opcoes": [dict(o) for o in script.get("opcoes", [])]}
+            return {"opcoes": []}
         if kind == "investigar":
             for script in self.data.get("investigacoes", []):
                 if self._match(script.get("quando"), req):
@@ -134,8 +140,24 @@ INSTRUCTIONS = {
         "Numa AOP, mude só o necessário e use só construções da 'gramatica'; o texto resultante precisa compilar e manter "
         "a assinatura compatível. Havendo 'erros_anteriores', corrija exatamente esses erros a partir da 'proposta_anterior'."),
 }
-SCHEMAS = {"investigar": INVESTIGATION_SCHEMA, "planejar": PLAN_SCHEMA, "candidato": CANDIDATE_SCHEMA}
-TIMEOUTS = {"investigar": 180.0, "planejar": 300.0, "candidato": 600.0}
+SELECTION_SCHEMA = schema_object({"opcoes": {"type": "array", "items": schema_object({
+    "rotulo": _S, "justificativa": _S,
+    "chamadas": {"type": "array", "items": schema_object({
+        "aop": _S,
+        "argumentos": {"type": "array", "items": schema_object({
+            "nome": _S, "de": _SN, "valor": _SN,
+            "operacao": nullable({"type": "string", "enum": ["fracao", "percentual", "soma", "diferenca", "igual"]}),
+            "referencia": _SN, "parametro": _SN, "parametro_referencia": _SN})}})}})}})
+INSTRUCTIONS["selecionar"] = (
+    "A AOP recusou o pedido do cliente. Proponha alternativas compostas só de AOPs de 'aops_publicadas', cada uma uma "
+    "lista de chamadas. Cada argumento de uma chamada é uma entrada da AOP e vem de um caminho do 'estado' ('de'), de um "
+    "valor literal ('valor') ou de uma derivação ('operacao' sobre 'referencia' com 'parametro' ou 'parametro_referencia'); "
+    "entradas que o cliente ainda vai informar ficam de fora. O 'rotulo' descreve a alternativa para o cliente com lacunas "
+    "{n.entrada} (a entrada da chamada n, como {1.valor} ou {2.quando|hora}), nunca com valores escritos. Nenhuma "
+    "alternativa divide, repete, adia ou disfarça a operação recusada para escapar do controle.")
+SCHEMAS = {"investigar": INVESTIGATION_SCHEMA, "planejar": PLAN_SCHEMA, "candidato": CANDIDATE_SCHEMA,
+           "selecionar": SELECTION_SCHEMA}
+TIMEOUTS = {"investigar": 180.0, "planejar": 300.0, "candidato": 600.0, "selecionar": 180.0}
 
 
 def _no_nulls(obj: Any) -> Any:
@@ -151,6 +173,19 @@ def _from_agent(kind: str, out: dict[str, Any]) -> dict[str, Any]:
     out = _no_nulls(out)
     if kind == "investigar" and isinstance(out.get("args"), list):
         out["args"] = {a["nome"]: {"true": True, "false": False}.get(a["valor"], a["valor"]) for a in out["args"]}
+    if kind == "selecionar":
+        for o in out.get("opcoes") or []:
+            for c in o.get("chamadas") or []:
+                com = {}
+                for a in c.pop("argumentos", None) or []:
+                    if a.get("operacao"):
+                        com[a["nome"]] = {"derivacao": {k: a[k] for k in ("operacao", "referencia", "parametro",
+                                                                          "parametro_referencia") if a.get(k) is not None}}
+                    elif a.get("de"):
+                        com[a["nome"]] = {"de": a["de"]}
+                    elif a.get("valor") is not None:
+                        com[a["nome"]] = {"valor": a["valor"]}
+                c["com"] = com
     if kind == "candidato":
         for m in out.get("mudancas") or []:
             if isinstance(m.get("arquivos"), list):
@@ -176,6 +211,8 @@ class LiveAgencyModel:
         if obs.result != "ok" or not isinstance(obs.output, dict):
             if base == "investigar":
                 return {"acao": "concluir", "hipoteses": [], "lacuna": f"agente indisponível: {obs.reason}", "conclusivo": False}
+            if base == "selecionar":
+                return {"opcoes": [], "erro": obs.reason}
             return {"texto": "", "ponto": None} if base == "planejar" else {"mudancas": [], "erro": obs.reason}
         return _from_agent(base, dict(obs.output))
 

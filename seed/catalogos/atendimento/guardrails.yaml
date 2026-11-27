@@ -1,0 +1,16 @@
+# Limites da reformulação no canal (harness conversacional §7.1). Donos: política do atendimento.
+parafrase_fatos_exatos:
+  descricao: Números, valores, datas, prazos, percentuais, chaves, links e nomes da fonte aparecem iguais, e nenhum outro; as lacunas de um modelo de texto ficam, cada uma uma vez.
+  aplica_a: [model]
+  verificador: verificar_parafrase_fatos
+parafrase_trechos_literais:
+  descricao: Cada trecho obrigatório da resposta aprovada aparece palavra por palavra.
+  aplica_a: [model]
+  verificador: verificar_parafrase_trechos
+parafrase_limites:
+  descricao: O texto respeita o tamanho máximo da política, não usa termos proibidos e não traz link, contato ou canal que a fonte não tem.
+  aplica_a: [model]
+  verificador: verificar_parafrase_limites
+parafrase_fiel:
+  descricao: Cada frase do texto é sustentada pela fonte e cada afirmação da fonte foi mantida, conforme uma segunda verificação por modelo.
+  aplica_a: [model]

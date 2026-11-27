@@ -44,6 +44,30 @@ agente.diagnosticar:
   concorrencia: 2
   resultado_incerto: repetir
 
+# Reformulação limitada do harness conversacional (texto e verificação de fidelidade).
+agente.reformular:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {fonte: Texto, pergunta: "Texto?", trechos_literais: "Lista[Texto]", estilo: "Texto?", maximo_caracteres: "Inteiro?", termos_proibidos: "Lista[Texto]"}
+  saidas: {texto: Texto}
+  tentativas: 1
+  prazo: 1min
+  concorrencia: 4
+  resultado_incerto: repetir
+agente.verificar_parafrase:
+  via: modelo
+  efeito: model
+  acesso: leitura
+  recurso: modelo
+  entradas: {fonte: Texto, texto: Texto}
+  saidas: {veredito: VerificacaoParafrase}
+  tentativas: 1
+  prazo: 1min
+  concorrencia: 4
+  resultado_incerto: repetir
+
 # Buscas da plataforma no índice de conhecimento.
 respostas.candidatas:
   via: conhecimento

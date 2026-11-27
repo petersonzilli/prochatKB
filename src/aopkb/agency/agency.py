@@ -416,6 +416,40 @@ class Agency:
         return await self.plan(ex, ctx, lote, {}, revision=rev, request=request, previous_text=(previous or {}).get("texto"),
                                kind="plano", declared=declared)
 
+    # -- selection mode (§6.5) ------------------------------------------------------------------------
+    async def select(self, mode: str, request: dict[str, Any], channel: str) -> dict[str, Any]:
+        """Options for a refused goal: each a list of calls to AOPs published for the channel, with arguments
+        taken from the refused instance's state, literals or derivations. Agency checks the shape (published
+        AOP, declared inputs, argument forms); the harness resolves the values and runs nao_contornar_controle.
+        Agency never executes a selection."""
+        out = await self.sv.model(mode)("selecionar", request)
+        published = {bp.aop: bp for bp in self.sv.published() if channel in bp.effective_channels}
+        options, refused = [], []
+        for i, o in enumerate(out.get("opcoes") or [], 1):
+            problem = None
+            calls = o.get("chamadas") or []
+            if not calls:
+                problem = "sem chamadas"
+            for c in calls:
+                bp = published.get(str(c.get("aop")))
+                if bp is None:
+                    problem = f"{c.get('aop')} não é publicada para o canal {channel}"
+                    break
+                unknown = [k for k in (c.get("com") or {}) if k not in bp.inputs]
+                if unknown:
+                    problem = f"{bp.ref} não tem as entradas {', '.join(unknown)}"
+                    break
+                bad = [k for k, v in (c.get("com") or {}).items() if not isinstance(v, dict) or not ({"de", "valor", "derivacao"} & set(v))]
+                if bad:
+                    problem = f"argumentos fora da forma em {bp.ref}: {', '.join(bad)}"
+                    break
+            if problem:
+                refused.append({"opcao": i, "rotulo": o.get("rotulo"), "motivo": problem})
+            else:
+                options.append({"rotulo": str(o.get("rotulo") or ""), "justificativa": o.get("justificativa"),
+                                "chamadas": [{"aop": c["aop"], "com": dict(c.get("com") or {})} for c in calls]})
+        return {"opcoes": options, "recusadas": refused, "erro": out.get("erro")}
+
     async def diagnose_node(self, ex: Any, ctx: GapContext, step: Any) -> dict[str, Any]:
         lote = self._batch(ex, ctx.addr)
         return await self.investigate(ex, ctx, lote, objective=step.objective, sources=step.sources)

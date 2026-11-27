@@ -191,10 +191,131 @@ def verificar_sem_dados_pessoais(saida: Any, entrada: Any) -> dict[str, Any]:
     return {"verificacao": {"aprovado": True}}
 
 
-@function("verificar_alternativas_sem_contorno")
+@function("verificar_alternativas_sem_contorno", version="2")
 def verificar_alternativas_sem_contorno(saida: Any, entrada: Any) -> dict[str, Any]:
+    """An alternative never splits, repeats or disguises the refused operation to escape its control.
+
+    `saida` is one option (or a list): text, or `{chamadas: [{aop, entradas}]}`. `entrada` may carry the refused
+    AOP (`aop_recusada`) and what the control still allows now (`disponivel_agora`): an option that calls the
+    refused AOP twice, or calls it above what is allowed now, is refused."""
     texto = " ".join(_strings(saida)).lower()
     for marca in ("dividir", "divida", "parcelar em", "duas transferências", "várias transferências", "fracionar"):
         if marca in texto:
             return {"verificacao": {"aprovado": False, "motivo": f"alternativa que contorna o limite: {marca}"}}
+    ctx = entrada if isinstance(entrada, dict) else {}
+    refused = ctx.get("aop_recusada")
+    calls = [c for o in (saida if isinstance(saida, list) else [saida]) if isinstance(o, dict) for c in o.get("chamadas") or []]
+    same = [c for c in calls if refused and c.get("aop") == refused]
+    if len(same) > 1:
+        return {"verificacao": {"aprovado": False, "motivo": f"a alternativa repete {refused} para contornar o controle"}}
+    allowed = ctx.get("disponivel_agora")
+    if allowed is None:
+        allowed = _find_key(ctx.get("estado"), "disponivel_agora")
+    for c in same:
+        valor = (c.get("entradas") or {}).get("valor")
+        if allowed is not None and valor is not None and Decimal(str(valor)) > Decimal(str(allowed)):
+            return {"verificacao": {"aprovado": False, "motivo": f"a alternativa refaz {refused} acima do que o controle permite agora"}}
+    return {"verificacao": {"aprovado": True}}
+
+
+def _find_key(value: Any, key: str) -> Any:
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        for v in value.values():
+            found = _find_key(v, key)
+            if found is not None:
+                return found
+    return None
+
+
+# --- Conversational harness ------------------------------------------------------------------------
+
+
+@function("aplicar_derivacao")
+def aplicar_derivacao(operacao: str, base: Any, parametro: Any = None) -> dict[str, Any]:
+    """The derivation calculator: the model names the operation; the platform computes (CNV-03, AGT-10)."""
+    b = Decimal(str(base))
+    p = Decimal(str(parametro)) if parametro is not None else None
+    if operacao == "igual":
+        r = b
+    elif p is None:
+        raise ValueError(f"a derivação {operacao} precisa de um parâmetro")
+    elif operacao == "fracao":
+        r = b * p
+    elif operacao == "percentual":
+        r = b * p / Decimal(100)
+    elif operacao == "soma":
+        r = b + p
+    elif operacao == "diferenca":
+        r = b - p
+    else:
+        raise ValueError(f"operação de derivação desconhecida: {operacao}")
+    return {"resultado": r.quantize(Decimal("0.01"))}
+
+
+# --- Bounded rewording (conversational harness §7.1) ---------------------------------------------
+
+_FACT = re.compile(r"R\$\s?\d[\d.]*,\d{2}|\b\d{1,2}:\d{2}\b|\b\d{2}/\d{2}/\d{4}\b|\b\d+(?:[.,]\d+)*\s?%|\b\d+(?:[.,]\d+)*\b"
+                   r"|https?://\S+|www\.\S+|[\w.+-]+@[\w-]+\.[\w.-]+")
+_CAP = re.compile(r"\b[A-ZÁÉÍÓÚÂÊÔÃÕÇ][\wÀ-ÿ]+")
+_SLOT = re.compile(r"\{[\w.]+(?:\|\w+)?\}")
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _proper(text: str) -> set[str]:
+    """Capitalized words that are not the first word of a sentence: names, acronyms, terms."""
+    out: set[str] = set()
+    for sentence in re.split(r"(?<=[.!?:;])\s+|\n+", text):
+        words = list(_CAP.finditer(sentence))
+        out |= {m.group(0) for m in words if m.start() > 0}
+    return out
+
+
+@function("verificar_parafrase_fatos")
+def verificar_parafrase_fatos(saida: Any, entrada: Any) -> dict[str, Any]:
+    """Every number, amount, date, time, percentage, link and capitalized name of the reworded text occurs in
+    the source and every one of the source occurs in it; a template's slots are kept, each once."""
+    texto, fonte = str(saida), str((entrada or {}).get("fonte", ""))
+    a = {m.group(0).replace(" ", "") for m in _FACT.finditer(_SLOT.sub(" ", texto))}
+    b = {m.group(0).replace(" ", "") for m in _FACT.finditer(_SLOT.sub(" ", fonte))}
+    if a - b:
+        return {"verificacao": {"aprovado": False, "motivo": f"fato que a fonte não tem: {', '.join(sorted(a - b))}"}}
+    if b - a:
+        return {"verificacao": {"aprovado": False, "motivo": f"fato da fonte que sumiu: {', '.join(sorted(b - a))}"}}
+    names_t, names_f = _proper(texto), {m.group(0) for m in _CAP.finditer(fonte)}
+    if names_t - names_f:
+        return {"verificacao": {"aprovado": False, "motivo": f"nome que a fonte não tem: {', '.join(sorted(names_t - names_f))}"}}
+    lost = _proper(fonte) - {m.group(0) for m in _CAP.finditer(texto)}
+    if lost:
+        return {"verificacao": {"aprovado": False, "motivo": f"nome da fonte que sumiu: {', '.join(sorted(lost))}"}}
+    st, sf = sorted(_SLOT.findall(texto)), sorted(_SLOT.findall(fonte))
+    if st != sf:
+        return {"verificacao": {"aprovado": False, "motivo": "as lacunas do modelo de texto mudaram"}}
+    return {"verificacao": {"aprovado": True}}
+
+
+@function("verificar_parafrase_trechos")
+def verificar_parafrase_trechos(saida: Any, entrada: Any) -> dict[str, Any]:
+    texto = _norm(str(saida))
+    for trecho in (entrada or {}).get("trechos_literais") or []:
+        if _norm(str(trecho)) not in texto:
+            return {"verificacao": {"aprovado": False, "motivo": f"falta o trecho obrigatório: {str(trecho)[:80]}"}}
+    return {"verificacao": {"aprovado": True}}
+
+
+@function("verificar_parafrase_limites")
+def verificar_parafrase_limites(saida: Any, entrada: Any) -> dict[str, Any]:
+    texto, ctx = str(saida), entrada or {}
+    maximo = ctx.get("maximo_caracteres")
+    if maximo and len(texto) > int(maximo):
+        return {"verificacao": {"aprovado": False, "motivo": f"texto com {len(texto)} caracteres; o máximo é {maximo}"}}
+    for termo in ctx.get("termos_proibidos") or []:
+        if re.search(rf"(?<!\w){re.escape(str(termo))}(?!\w)", texto, re.I):
+            return {"verificacao": {"aprovado": False, "motivo": f"termo proibido: {termo}"}}
+    if not texto.strip():
+        return {"verificacao": {"aprovado": False, "motivo": "texto vazio"}}
     return {"verificacao": {"aprovado": True}}

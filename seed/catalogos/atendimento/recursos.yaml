@@ -1,0 +1,6 @@
+simbanco.canal:
+  tipo: sistema
+  descricao: Canal digital do banco (simulado); envia ao app do cliente o código de uso único da confirmação forte.
+  ao_vivo: http://127.0.0.1:8791/canal
+  controlado: "{controlado}/simbanco/canal"
+  classes: [publico, interno, pessoal]

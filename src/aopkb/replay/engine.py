@@ -21,7 +21,7 @@ OPENINGS = ("interrupt_opened", "confirmation_requested", "step_paused", "assist
             "authorization_requested")
 ACTS = ("answer_submitted", "confirmation_given", "confirmation_refused", "retry_requested", "assistance_finished",
         "gate_released", "authorization_granted", "authorization_refused", "plan_revision_requested",
-        "gap_diagnosis_requested")
+        "gap_diagnosis_requested", "run_abandoned")
 # acts answered by an opening event recorded at another address (the authorization request at the splice point)
 PRESEED = ("local_adjustment", "supervision_changed")
 
@@ -255,7 +255,7 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
                        data_mode=started.data.get("data_mode", "controlado"), supervision=started.data.get("supervision", "excecao"),
                        resolutions=started.data.get("resolutions"), test=bool(started.data.get("test")),
                        conversation_id=started.conversation_id, contracts_evidence=started.data["contracts"],
-                       input_meta=input_meta)
+                       input_meta=input_meta, deferred=started.data.get("deferred"))
     except Exception as exc:  # replay reports, never raises
         result.error = f"{type(exc).__name__}: {exc}"
     replayed = rtrail.events(run_id)

@@ -123,6 +123,18 @@ def create_app(home: Path) -> Starlette:
         st.controlado.set_switch(body["nome"], bool(body.get("ligar")))
         return JSONResponse({"falhas": st.controlado.switches()})
 
+    async def relogio(request: Request) -> Response:
+        body = await request.json()
+        st.controlado.set_clock(body.get("agora"))
+        return JSONResponse({"relogio": st.controlado.now().isoformat(), "fixo": bool(body.get("agora"))})
+
+    async def codigo(request: Request) -> Response:
+        cliente = request.query_params.get("cliente", "")
+        code = st.controlado.last_code(cliente)
+        if code is None:
+            return JSONResponse({"motivo": f"nenhum código emitido para {cliente}"}, status_code=404)
+        return JSONResponse({"cliente": cliente, "codigo": code})
+
     async def falhas(request: Request) -> Response:
         return JSONResponse({"falhas": st.controlado.switches(), "saidas": st.controlado.outbox()})
 
@@ -172,6 +184,8 @@ def create_app(home: Path) -> Starlette:
         Route("/v1/integracoes/{nome}", integracao, methods=["POST"]),
         Route("/saude", saude),
         Route("/v1/controlado/falha", falha, methods=["POST"]),
+        Route("/v1/controlado/relogio", relogio, methods=["POST"]),
+        Route("/v1/controlado/codigo", codigo),
         Route("/v1/controlado", falhas),
         Route("/v1/parar", parar, methods=["POST"]),
         Route("/controlado/cnpjota/{rest:path}", site, methods=["GET", "POST"]),

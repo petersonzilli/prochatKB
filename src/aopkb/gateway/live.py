@@ -36,6 +36,8 @@ SIMBANCO = {
     "pix.consultar_transferencia": ("GET", "/transferencias/{chave_idempotencia}", "path"),
     "pix.agendar": ("POST", "/agendamentos", "json"),
     "pix.solicitar_ajuste_limite": ("POST", "/ajustes-limite", "json"),
+    "canal.emitir_codigo": ("POST", "/codigos", "json"),
+    "canal.verificar_codigo": ("POST", "/codigos/verificar", "json"),
 }
 
 _BLOCK = re.compile(r"<\s*/?\s*(p|div|h[1-6]|li|ul|ol|tr|table|br|section|article|header|footer|form)[^>]*>", re.I)
