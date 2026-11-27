@@ -50,6 +50,9 @@ _TABLES = {
     "registro_distintos": """code TEXT PRIMARY KEY, justification TEXT, user TEXT, role TEXT, at TEXT""",
     "registro_publicacoes": """id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, ref TEXT, commit_ref TEXT,
                                user TEXT, role TEXT, proposals TEXT, message TEXT, at TEXT""",
+    "mudancas": """mudanca_id TEXT PRIMARY KEY, seq INTEGER, at TEXT, data TEXT""",
+    "mudanca_eventos": """id INTEGER PRIMARY KEY AUTOINCREMENT, mudanca_id TEXT, at TEXT, type TEXT, actor TEXT,
+                          data TEXT""",
     "meta": """key TEXT PRIMARY KEY, value TEXT""",
 }
 

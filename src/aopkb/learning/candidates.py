@@ -1,0 +1,169 @@
+"""Agent-drafted candidates (learning §4.2): from an authorized extension, a change set
+across artifacts with applicability, tests, evidence and impact. Learning writes only
+proposals and change requests; it never changes the base (R4)."""
+
+from __future__ import annotations
+
+import difflib
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from aopkb.core import jsonutil
+from aopkb.core.errors import AopkbError, Refused
+from aopkb.core.events import Actor, Event
+from aopkb.trail.store import utcnow
+
+from .proposals import OWNER, Proposals
+
+
+def unified(old: str, new: str, name: str) -> str:
+    return "".join(difflib.unified_diff(old.splitlines(True), new.splitlines(True), f"a/{name}", f"b/{name}"))
+
+
+def apply_replacements(text: str, subs: list[dict[str, str]], what: str) -> str:
+    for sub in subs:
+        if sub["de"] not in text:
+            raise AopkbError(f"a mudança não se aplica a {what}: trecho não encontrado: {sub['de'][:60]!r}")
+        text = text.replace(sub["de"], sub["para"], 1)
+    return text
+
+
+class Candidates:
+    def __init__(self, station: Any) -> None:
+        self.st = station
+
+    def _script(self, integration: str | None) -> dict[str, Any] | None:
+        path = self.st.home / "controlado" / "aprendizado.yaml"
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+        for c in data.get("candidatos", []):
+            if (c.get("quando") or {}).get("integracao") == integration:
+                return c
+        return None
+
+    async def _draft(self, context: dict[str, Any], mode: str) -> dict[str, Any]:
+        if mode == "controlado":
+            c = self._script(context["lacuna"].get("integration"))
+            if c is None:
+                raise AopkbError("sem roteiro de candidato para esta extensão no modo controlado")
+            return c
+        from aopkb.agency.models import ProviderAgencyModel
+
+        model = ProviderAgencyModel(self.st.model_port(), self.st.catalog())
+        out = await model("candidato", context)
+        if not out.get("mudancas"):
+            raise AopkbError("o agente não propôs mudanças")
+        return out
+
+    async def generate_from_run(self, run_id: str, call_id: str, actor: Actor) -> str:
+        if actor.role != "operador":
+            raise Refused("gerar um candidato pede o papel operador", "papel")
+        from aopkb.harness.process import Harness
+
+        calls = Harness(self.st).subtree(run_id, call_id)
+        events = self.st.trail.events(run_id)
+        ext = next((e for e in events if e.type == "extension_applied" and e.call_id in calls and e.data.get("kind") == "extensao"), None)
+        if ext is None:
+            raise AopkbError(f"não há extensão autorizada em {call_id}")
+        gap_addr = tuple(ext.data["gap"])
+        gap = next(e for e in events if e.type == "gap_detected" and (e.call_id, e.step_id, e.iteration) == gap_addr)
+        diag = next(e for e in events if e.type == "diagnosis_finished" and (e.call_id, e.step_id, e.iteration) == gap_addr)
+        plan = self.st.trail.get_revision(ext.data["revision_id"])
+        splice_call = next(e for e in events if e.type == "call_started" and e.call_id == ext.call_id)
+        spec = self.st.catalog().integrations.get(gap.data.get("integration", ""))
+        skill_src = None
+        if spec is not None and spec.skill:
+            name, _ = spec.skill.split("@", 1)
+            skill_src = {f: self.st.skills.source(spec.skill, f) for f in self.st.skills.files(spec.skill) if f.endswith(".py")}
+            del name
+        context = {"lacuna": gap.data, "diagnostico": diag.data["diagnostico"], "plano": plan.text if plan else None,
+                   "desfecho": next((e.data.get("outcome") for e in events if e.type == "call_finished"
+                                     and e.call_id == ext.call_id), None),
+                   "artefatos": {"integracao": spec.__dict__ if spec else None, "skill": skill_src},
+                   "aop": splice_call.data.get("aop")}
+        draft = await self._draft(context, self.st.trail.run_row(run_id)["data_mode"])
+        agent = {"kind": "agente", "gerado_por": actor.to_obj(), "modelo": "deterministico" if
+                 self.st.trail.run_row(run_id)["data_mode"] == "controlado" else "provedor"}
+        changes, impact = [], {}
+        from aopkb.skills.changes import ChangeRequests
+
+        crs = ChangeRequests(self.st.trail, self.st.skills, self.st.sandbox)
+        seq = self.st.trail.next_seq("propostas")
+        pid = f"P-{seq:04d}"
+        for m in draft["mudancas"]:
+            kind = m["tipo"]
+            entry: dict[str, Any] = {"artefato": m["artefato"], "tipo": kind, "dono": m.get("dono") or OWNER[kind],
+                                     "domain": _domain(m["artefato"]), "justificativa": m.get("justificativa", "")}
+            if kind == "skill":
+                skill = m["artefato"].split(":", 1)[1]
+                cid = crs.create(skill, m["arquivos"], Actor("agente", name="agente"), pid, m.get("justificativa", ""))
+                test = await crs.test(cid, actor)
+                entry.update({"mudanca_id": cid, "diff": crs.diff(cid), "testes_sandbox": test})
+            elif kind in ("vocabulario", "integracao", "fonte", "guardrail", "supervisao", "roteiro"):
+                path = self.st.base / m["arquivo"]
+                old = path.read_text(encoding="utf-8")
+                new = apply_replacements(old, m["substituir"], m["arquivo"])
+                entry.update({"arquivo": m["arquivo"], "novo": new, "diff": unified(old, new, m["arquivo"]),
+                              "domain": m["arquivo"].split("/")[1]})
+                if kind == "vocabulario":
+                    t = m["artefato"].split(":", 1)[1]
+                    impact[m["artefato"]] = self.st.registry.impact("tipo", t, self.st.catalog())
+                if kind == "integracao":
+                    i = m["artefato"].split(":", 1)[1]
+                    impact[m["artefato"]] = self.st.registry.impact("integracao", i, self.st.catalog())
+            elif kind == "teste":
+                files = {}
+                diffs = []
+                for rel, content in m["arquivos"].items():
+                    old = (self.st.base / rel).read_text(encoding="utf-8") if (self.st.base / rel).exists() else ""
+                    files[rel] = content
+                    diffs.append(unified(old, content, rel))
+                entry.update({"arquivos": files, "diff": "".join(diffs)})
+            elif kind == "aop":
+                aop = m["artefato"].split(":", 1)[1]
+                v = self.st.registry.latest(aop)
+                row = self.st.registry.row(aop, v)
+                if row is None:
+                    raise AopkbError(f"AOP não publicada: {aop}")
+                old = row["text"]
+                new = apply_replacements(old, m["substituir"], aop).replace(f"versao: {v}", f"versao: {v + 1}", 1)
+                entry.update({"aop": aop, "versao": v + 1, "texto": new, "diff": unified(old, new, f"{aop}.v{v + 1}")})
+                impact[m["artefato"]] = {"aops": [f"{d['aop']}.v{d['version']}" for d in self.st.registry.dependents(aop, v)]}
+            else:
+                raise AopkbError(f"tipo de mudança desconhecido: {kind}")
+            changes.append(entry)
+        data = {
+            "dominio_de_aprendizado": "procedimental", "aop": gap.data.get("integration") and splice_call.data["aop"],
+            "versao": splice_call.data.get("version"), "passo": ext.step_id, "linha": ext.line,
+            "origens": [{"execucao": run_id, "chamada": ext.call_id, "evento": ext.event_id, "tipo": "extensao",
+                         "aop": splice_call.data["aop"], "versao": splice_call.data.get("version")},
+                        {"execucao": run_id, "chamada": gap.call_id, "evento": gap.event_id, "tipo": "lacuna"}],
+            "ocorrido": str(draft.get("ocorrido", "")).strip(), "solucao": str(draft.get("solucao", "")).strip(),
+            "aplicabilidade": str(draft.get("aplicabilidade", "")).strip(), "riscos": str(draft.get("riscos", "")).strip(),
+            "mudancas": changes, "testes": [rel for c in changes if c["tipo"] == "teste" for rel in c["arquivos"]],
+            "impacto": impact, "autor": agent,
+            "evidencias": [e["sha256"] for e in diag.data["diagnostico"].get("evidencias", [])],
+        }
+        self.st.trail.insert("propostas", {"proposta_id": pid, "seq": seq, "at": utcnow(), "data": jsonutil.dumps(data)})
+        props = Proposals(self.st)
+        props._event(pid, "estado", Actor("agente"), {"para": "aberta"})
+        self.st.trail.append(Event("learning_event_captured", run_id=run_id, call_id=ext.call_id, step_id=ext.step_id,
+                                   actor=actor.to_obj(), data={"proposta": pid, "origem": "extensao"}))
+        return pid
+
+
+def _domain(artifact: str) -> str:
+    kind, _, name = artifact.partition(":")
+    if kind == "skill":
+        return name.split("/", 1)[0]
+    if kind in ("aop", "teste"):
+        return name.split(".", 1)[0]
+    return "cadastros" if kind in ("vocabulario", "integracao") else ""
+
+
+def load_case_files(base: Path, files: dict[str, str]) -> None:
+    for rel, content in files.items():
+        path = base / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")

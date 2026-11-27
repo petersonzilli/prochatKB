@@ -1,0 +1,131 @@
+# Candidatos roteirizados do modelo determinístico (modo controlado): o que o agente redige
+# a partir de uma extensão autorizada. Os donos revisam, aprovam ou recusam cada mudança.
+candidatos:
+  - quando: {integracao: cadastros.validar_cnpj}
+    ocorrido: >
+      Uma solicitação de cadastro trouxe um CNPJ alfanumérico (atribuído pela Receita desde julho de 2026). A habilidade
+      cadastros/validar_cnpj@1 converte o CNPJ em número e falhou com erro não declarado. A investigação confirmou o formato
+      pelo algoritmo oficial e a empresa ativa na Receita; o caso foi entregue ao cadastro manual por extensão autorizada.
+    solucao: >
+      Validar CNPJ numérico e alfanumérico pelo algoritmo oficial (valores ASCII − 48, pesos 5…2,9…2 e 6…2,9…2),
+      aceitar letras só nas 12 primeiras posições e tratar o CNPJ sempre como texto.
+    aplicabilidade: >
+      Vale para todo CNPJ informado em AOPs que usam o tipo Cnpj ou a habilidade validar_cnpj: cadastro PJ e conferência de
+      boletas. Não vale para outros identificadores (CPF, inscrições estaduais).
+    riscos: >
+      Sistemas que recebem o CNPJ depois da validação precisam aceitar o formato; cada dono técnico confirma o seu na lista de impacto.
+    mudancas:
+      - artefato: "skill:cadastros/validar_cnpj"
+        tipo: skill
+        dono: engenharia
+        justificativa: A versão 1 trata o CNPJ como número e falha com letras.
+        arquivos:
+          skill.yaml: |
+            skill: cadastros/validar_cnpj
+            versao: 2
+            dono: cadastros/engenharia
+            descricao: Normaliza o CNPJ informado, numérico ou alfanumérico, e confere os dígitos verificadores.
+            entrada: validar_cnpj:executar
+            contrato:
+              entradas: {cnpj_informado: Texto}
+              saidas: {cnpj: "Cnpj?", validacao: ValidacaoCnpj}
+            testes: [test_validar_cnpj.py]
+          validar_cnpj.py: |
+            """Validador de CNPJ (versão 2): numérico e alfanumérico.
+
+            Cada caractere vale o código ASCII menos 48; os dígitos verificadores são numéricos.
+            O CNPJ é sempre texto.
+            """
+
+            PESOS_1 = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+            PESOS_2 = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]
+
+
+            def _digito(valores, pesos):
+                resto = sum(v * p for v, p in zip(valores, pesos)) % 11
+                return 0 if resto < 2 else 11 - resto
+
+
+            def executar(cnpj_informado):
+                limpo = "".join(c for c in cnpj_informado.upper() if c.isalnum())
+                if len(limpo) != 14:
+                    return {"cnpj": None, "validacao": {"valido": False, "motivo": "o CNPJ tem 14 posições"}}
+                raiz, dv = limpo[:12], limpo[12:]
+                if not all(c.isdigit() or "A" <= c <= "Z" for c in raiz):
+                    return {"cnpj": None, "validacao": {"valido": False, "motivo": "caractere inválido no CNPJ"}}
+                if not dv.isdigit():
+                    return {"cnpj": None, "validacao": {"valido": False, "motivo": "os dígitos verificadores são numéricos"}}
+                valores = [ord(c) - 48 for c in raiz]
+                d1 = _digito(valores, PESOS_1)
+                d2 = _digito(valores + [d1], PESOS_2)
+                if f"{d1}{d2}" != dv:
+                    return {"cnpj": None, "validacao": {"valido": False, "motivo": "dígitos verificadores não conferem"}}
+                return {"cnpj": limpo, "validacao": {"valido": True}}
+          test_validar_cnpj.py: |
+            from validar_cnpj import executar
+
+
+            def test_numerico_valido():
+                out = executar("31.415.926/0001-71")
+                assert out["validacao"]["valido"] and out["cnpj"] == "31415926000171"
+
+
+            def test_numerico_invalido():
+                assert not executar("31.415.926/0001-72")["validacao"]["valido"]
+
+
+            def test_alfanumerico_valido_exemplo_da_receita():
+                out = executar("12.ABC.345/01DE-35")
+                assert out["validacao"]["valido"] and out["cnpj"] == "12ABC34501DE35"
+
+
+            def test_alfanumerico_com_digito_errado():
+                assert not executar("4B.R7K.2XQ/0001-06")["validacao"]["valido"]
+
+
+            def test_letra_no_digito_verificador():
+                assert not executar("4B.R7K.2XQ/0001-0A")["validacao"]["valido"]
+      - artefato: "vocabulario:Cnpj"
+        tipo: vocabulario
+        dono: arquiteto
+        arquivo: catalogos/cadastros/campos.yaml
+        justificativa: O tipo Cnpj passa a aceitar letras nas 12 primeiras posições.
+        substituir:
+          - de: "      formato: '^[0-9]{14}$'          # 14 posições depois de retirar a pontuação\n      normalizar: sem_pontuacao\n    significado: CNPJ de 14 dígitos, sem pontuação."
+            para: "      formato: '^[0-9A-Z]{12}[0-9]{2}$'   # 12 posições alfanuméricas e 2 dígitos verificadores\n      normalizar: [sem_pontuacao, maiusculas]\n    significado: CNPJ de 14 posições sem pontuação; identificador alfanumérico, nunca tratar como número."
+      - artefato: "integracao:cadastros.validar_cnpj"
+        tipo: integracao
+        dono: engenharia
+        arquivo: catalogos/cadastros/integracoes.yaml
+        justificativa: A integração passa a usar a versão 2 da habilidade, depois da aprovação do pedido de mudança.
+        substituir:
+          - {de: "skill: cadastros/validar_cnpj@1", para: "skill: cadastros/validar_cnpj@2"}
+      - artefato: "teste:cadastros.comum/validar_cliente_pj"
+        tipo: teste
+        dono: arquiteto
+        justificativa: Casos que cobrem o formato novo e um negativo.
+        arquivos:
+          testes/cadastros/comum/validar_cliente_pj/cnpj_alfanumerico_valido.yaml: |
+            caso: cnpj_alfanumerico_valido
+            aop: cadastros.comum/validar_cliente_pj
+            entradas: {cnpj_informado: "4B.R7K.2XQ/0001-05"}
+            modo: controlado
+            espera:
+              desfecho: concluido
+              saidas: {cliente.cnpj: "4BR7K2XQ000105", cliente.situacao: ATIVA}
+          testes/cadastros/comum/validar_cliente_pj/cnpj_alfanumerico_digito_errado.yaml: |
+            caso: cnpj_alfanumerico_digito_errado
+            aop: cadastros.comum/validar_cliente_pj
+            entradas: {cnpj_informado: "4B.R7K.2XQ/0001-06"}
+            modo: controlado
+            espera:
+              desfecho: cnpj_invalido
+      - artefato: "aop:cadastros.comum/validar_cliente_pj"
+        tipo: aop
+        dono: arquiteto
+        justificativa: A AOP compartilhada declara que valida CNPJ numérico e alfanumérico.
+        substituir:
+          - de: "descricao: Valida o CNPJ informado, consulta a situação cadastral na Receita e devolve o cliente conferido."
+            para: "descricao: Valida o CNPJ informado, numérico ou alfanumérico, consulta a situação cadastral na Receita e devolve o cliente conferido."
+          - de: "  # Normalizar o CNPJ informado e conferir os dígitos verificadores."
+            para: "  # Normalizar o CNPJ informado (numérico ou alfanumérico) e conferir os dígitos verificadores."

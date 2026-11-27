@@ -54,9 +54,10 @@ class SkillsRepo:
         out = self.git.run("ls-tree", "-r", "--name-only", ref, "--", name)
         return [p[len(name) + 1:] for p in out.split("\n") if p]
 
-    def export(self, ref: str, dest: Path) -> dict[str, Any]:
-        """Writes the skill's files at that tag into `dest` (flat) and returns the manifest."""
-        name, _ = ref.split("@", 1)
+    def export(self, ref: str, dest: Path, skill: str | None = None) -> dict[str, Any]:
+        """Writes the skill's files at a tag (`dominio/nome@N`) or at a branch of a change request
+        (with `skill`) into `dest` (flat) and returns the manifest."""
+        name = skill or ref.split("@", 1)[0]
         import subprocess
         proc = subprocess.run(["git", "-C", str(self.root), "archive", "--format=tar", ref, name], capture_output=True)
         if proc.returncode != 0:

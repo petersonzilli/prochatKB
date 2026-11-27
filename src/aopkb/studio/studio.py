@@ -235,7 +235,7 @@ class Studio:
             raise Refused(f"{what} pede o papel {role}; o papel ativo é {actor.role}", "papel")
 
     async def publish(self, name: str, actor: Actor, *, proposals: list[str] | None = None,
-                      open_dependents: bool = False) -> PublishResult:
+                      open_dependents: bool = False, via_proposal: bool = False) -> PublishResult:
         self._require(actor, "arquiteto", "publicar uma AOP")
         res = self.compile(name)
         if res.blueprint is None:
@@ -273,7 +273,7 @@ class Studio:
                 result.homologations.append({"chamador": bp.ref, "chamada": c["aop"], "resolvida": v, "ok": True})
         if compatible:
             result.homologations += await self.homologate(bp, actor, pub)
-        if props:
+        if props and not via_proposal:
             from aopkb.learning.proposals import Proposals
             Proposals(self.st).mark_published(props, bp.ref, commit, actor)
         if open_dependents:

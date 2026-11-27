@@ -45,6 +45,8 @@ class Proposals:
         for i, m in enumerate(p["mudancas"], 1):
             m["estado"] = decisions.get(i, {}).get("decisao", "pendente")
             m["decisao"] = decisions.get(i)
+            if m["tipo"] == "skill" and m["estado"] == "aprovada":
+                m["aprovada_pelo_pedido"] = True
         p["estado"], p["publicacoes"] = state, pubs
         return p
 
@@ -180,10 +182,15 @@ class Proposals:
         if p["estado"] != "em_revisao":
             raise AopkbError(f"{pid} está {p['estado']}; decide-se uma proposta em revisão")
         author = p["autor"]
-        if author.get("user") and author.get("user") == actor.user:
+        opener = (author.get("gerado_por") or {}).get("user")
+        if (author.get("user") and author.get("user") == actor.user) or (opener and opener == actor.user):
             raise Refused("ninguém decide uma proposta que abriu ou escreveu", "segregacao")
         if actor.kind != "usuario":
-            raise Refused("só uma pessoa decide uma proposta", "segregacao")
+            raise Refused("só uma pessoa decide uma proposta; o agente nunca decide", "segregacao")
+        if author.get("kind") == "agente" and decision == "aprovada":
+            val = [e for e in p["historico"] if e["type"] == "validacao"]
+            if not val or not val[-1]["data"].get("ok"):
+                raise Refused("a proposta ainda não passou na validação (aopkb proposta validar)", "validacao")
         idxs = [change] if change else [i for i, m in enumerate(p["mudancas"], 1) if m["dono"] == actor.role]
         if not idxs:
             raise Refused(f"o papel {actor.role} não é dono de nenhuma mudança de {pid}", "papel")
@@ -191,6 +198,8 @@ class Proposals:
             m = p["mudancas"][i - 1]
             if m["dono"] != actor.role:
                 raise Refused(f"a mudança {i} pertence a {m['dono']}; o papel ativo é {actor.role}", "papel")
+            if m["tipo"] == "skill" and decision == "aprovada" and not m.get("aprovada_pelo_pedido"):
+                raise Refused(f"a mudança {i} é o pedido {m.get('mudanca_id')}: aprove-o com aopkb mudanca aprovar", "fluxo")
             if decision == "mantida_individual" and m["dono"] != "arquiteto":
                 raise Refused("só o arquiteto mantém um caso individual", "papel")
             self._event(pid, "decisao", actor, {"mudanca": i, "decisao": decision, "justificativa": justification})
@@ -222,3 +231,19 @@ class Proposals:
         for pid in pids:
             self._event(pid, "publicacao", actor, {"versao": ref, "commit": commit})
             self._event(pid, "estado", actor, {"para": "publicada"})
+
+
+def record_change_request_decision(props: Proposals, cid: str, actor: Actor, decision: str, justification: str) -> str | None:
+    """A technical owner's decision on a change request is the decision of the matching change of its proposal."""
+    for p in props.list():
+        for i, m in enumerate(p["mudancas"], 1):
+            if m.get("mudanca_id") == cid:
+                props._event(p["proposta_id"], "decisao", actor, {"mudanca": i, "decisao": decision,
+                                                                   "justificativa": justification, "pedido": cid})
+                q = props.get(p["proposta_id"])
+                if q["estado"] == "em_revisao" and all(c["estado"] == "aprovada" for c in q["mudancas"]):
+                    props._event(p["proposta_id"], "estado", actor, {"para": "aprovada"})
+                if decision == "rejeitada":
+                    props._event(p["proposta_id"], "estado", actor, {"para": "rejeitada"})
+                return p["proposta_id"]
+    return None

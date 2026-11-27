@@ -120,12 +120,12 @@ class Sandbox:
             shutil.rmtree(workdir, ignore_errors=True)
 
     async def test(self, ref: str | None = None, folder: Path | None = None, timeout: float = 60.0,
-                   extra: dict[str, str] | None = None) -> SandboxResult:
+                   extra: dict[str, str] | None = None, skill: str | None = None) -> SandboxResult:
         """Runs a skill's unit tests (at a tag, or from a folder with a change), plus extra files."""
         workdir = self._workdir()
         try:
             if ref:
-                manifest = self.repo.export(ref, workdir)
+                manifest = self.repo.export(ref, workdir, skill)
             else:
                 assert folder is not None
                 shutil.copytree(folder, workdir, dirs_exist_ok=True)

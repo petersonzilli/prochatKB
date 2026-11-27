@@ -233,3 +233,96 @@ def test_pending_view_lists_who_must_act(st: Any) -> None:
     pend = history.pending(st.trail.events(rep.run_id))
     assert any("operador + gerente" in p.who for p in pend)
     assert all(p.command.startswith("aopkb ") for p in pend)
+
+
+# --- S1B-05, S1B-06, S1B-08 · flagship acts 3 and 4 -------------------------------------------------------------
+
+
+def _act2_done(st: Any) -> Any:
+    rep = act2(st)
+    h = harness(st)
+    h.authorize(rep.run_id, "C-05", ANA, "Empresa ativa na Receita.")
+    h.authorize(rep.run_id, "C-05", GIL, "De acordo.")
+    h.authorize(rep.run_id, "C-03", ANA, "Rotina interna.")
+    answer(st, rep.run_id, "C-02", ANA, {"checklist_escolhido": "sociedade_anonima", "justificativa": "S.A."})
+    rep = run(h.conduct(rep.run_id))
+    assert rep.state == "concluida"
+    return rep
+
+
+def test_s1b_05_06_learning_cycle_and_propagation(st: Any) -> None:
+    from aopkb.learning.candidates import Candidates
+    from aopkb.learning.proposals import Proposals, record_change_request_decision
+    from aopkb.skills.changes import ChangeRequests
+    from aopkb.studio.coordinated import publish, validate
+
+    rep = _act2_done(st)
+    eng = actor("eng", "engenharia")
+    pid = run(Candidates(st).generate_from_run(rep.run_id, "C-05", ANA))
+    props = Proposals(st)
+    p = props.get(pid)
+    assert [m["tipo"] for m in p["mudancas"]] == ["skill", "vocabulario", "integracao", "teste", "aop"]
+    assert p["autor"]["kind"] == "agente"
+    impact = p["impacto"]["vocabulario:Cnpj"]
+    assert {"cadastros.comum/validar_cliente_pj.v1", "cadastros.pj/cadastrar_cliente_pj.v1",
+            "cadastros.pj/processar_fila_cadastro_pj.v1", "transacional.capital_giro/conferir_boleta.v1"} <= set(impact["aops"])
+    assert "receita.consultar_cnpj" in impact["integracoes"]
+    skill = p["mudancas"][0]
+    assert skill["mudanca_id"] == "M-0001" and skill["testes_sandbox"]["ok"]
+    props.forward(pid, ANA)
+    # nobody decides before validation; the opener and the agent never decide
+    with pytest.raises(Refused):
+        props.decide(pid, ARQ, "aprovada", "cedo demais", change=2)
+    report = run(validate(st, pid, ARQ))
+    assert report["ok"], report
+    cf = report["contrafactual"][0]
+    assert cf["resultado"] == "melhorou" and cf["motivo"] == "resolvido sem agência"
+    with pytest.raises(Refused):
+        props.decide(pid, actor("ana", "arquiteto"), "aprovada", "eu abri", change=2)
+    crs = ChangeRequests(st.trail, st.skills, st.sandbox)
+    tag = run(crs.approve("M-0001", eng, "Algoritmo oficial; testes no sandbox."))
+    assert tag == "cadastros/validar_cnpj@2"
+    record_change_request_decision(props, "M-0001", eng, "aprovada", "Algoritmo oficial.")
+    props.decide(pid, eng, "aprovada", "A integração passa para a versão 2.", change=3)
+    for n in (2, 4, 5):
+        props.decide(pid, ARQ, "aprovada", "Tipo, casos e AOP conferidos.", change=n)
+    assert props.get(pid)["estado"] == "aprovada"
+    done = run(publish(st, pid, ARQ))
+    assert [d["artefato"] for d in done] == ["skill:cadastros/validar_cnpj", "integracao:cadastros.validar_cnpj",
+                                              "vocabulario:Cnpj", "teste:cadastros.comum/validar_cliente_pj",
+                                              "aop:cadastros.comum/validar_cliente_pj"]
+    log = st.registry.git.run("log", "--format=%an %s")
+    assert "eng integracao" in log and "arq vocabulario" in log
+    assert props.get(pid)["estado"] == "publicada"
+    hom = {h["chamador"]: h["ok"] for h in done[-1]["homologacoes"]}
+    assert hom["transacional.capital_giro/conferir_boleta.v1"] is True
+    # act 4: Transacional validates an alphanumeric CNPJ through the shared sub-AOP v2, without rediscovery
+    boleta = json.loads((Path(__file__).resolve().parents[2] / "seed" / "demo" / "boleta_CG-2026-0457.json").read_text())
+    rep4 = run(harness(st).start("transacional.capital_giro/conferir_boleta", None, {"boleta": boleta}, ANA))
+    assert rep4.state == "concluida" and rep4.outcome == "concluido", rep4.pending
+    assert not events(st, rep4.run_id, "gap_detected")
+    resolved = next(e for e in events(st, rep4.run_id, "run_started")).data["resolutions"]
+    assert resolved["transacional.capital_giro/conferir_boleta.v1>cadastros.comum/validar_cliente_pj"] == 2
+    bad = json.loads((Path(__file__).resolve().parents[2] / "seed" / "demo" / "boleta_CG-2026-0458.json").read_text())
+    rep5 = run(harness(st).start("transacional.capital_giro/conferir_boleta", None, {"boleta": bad}, ANA))
+    assert rep5.outcome == "cnpj_invalido"
+
+
+def test_s1b_08_returned_and_rejected_candidates(st: Any) -> None:
+    from aopkb.learning.proposals import Proposals
+
+    props = Proposals(st)
+    rep = run(harness(st).start(CAD, None, {"solicitacao": solicitacao("2026-11-30", 2)}, ANA))
+    answer(st, rep.run_id, "C-01", ANA, {"checklist_escolhido": "sociedade_anonima", "justificativa": "S.A."})
+    run(harness(st).conduct(rep.run_id))
+    p1 = props.open_from_run(rep.run_id, "C-01", ANA)
+    p2 = props.open_from_run(rep.run_id, "C-01", ANA, solucao="Outra redação")
+    for pid in (p1, p2):
+        props.forward(pid, ANA)
+    with pytest.raises(Refused):
+        props.decide(p1, actor("ana", "arquiteto"), "aprovada", "eu abri")
+    props.return_to_investigation(p1, ARQ, "Há outras S.A. abertas com estatutos diferentes?")
+    assert props.get(p1)["estado"] == "devolvida"
+    assert props.decide(p2, ARQ, "rejeitada", "Duplicada de P-0001.") == "rejeitada"
+    with pytest.raises(Exception):
+        props.decide(p2, ARQ, "rejeitada", "")
