@@ -41,7 +41,7 @@ A Starlette service (default port 8791) with one path prefix per system. All dat
 
 `seed/simbanco/` holds: onboarding requests for several dates (numeric CNPJs, one company whose legal nature has no checklist route, one partner name that matches a restrictive list, and, on a later date, one company with an alphanumeric CNPJ and one request with complementary notes); credit operations and tickets (one for a customer with an alphanumeric CNPJ); customers with two accounts, balances and saved recipients with similar names; corporate documents for the knowledge base; and the restrictive lists.
 
-### 2.3 Planned conversation fixtures [conversation]
+### 2.3 Planned conversation fixtures [1d]
 
 These synthetic cases extend the existing fixtures when their [demonstration scenarios](../demos/demos.md) are selected. The Phase 1c fixture behavior describes the baseline.
 
@@ -94,4 +94,4 @@ Every page requires an account (`cnpjota conta criar <e-mail>`; passwords stored
 - simbanco: each system's contract; idempotent writes; Pix limits by period including split attempts; clock control; restrictive-list match; uncertain-result switch; SQL named queries only.
 - cnpjota: ingestion layout, resumption and contact exclusion; complement with alphanumeric check digits; search with and without punctuation; sign-in on every page; access check and release; notices page; `/saude`, `no-ar`, `parar`, `servir --substituir`.
 - Isolation: neither package imports `aopkb`, and `aopkb` imports neither.
-- **[conversation]** Quote validity and absence of a write after refusal, changed quote or expired confirmation. Historical reads with defined scope, complete and partial data, and a slow controlled response. Existing Phase 1c demonstrations continue to use their original fixtures.
+- **[1d]** Quote validity and absence of a write after refusal, changed quote or expired confirmation. Historical reads with defined scope, complete and partial data, and a slow controlled response. Existing Phase 1c demonstrations continue to use their original fixtures.

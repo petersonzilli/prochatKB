@@ -101,7 +101,7 @@ When another command conducts the run, `responder`, `confirmar`, `avancar`, `ret
 
 ## 7. Conversations
 
-The commands below describe the phase 1c terminal interface. The [conversational evolution](conversational-harness.md#15-conversational-evolution-conversation) defines the shared interaction contract for text and voice adapters.
+The commands below describe the phase 1c terminal interface. The [conversational evolution](conversational-harness.md#15-conversational-evolution-1d) defines the shared interaction contract for text and voice adapters.
 
 | Command | Does |
 |---|---|

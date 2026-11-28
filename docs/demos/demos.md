@@ -1,6 +1,6 @@
 # Demonstrations
 
-The demonstration scenarios, their cast and data, their AOPs and what each act must show. The executable command sequence is in [roteiro.md](roteiro.md). See [intent](../intent.md) for demonstration requirements and the [roadmap](../roadmap.md) for acceptance scenarios. The [conversational evolution catalog](#8-conversational-evolution-conversation) describes planned scenarios.
+The demonstration scenarios, their cast and data, their AOPs and what each act must show. The executable command sequence is in [roteiro.md](roteiro.md). See [intent](../intent.md) for demonstration requirements and the [roadmap](../roadmap.md) for acceptance scenarios. The [conversational evolution catalog](#8-conversational-evolution-1d) describes planned scenarios.
 
 ## 1. Rules
 
@@ -234,7 +234,7 @@ From clarifications on the recipient choice (the customer had to tell the option
 
 Act 1 queue and decisions → the proposal and v2 → act 2 queue with the learned rule, the notes beat and its refusal → the Aurora gap: diagnosis, plan, revision, two authorizations → act 3 proposal, impact list, validation with counterfactual replay, approvals, coordinated publication → act 4 Transacional ticket and the invalid ticket → audit and replay → the Pix conversation with both moments → their learning → the second customer → the indicators: coverage up, recurrence zero, time from occurrence to publication.
 
-## 8. Conversational evolution [conversation]
+## 8. Conversational evolution [1d]
 
 These are planned acceptance scenarios. The first delivery will be selected from this catalog. The examples adapt the dialogue patterns in §§3.2–3.3 and Appendices A–B of [Task-Oriented Dialogue with In-Context Learning](../references/2402.12234v1.pdf). All transaction data, tariffs and offers in these examples are fixtures. The same AOPs serve text and voice through the conversational harness. Voice adapters transcribe input and synthesize output. The executor works with text and typed values.
 

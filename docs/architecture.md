@@ -62,7 +62,7 @@ Only one command conducts an execution at a time, through a file lock that the o
 
 The central boundary is the **blueprint**. Authoring and compilation produce blueprints; the executor consumes blueprints. The executor never compiles: run-time plans are compiled by `agency` and reach the executor as recorded revisions, the same way a local adjustment does.
 
-### Conversational channels [conversation]
+### Conversational channels [1d]
 
 ```text
 text channel  ── text and presentation events ──┐

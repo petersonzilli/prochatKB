@@ -82,9 +82,9 @@ Keys appear in this order. Keys marked * are mandatory.
 | `agencia` | Emergent-agency policy (section 9). |
 | `limites` * | `tempo_maquina`, `espera_humana` and `chamadas_de_modelo`; optionally `tokens_de_modelo`. Ceilings the compiler checks. |
 
-**[conversation] Discoverability (CNV-14).** Describe the business goal and what the AOP delivers in terms a requester would use. Distinguish nearby tasks when the difference matters, such as sending a Pix now and scheduling one for later. The router receives `nome`, `descricao` and the declared inputs with their catalog types and meanings for eligible AOP versions. The publication and authorization rules govern eligibility.
+**[1d] Discoverability (CNV-14).** Describe the business goal and what the AOP delivers in terms a requester would use. Distinguish nearby tasks when the difference matters, such as sending a Pix now and scheduling one for later. The router receives `nome`, `descricao` and the declared inputs with their catalog types and meanings for eligible AOP versions. The publication and authorization rules govern eligibility.
 
-**[conversation] Channel boundary (CNV-16).** Publish a procedure under `conversa` for the conversational harness. The channel's policy governs its availability in text and voice. The harness supplies text or typed inputs and reads typed results from the same published procedure. The channel adapters handle the audio and how a response is presented.
+**[1d] Channel boundary (CNV-16).** Publish a procedure under `conversa` for the conversational harness. The channel's policy governs its availability in text and voice. The harness supplies text or typed inputs and reads typed results from the same published procedure. The channel adapters handle the audio and how a response is presented.
 
 ## 4. Body instructions
 
@@ -112,7 +112,7 @@ Options of `executar` and `buscar`, in this order:
 | `prazo` | Timeout of each attempt. Default from the integration. |
 | `ao_esgotar` | What to do when attempts are exhausted: `pausar` or `encerrar como <desfecho>`. Default `pausar`. |
 
-**[conversation] Retrieval-augmented generation (CNV-19).** Use `buscar` to retrieve authorized passages under a catalog contract. Follow it with an explicit model action when the task requires a synthesis. The AOP controls which passages the model receives and how to handle insufficient evidence. Return source references and limitations with generated findings. A business fact such as the balance observed now or the fee quoted for a particular Pix comes from the AOP's authorized operational integration. A document can explain the rule that applies to it. See [knowledge sources](catalogs.md#8-knowledge-sources-fontesyaml) and the [knowledge adapter](integrations.md#7-knowledge-adapter).
+**[1d] Retrieval-augmented generation (CNV-19).** Use `buscar` to retrieve authorized passages under a catalog contract. Follow it with an explicit model action when the task requires a synthesis. The AOP controls which passages the model receives and how to handle insufficient evidence. Return source references and limitations with generated findings. A business fact such as the balance observed now or the fee quoted for a particular Pix comes from the AOP's authorized operational integration. A document can explain the rule that applies to it. See [knowledge sources](catalogs.md#8-knowledge-sources-fontesyaml) and the [knowledge adapter](integrations.md#7-knowledge-adapter).
 
 ### 4.2 Agentic nodes
 
@@ -179,7 +179,7 @@ campo = chamar <dominio.subdominio/nome>.v<N>+ com parametro = expressão, ...
 
 `.vN` pins the version. `.vN+` follows the latest version homologated as compatible for this caller, starting at N; the version is resolved when the instance starts and recorded. Parameters are the callee's inputs; targets are its outputs, in contract order.
 
-**[conversation] Tasks and calls (CNV-15).** Use `chamar` for a dependency defined by the procedure. It creates a child call in the same execution. If the customer asks for a separate task while the procedure is waiting, the conversational harness starts an independent execution on its agenda. The harness can resolve a reference to one of that task's declared results and supply it to the resumed execution through a declared input or interrupt field.
+**[1d] Tasks and calls (CNV-15).** Use `chamar` for a dependency defined by the procedure. It creates a child call in the same execution. If the customer asks for a separate task while the procedure is waiting, the conversational harness starts an independent execution on its agenda. The harness can resolve a reference to one of that task's declared results and supply it to the resumed execution through a declared input or interrupt field.
 
 ### 4.4 Interrupts
 
@@ -212,7 +212,7 @@ confirmar com solicitante:
 
 Shows critical parameters and waits for an explicit, typed confirmation from the requester. `autenticar: sim` requires the channel's strong confirmation. A social message, a vague reply or silence is never a confirmation. Writes nothing; on refusal or expiry it applies the handling.
 
-**[conversation] Material terms (CNV-18).** Declare in `mostrar` the values that determine what the requester authorizes. A priced transfer includes the amount, recipient, source account, applicable fee and total debit. The AOP obtains those values from its operational contract and the write uses the same valid quote. Consent applies to the complete presentation of those terms. If the quote expires or its material terms change, the operation needs a fresh presentation and confirmation before the write. The AOP and integration contracts enforce the authorized terms for either harness. The [conversational harness](conversational-harness.md) additionally handles interruptions and questions during delivery.
+**[1d] Material terms (CNV-18).** Declare in `mostrar` the values that determine what the requester authorizes. A priced transfer includes the amount, recipient, source account, applicable fee and total debit. The AOP obtains those values from its operational contract and the write uses the same valid quote. Consent applies to the complete presentation of those terms. If the quote expires or its material terms change, the operation needs a fresh presentation and confirmation before the write. The AOP and integration contracts enforce the authorized terms for either harness. The [conversational harness](conversational-harness.md) additionally handles interruptions and questions during delivery.
 
 ### 4.6 Control flow
 
@@ -254,7 +254,7 @@ encerrar como <desfecho>
 
 `devolver` ends the call with `concluido`. `encerrar como` ends it with another declared outcome, which rises to the caller. Inside `para cada`, it ends only that iteration and the list records the outcome in the item's place.
 
-**[conversation] Reusable results (CNV-15).** Declare the fields another task or requester needs. Returned values keep their types and provenance, including the observation time and validity where applicable. The conversational harness records an authorized result as a reference to a particular execution and result field. For example, a balance carries the identity of the account and the time of observation.
+**[1d] Reusable results (CNV-15).** Declare the fields another task or requester needs. Returned values keep their types and provenance, including the observation time and validity where applicable. The conversational harness records an authorized result as a reference to a particular execution and result field. For example, a balance carries the identity of the account and the time of observation.
 
 ## 5. Expressions
 

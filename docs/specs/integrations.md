@@ -43,7 +43,7 @@ A local HTTP service in its own process.
 
 The gateway client adapter translates `ActionRequest` to the request and the response to `Observation`. A gateway response with an access check becomes `assistencia` with reason `verificacao_de_acesso`; a site that refuses the station's credential becomes `assistencia` with reason `entrada_no_site`.
 
-**[conversation] Quote validity at the effect boundary (CNV-18).** When a write relies on quoted terms, the target service checks the quote's identity, validity and material terms with the operation before applying the effect. For Pix this includes the source account, recipient, instructed amount, fee and total debit. A changed or expired quote requires a fresh presentation and confirmation. When the outcome of an earlier write attempt is uncertain, verification and retries use the original idempotency key. A subsequent quote applies to a new authorized attempt once the earlier result is known.
+**[1d] Quote validity at the effect boundary (CNV-18).** When a write relies on quoted terms, the target service checks the quote's identity, validity and material terms with the operation before applying the effect. For Pix this includes the source account, recipient, instructed amount, fee and total debit. A changed or expired quote requires a fresh presentation and confirmation. When the outcome of an earlier write attempt is uncertain, verification and retries use the original idempotency key. A subsequent quote applies to a new authorized attempt once the earlier result is known.
 
 ## 4. Browser adapter
 
@@ -135,7 +135,7 @@ The `local` adapter runs pure Python functions registered in `funcoes.yaml`. A f
 
 Integrations with `via: conhecimento` (effect `retrieve`) are served by the knowledge adapter over the `knowledge` module's index ([agency.md](agency.md) §9.2): approved answers, authorized source snapshots, catalog descriptions and masked past cases. Access resolution (identity, role, channel, data class) applies to every query; results carry source, passage, date, version and authority and are recorded as evidence.
 
-**[conversation] Scoped retrieval for sourcing and generation (CNV-19).** Resolve the named integration's source scope, authenticated actor and permissions, channel, execution scope and data classes before retrieving or ranking content. Apply those restrictions to the actual query, including the receiving model's data classes when a model synthesis follows it. Keep the query limited to the fields needed for the authorized purpose. The typed result carries passage references, source identity and authority, dates and version. Audit and replay use the recorded observations. AOPs retrieve through `buscar` and may pass eligible results to an explicitly declared synthesis step. The AOP determines how to proceed when sources are insufficient or conflict. See the [source catalog](catalogs.md#8-knowledge-sources-fontesyaml).
+**[1d] Scoped retrieval for sourcing and generation (CNV-19).** Resolve the named integration's source scope, authenticated actor and permissions, channel, execution scope and data classes before retrieving or ranking content. Apply those restrictions to the actual query, including the receiving model's data classes when a model synthesis follows it. Keep the query limited to the fields needed for the authorized purpose. The typed result carries passage references, source identity and authority, dates and version. Audit and replay use the recorded observations. AOPs retrieve through `buscar` and may pass eligible results to an explicitly declared synthesis step. The AOP determines how to proceed when sources are insufficient or conflict. See the [source catalog](catalogs.md#8-knowledge-sources-fontesyaml).
 
 ## 8. Skills and the sandbox
 
@@ -153,7 +153,7 @@ Integrations with `via: conhecimento` (effect `retrieve`) are served by the know
 - The sandbox denies network and filesystem access outside its folder, kills on timeout and returns undeclared errors as `falha`.
 - Live tests are marked and do not run in the default suite.
 
-## 10. Conversational channel adapters [conversation]
+## 10. Conversational channel adapters [1d]
 
 Text and voice connect to the same [conversational harness](conversational-harness.md) over text, presentation and task status events (CNV-16, CNV-17). The text adapter receives messages and delivers textual output. The voice adapter converts speech to text and renders the harness's textual output as speech. The executor consumes compiled AOPs, text and other typed fields. Audio processing and playback stay in the channel adapters.
 

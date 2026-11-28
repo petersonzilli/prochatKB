@@ -80,7 +80,7 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
 | `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk. |
 
-#### 3.3.1 Conversation evolution [conversation]
+#### 3.3.1 Conversation evolution [1d]
 
 Extend the preceding records with these distinctions. Record each decision and transition with the IDs needed to reconstruct it after restart.
 
@@ -169,7 +169,7 @@ A **candidate** runs again over the inputs of a recorded call, in controlled mod
 
 Local functions are the station's at replay time; that is what the comparison checks. A lost attempt on an integration with `conferir` or `pedir_conferencia` paused the step in the run; replay reports it as a divergence. When a limit paused a step inside a parallel loop, arrival order can make replay reach the limit on another item.
 
-### 9.6 Conversation reconstruction [conversation]
+### 9.6 Conversation reconstruction [1d]
 
 Reconstruct a conversation from the accepted text turns, interpreter decisions, command results, focus transitions, typed context references, presentation receipts, and linked runs. Check the ordering and target of each admitted command, the completed or interrupted extent of each presentation, and the act that authorized any effect. Each linked run also replays under §9.1. Use recorded model results and channel receipts to reconstruct the conversation. Legacy records use their original meaning and can still replay each linked run.
 
@@ -177,4 +177,4 @@ Reconstruct a conversation from the accepted text turns, interpreter decisions, 
 
 Triggers refuse changes on every table; the SQLite and in-memory trails pass the same contract tests; conduction is exclusive and released on close; replay matches for: a flow without pauses, refused and accepted answers, parallel loops, a waiting run, pause and retry, expired deadlines, local adjustments, gates, an investigation and an extension, and a conversation's instances; a changed local function diverges in one step and replay continues; replay runs with the network off and without `base/`; at the end of every acceptance scenario, every recorded execution replays and matches.
 
-**Conversational evolution [conversation].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that current and legacy run traces can be read and replayed.
+**Conversational evolution [1d].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that current and legacy run traces can be read and replayed.

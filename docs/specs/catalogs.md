@@ -99,7 +99,7 @@ Domains use distinct catalog entries when their business models give a concept d
 
 In the Pix demo, Pagamentos consumes the `saldo` field defined by Contas. The field's `origem` is `contas.consultar_saldo`, and that integration names the simulated bank's Accounts service, `simbanco.contas`, as its resource.
 
-**[conversation] Meanings for routing (CNV-14).** Write `significado` in terms of the business role of the field. For example, the account to debit for a Pix and the account whose balance was observed may have the same type and different roles. The router receives these meanings and types for the inputs of eligible AOPs alongside their `nome` and `descricao`. A reference to an earlier result resolves to a particular entry and preserves its origin and validity (CNV-15).
+**[1d] Meanings for routing (CNV-14).** Write `significado` in terms of the business role of the field. For example, the account to debit for a Pix and the account whose balance was observed may have the same type and different roles. The router receives these meanings and types for the inputs of eligible AOPs alongside their `nome` and `descricao`. A reference to an earlier result resolves to a particular entry and preserves its origin and validity (CNV-15).
 
 ### Platform types (`comum/campos.yaml`)
 
@@ -175,7 +175,7 @@ pix.efetivar:
 | `roteiro` | For `via: navegador`, the navigation script. |
 | `skill` | For `via: skill`, the skill and its version in the skills repository. |
 
-**[conversation] Priced operations (CNV-18).** A quote contract identifies the operation and its inputs, returns typed material terms including fee and total, and specifies its validity. The write contract uses the authorized quote and checks it for the same operation and terms before producing the effect. The result distinguishes an expired or changed quote from a successful write. Uncertain writes use the integration's recorded idempotency key and verification route.
+**[1d] Priced operations (CNV-18).** A quote contract identifies the operation and its inputs, returns typed material terms including fee and total, and specifies its validity. The write contract uses the authorized quote and checks it for the same operation and terms before producing the effect. The result distinguishes an expired or changed quote from a successful write. Uncertain writes use the integration's recorded idempotency key and verification route.
 
 ### Agentic integrations (`comum/integracoes.yaml`)
 
@@ -302,7 +302,7 @@ politica_pedidos_complementares:
 - `uso: criterios` marks a source that `avaliar` may use as criteria; it is owned by the policy owner.
 - Public sources are snapshots in `base/fontes/`, with origin and retrieval date; the catalog may allow a read-only live fetch restricted to the source's domain.
 
-**[conversation] Retrieval scope (CNV-19).** A retrieval integration declares which sources it may query and for what purpose. Resolve the eligible sources from that contract, the actor's identity and permissions, the channel, the execution scope and the applicable data classes before ranking or returning passages. Each result retains its classification and must be eligible for its intended recipient, including a downstream model. A result carries a reference to the source and passage, source version, date, authority and provenance. Where applicable, the query and source contract distinguish effective dates and populations from the date the document was fetched. See [knowledge adapter](integrations.md#7-knowledge-adapter).
+**[1d] Retrieval scope (CNV-19).** A retrieval integration declares which sources it may query and for what purpose. Resolve the eligible sources from that contract, the actor's identity and permissions, the channel, the execution scope and the applicable data classes before ranking or returning passages. Each result retains its classification and must be eligible for its intended recipient, including a downstream model. A result carries a reference to the source and passage, source version, date, authority and provenance. Where applicable, the query and source contract distinguish effective dates and populations from the date the document was fetched. See [knowledge adapter](integrations.md#7-knowledge-adapter).
 
 ## 9. Approved answers (`respostas/`)
 
@@ -330,7 +330,7 @@ dono: atendimento/politica
 
 `parafrase` and `trechos_literais` are the policy owner's: whether the harness may reword the answer within bounds ([conversational-harness.md](conversational-harness.md) §7.1), and the passages any rewording keeps verbatim. Without `parafrase: permitida`, when the channel's policy does not allow it, or when a check fails, the answer is delivered verbatim. A new version replaces the old one for new conversations. (Example text is illustrative; real answers follow the bank's approved content.)
 
-**[conversation] Sourced answers and findings (CNV-19).** The source, scope, authority and effective version determine whether a passage supports the proposed finding. A public knowledge answer uses an eligible approved response. When that answer is unavailable, retrieved passages can ground a draft for the attendant to review. A procedural investigation may return sourced observations, hypotheses and limits as typed results. Actual customer transactions, balances and quotes come from their operational integrations.
+**[1d] Sourced answers and findings (CNV-19).** The source, scope, authority and effective version determine whether a passage supports the proposed finding. A public knowledge answer uses an eligible approved response. When that answer is unavailable, retrieved passages can ground a draft for the attendant to review. A procedural investigation may return sourced observations, hypotheses and limits as typed results. Actual customer transactions, balances and quotes come from their operational integrations.
 
 ## 10. Conversation policies (`politicas_conversa/`)
 
@@ -372,7 +372,7 @@ Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` 
 
 `renderizacao` takes `literal`, `modelo` (questions), `parafrase` (answers, results and errors, social messages) and `modelo_fixo`, the only value confirmations accept. `parafrase` bounds every rewording of the channel. Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
 
-**[conversation] Presentation and progress (CNV-16, CNV-17, CNV-18).** Channel policies govern how the harness acknowledges a long task, which recorded business milestones it can report, and how it presents interrupted output and fresh confirmations. Text and voice may use different presentation strategies. A fixed confirmation for a priced operation includes the fee and total from the AOP's current presentation. Both channels present all required terms before accepting confirmation.
+**[1d] Presentation and progress (CNV-16, CNV-17, CNV-18).** Channel policies govern how the harness acknowledges a long task, which recorded business milestones it can report, and how it presents interrupted output and fresh confirmations. Text and voice may use different presentation strategies. A fixed confirmation for a priced operation includes the fee and total from the AOP's current presentation. Both channels present all required terms before accepting confirmation.
 
 ## 11. Domains and roles
 

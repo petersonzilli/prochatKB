@@ -34,7 +34,7 @@ These documents are the basis for a from-scratch implementation. They describe t
 - Documentation is in English. AOPs are written in **Structured Portuguese**; catalogs use Portuguese keys; CLI commands are Portuguese. The [glossary](glossary.md) fixes every name.
 - Requirements have IDs (`EXE-05`, `CNV-11`); specifications cite them. Acceptance scenarios have IDs per phase (`S1B-02`); the roadmap and the demo script cite them.
 - A phase tag (`[1a]` … `[4]`) says from which phase a requirement or a feature is mandatory.
-- `[conversation]` marks the planned [conversational evolution](roadmap.md#conversational-evolution). Its scenario catalog supports selection of the first delivery.
+- `[1d]` marks the planned [conversational evolution](roadmap.md#phase-1d--conversational-evolution). Its scenario catalog supports selection of the first delivery.
 - Each document has one role. A fact lives in one document; others link to it.
 - The formal basis is the FAOP paper (arXiv 2610.22061v2), kept locally in `old/docs/referencias/`.
 

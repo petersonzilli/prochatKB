@@ -59,7 +59,7 @@ In the middle, people remain present: they answer questions, act in a browser wi
 
 A procedure's definition and controls do not change between harnesses. A balance AOP returns the same result with the same controls whether its account identifier comes from an API, an operator or a conversation.
 
-In the planned [conversational evolution](roadmap.md#conversational-evolution), a customer can interrupt a spoken or written response, correct a detail and continue from the part already presented. Voice adapters transcribe speech and synthesize the harness's text. The customer can also ask for status while a longer procedure runs. The harness acknowledges the understood request promptly and reports meaningful progress from the execution.
+In the planned [conversational evolution](roadmap.md#phase-1d--conversational-evolution), a customer can interrupt a spoken or written response, correct a detail and continue from the part already presented. Voice adapters transcribe speech and synthesize the harness's text. The customer can also ask for status while a longer procedure runs. The harness acknowledges the understood request promptly and reports meaningful progress from the execution.
 
 A dialogue can help the customer discover what they need. For a recurring charge, an AOP can retrieve the transaction history, consult authorized documents and ask about an evidence-backed possibility. The conversation preserves the transaction facts, documentary evidence and the customer's recollection so the customer can decide how to proceed.
 
@@ -146,4 +146,4 @@ The auditor opens an execution and moves step by step along the Structured Portu
 
 ## Where the system starts
 
-The first build is a station on one machine with a command-line interface for authoring, compilation, publication, both harnesses, agency, learning, audit and station operations. A script drives every demonstration with those commands. Domain governance comes next, followed by the HTML cockpit, process endpoints and the distributed platform. See the [roadmap](roadmap.md) for the build order.
+The first build is a station on one machine with a command-line interface for authoring, compilation, publication, both harnesses, agency, learning, audit and station operations. A script drives the initial demonstrations with those commands. Conversational evolution comes next, followed by domain governance, the HTML cockpit, process endpoints and the distributed platform. See the [roadmap](roadmap.md) for the build order.

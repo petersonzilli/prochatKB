@@ -9,12 +9,12 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · this commit |
-| 2 | Domains | 1c | not started |
+| 1d | Conversational evolution | 1c | not started · first delivery to be selected |
+| 2 | Domains | 1d | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
-| [conversation] | Conversational evolution | 1c | not started · first delivery to be selected |
 
-Phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Phase 2 builds on the domain ownership and sharing metadata stored since phase 1a. It defines how users act within and across domains before the cockpit exposes those actions. The distributed platform comes last.
+Phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Phase 1d adds interruptible text and voice, compound turns and progress during longer tasks. Phase 2 builds on the domain ownership and sharing metadata stored since phase 1a. It defines how users act within and across domains before the cockpit exposes those actions. The distributed platform comes last.
 
 Acceptance scenarios for completed phases run in controlled mode in the test suite and in live mode in the demo script ([demos/roteiro.md](demos/roteiro.md)). At the end of each such scenario, each recorded execution is replayed and must match.
 
@@ -100,6 +100,16 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 | S1C-09 | Replay of the conversation's instances matches. | AUD-08 |
 | S1C-10 | A rewording that changes an amount, drops the mandatory passage or adds a promise fails its checks and the source goes out verbatim; an answer marked `proibida` and every confirmation are never reworded; a result is reworded as a template and its values are filled by the platform. | CNV-06, CNV-13 |
 
+## Phase 1d · Conversational evolution
+
+**Objective.** Extend the phase 1c CLI baseline before phase 2 (Domains). The first delivery will be selected from the scenario catalog. Phase 4.4 covers separately submitted jobs that an AOP can await. Progress while an active conversation conducts an AOP is part of phase 1d.
+
+**Scope.** Typed commands within a turn and recoverable execution registration (CNV-14). Persistent focus and provenance-aware results (CNV-15). Text and voice adapters with interruptible presentations (CNV-16). Acknowledgement and progress during an open conversation (CNV-17). Current terms and fresh consent for operations such as Pix (CNV-18). Scoped retrieval in AOPs for questions and investigations (CNV-19).
+
+**Acceptance candidates.** See [SCV-01 through SCV-10](demos/demos.md#8-conversational-evolution-1d). Each delivery should name its scenarios and record controlled execution evidence, including procedural parity and compatibility with recorded histories where shared execution contracts change. The phase 1c demo remains the baseline regression.
+
+**Open product decisions.** Select the first delivery. Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.
+
 ## Phase 2 · Domains
 
 **Objective.** Several business domains operate on one station, each with its mandate, and reuse AOPs and catalog items shared by other domains.
@@ -138,13 +148,3 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 | 4.5 Windows and desktop | Control center and stations on Windows; desktop adapter with the browser's layers. | INT-10 |
 | 4.6 Corporate identity | Login through the bank's identity provider. | PLT-06 |
 | 4.7 SOP import | Word SOP as the starting point of a draft. | AUT-06 |
-
-## Conversational evolution
-
-**Status.** Not started. The `[conversation]` tag identifies this follow-up to the phase 1c CLI baseline. The first delivery will be selected from the scenario catalog. Phase 4.4 covers separately submitted jobs that an AOP can await. Progress while an active conversation conducts an AOP is part of this follow-up.
-
-**Scope.** Typed commands within a turn and recoverable execution registration (CNV-14). Persistent focus and provenance-aware results (CNV-15). Text and voice adapters with interruptible presentations (CNV-16). Acknowledgement and progress during an open conversation (CNV-17). Current terms and fresh consent for operations such as Pix (CNV-18). Scoped retrieval in AOPs for questions and investigations (CNV-19).
-
-**Acceptance candidates.** See [SCV-01 through SCV-10](demos/demos.md#8-conversational-evolution-conversation). Each delivery should name its scenarios and record controlled execution evidence, including procedural parity and compatibility with recorded histories where shared execution contracts change. The phase 1c demo remains the baseline regression.
-
-**Open product decisions.** Select the first delivery. Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.

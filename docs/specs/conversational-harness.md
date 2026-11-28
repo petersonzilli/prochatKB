@@ -2,7 +2,7 @@
 
 The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. Module: `conversation`; commands in [cli.md](cli.md). Requirements: CNV-01 to CNV-13, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
 
-Sections 1–14 describe the phase 1c CLI baseline. The planned [conversational evolution](#15-conversational-evolution-conversation) specifies the additions for CNV-14 to CNV-19.
+Sections 1–14 describe the phase 1c CLI baseline. The planned [conversational evolution](#15-conversational-evolution-1d) specifies the additions for CNV-14 to CNV-19.
 
 ## 1. Principles
 
@@ -165,13 +165,13 @@ The same AOP gives the same result and controls in the process harness: a reques
 
 Deferred inputs asked when first read; the Pix base dialogue, with suspension, references, derivation and confirmation; a social message never confirms; correction before and after consumption; cancellation; LIFO and resume by reference; expiry while suspended; goal recovery with valid options only; circumvention refused; unanswered question handed to an attendant and resumed; approved answer reworded for a paraphrase with every exact fact and mandatory passage kept; a rewording that fails any check delivered verbatim; an answer marked `proibida` and every confirmation never reworded; a result reworded as a template with its values filled by the platform; replay of every instance a conversation started.
 
-## 15. Conversational evolution [conversation]
+## 15. Conversational evolution [1d]
 
 ### 15.1 Interpret, validate, record and conduct
 
 1. **Interpret.** The router proposes an ordered sequence of typed commands for the turn. Each command names its target and arguments. It can start a published AOP, fill or correct an input, answer a pending question, ask for information, resume or cancel a task, request status, or respond to a confirmation. Clarification and handoff are also conversation actions. The router receives eligible AOPs' names, descriptions, and input meanings and types from the catalogs, plus an authorized summary of the agenda and context. An ambiguous action identifies candidate tasks or fields for clarification. A command that refers to a run proposed earlier in the turn uses that start command's identity until admission supplies the run ID.
 2. **Validate.** Validate the proposed sequence against the current agenda, active identity, channel and its policy, published AOP versions, types, roles and target scope. Use a stable reference to a run and, for a pending item, its call, step, iteration and opening event. Validation uses the recorded turn and available metadata. Operational lookups, input resolution through integrations and AOP steps occur after this check. If an effect-relevant interpretation is ambiguous or the sequence is invalid, ask or report the problem before committing operational commands. Recheck eligibility, target and value validity when applying an act.
-3. **Record.** Serialize decisions within each conversation and record command identities in turn order. A newly admitted run is linked to the agenda before conduction. The channel can acknowledge an understood request as soon as it has a valid decision. Run admission and command application recover after interruption without creating another run for the same accepted command. See the [executor's start contract](executor.md#31-run-admission-and-conduction-conversation) and [conversation records](trail.md#33-conversation).
+3. **Record.** Serialize decisions within each conversation and record command identities in turn order. A newly admitted run is linked to the agenda before conduction. The channel can acknowledge an understood request as soon as it has a valid decision. Run admission and command application recover after interruption without creating another run for the same accepted command. See the [executor's start contract](executor.md#31-run-admission-and-conduction-1d) and [conversation records](trail.md#33-conversation).
 4. **Conduct.** Advance admitted work when its dependencies and required acts are satisfied. Dispatch answers and cancellations to their explicit targets. Each run keeps its own limits, outcomes and effects. A repeated delivery of a command, or a late result from a superseded task, cannot authorize a new effect or replace the current result.
 
 For example, “Actually, make the Pix R$ 200. How much do I have in the account?” carries a correction to the open Pix and a new balance request. The balance lookup can take focus before the corrected Pix is presented. When the lookup returns, the Pix resumes with R$ 200 as its intended amount. “Send half of that balance” would be a separate request to derive the amount from the specific balance result.
