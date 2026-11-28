@@ -13,7 +13,7 @@ base/
       integracoes.yaml          agentic integrations (agente.*) and platform retrievals
       funcoes.yaml              platform functions
       modelos.yaml              model resources and access paths
-      dominios.yaml             domains (departments) and subdomains
+      dominios.yaml             business domains and subdomains
       papeis.yaml               roles
     <dominio>/                  owned by the domain
       campos.yaml  integracoes.yaml  recursos.yaml  guardrails.yaml  funcoes.yaml  fontes.yaml
@@ -24,8 +24,8 @@ base/
   fontes/<fonte>/...            snapshots of authorized public sources
 ```
 
-- Every item belongs to the domain of its folder. A name is unique across all folders: one concept has one name in the company.
-- An item may be used by another domain only if marked `compartilhado: sim`.
+- Each folder identifies the domain that owns its items. An item's identifier is unique across folders for its kind.
+- An item may be used by another domain only if marked `compartilhado: sim`. Its data remains subject to the applicable contract, access policy and data-class checks.
 - Ownership by kind: vocabulary, sources and functions of a domain are maintained by its **architect**; integrations, resources, scripts and skills by its **engineering** (technical owner); guardrails, supervision defaults, approved answers and the criteria sources used by `avaliar` by its **policy owner**; conversation policies by the **channel owner**; `comum/` by platform engineering, except `modelos.yaml` and `papeis.yaml`, also platform engineering.
 - `aopkb catalogo publicar` commits only the files the active role owns, after validation.
 
@@ -94,6 +94,10 @@ campos:
 - **Data classes:** `publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`, from least to most restrictive. Every field declares its class. A type may declare `classe` too (`Cnpj: publico`, `Socio: pessoal`): a member path whose type declares a class carries that class; otherwise it carries its field's class ([compiler.md](compiler.md) §3.6).
 - **Validity:** how long a value stays current after it was observed. A read after the validity is a stale read (see [executor.md](executor.md)).
 - **Resolution:** how a harness finds candidates for a missing input: an integration that lists options, and what to do with a single candidate (`usar` or `confirmar`). The listing integration receives the run's `cliente_id` input when present, otherwise the requester's customer identity.
+
+Domains use distinct catalog entries when their business models give a concept different meanings or rules. A shared contract specifies the types and field meanings it exposes. For cross-domain data, record how a field is obtained in `origem` and document the authoritative source where applicable, for example in the contract for the integration named by `origem`. A consumer uses the declared fields subject to their data class and validity.
+
+In the Pix demo, Pagamentos consumes the `saldo` field defined by Contas. The field's `origem` is `contas.consultar_saldo`, and that integration names the simulated bank's Accounts service, `simbanco.contas`, as its resource.
 
 ### Platform types (`comum/campos.yaml`)
 
@@ -362,7 +366,7 @@ Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` 
 
 ## 11. Domains and roles
 
-`comum/dominios.yaml` lists domains (departments), subdomains and the architect of each. `comum/papeis.yaml` lists the roles: `operador`, `gerente`, `arquiteto`, `engenharia`, `politica`, `canal`, `atendente`, `auditoria`.
+`comum/dominios.yaml` lists business domains and their subdomains. `comum/papeis.yaml` defines the role names: `operador`, `gerente`, `arquiteto`, `engenharia`, `politica`, `canal`, `atendente`, `auditoria`. From phase 2, user role assignments are scoped to domains by the [governance rules](governance.md#7-domains-2).
 
 ## 12. Navigation scripts (`roteiros/`)
 
@@ -370,4 +374,4 @@ A script describes how to perform a business action on a site: the steps `abrir`
 
 ## 13. Validation
 
-`aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources and contains each of its mandatory passages; confirmations render only as `modelo_fixo`; every cross-domain reference targets a shared item; no name is defined twice. An inconsistent catalog is never published.
+`aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources and contains each of its mandatory passages; confirmations render only as `modelo_fixo`; every cross-domain reference targets a shared item; identifiers are unique per kind across folders. An inconsistent catalog is never published.

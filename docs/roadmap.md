@@ -9,11 +9,11 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · this commit |
-| 2 | Departments | 1c | not started |
+| 2 | Domains | 1c | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
 
-Why this order: phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds what differentiates the product: agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Departments come before the cockpit because the flagship's message is a cross-department one and ownership rules shape every screen. The data model carries domain ownership and the shared mark from phase 1a, so phase 2 enforces rules instead of migrating data. The distributed platform comes last.
+Phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Phase 2 builds on the domain ownership and sharing metadata stored since phase 1a. It defines how users act within and across domains before the cockpit exposes those actions. The distributed platform comes last.
 
 Acceptance scenarios run in controlled mode in the test suite and in live mode in the demo script ([demos/roteiro.md](demos/roteiro.md)). At the end of every acceptance scenario, each recorded execution is replayed and must match.
 
@@ -54,7 +54,7 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 
 ## Phase 1b · Agency and learning
 
-**Objective.** The flagship end to end: the platform detects a gap it was never told about, investigates, proposes an authorized one-off path, turns the experience into a multi-artifact change and propagates it to another department's procedure.
+**Objective.** The flagship end to end: the platform detects a gap it was never told about, investigates, proposes an authorized one-off path, turns the experience into a multi-artifact change and propagates it to another domain's procedure.
 
 **Scope.**
 - `agency`: Interpret, Assess, Plan, Diagnose; failure classification integrated in the executor; emergent agency; investigation loop; plan generation, compilation and revision; one-off authorization with four-eyes levels; instance extensions; λ 2, 3L and 3E.
@@ -99,25 +99,25 @@ Acceptance scenarios run in controlled mode in the test suite and in live mode i
 | S1C-09 | Replay of the conversation's instances matches. | AUD-08 |
 | S1C-10 | A rewording that changes an amount, drops the mandatory passage or adds a promise fails its checks and the source goes out verbatim; an answer marked `proibida` and every confirmation are never reworded; a result is reworded as a template and its values are filled by the platform. | CNV-06, CNV-13 |
 
-## Phase 2 · Departments
+## Phase 2 · Domains
 
-**Objective.** Several departments on one station, each with its mandate, reusing what others share.
+**Objective.** Several business domains operate on one station, each with its mandate, and reuse AOPs and catalog items shared by other domains.
 
-**Scope.** Roles per department and active department; mandate checks per verb; shared AOPs and catalog items enforced across departments; catalog, skills and secrets per department; proposal routing to the owning department; visibility; indicators per department; department-aware CLI.
+**Scope.** Role grants and mandate checks in the active domain, cross-domain sharing rules for AOPs and catalog items, catalog and data contracts, skills and secrets by domain, proposal routing to the owning domain, visibility, domain indicators and CLI domain selection.
 
 | ID | Scenario | Requirements |
 |---|---|---|
 | S2-01 | Cadastros owns and shares the client-validation sub-AOP; Transacional calls it; an unshared AOP cannot be called. | DEP-04, DEP-07 |
 | S2-02 | A question inside the borrowed sub-AOP is answered by Transacional; the proposal it originates goes to Cadastros' curation; Transacional is notified of the decision and the version. | DEP-05, DEP-06 |
-| S2-03 | Each user sees only their department's executions; audit sees all; the owner sees only the evidence linked to a proposal. | DEP-08 |
-| S2-04 | Secrets and browser profile per department; department and platform engineering keep their own items. | DEP-10 |
-| S2-05 | Indicators per department, with the use of shared AOPs by each caller. | DEP-11 |
+| S2-03 | A user with grants in multiple domains acts with the role granted in the active domain and sees only the executions their domain and role allow. Audit sees all domains. An AOP owner sees only the evidence linked to a proposal from another domain. | DEP-02, DEP-08 |
+| S2-04 | Secrets and browser profiles are scoped to domains. Domain and platform engineering manage their respective items. | DEP-10 |
+| S2-05 | Indicators are per domain and track each calling domain's use of shared AOPs. | DEP-11 |
 
 ## Phase 3 · HTML cockpit
 
 **Objective.** Every CLI action also available in a local web cockpit, with the same services, role checks and conduction lock.
 
-**Scope.** Cockpit shell, sessions and active role and department; screens per role ([specs/cockpit.md](specs/cockpit.md)); background conduction; live follow of executions and conversations; step-by-step through the screen; audit and replay screens; automatic backup.
+**Scope.** Cockpit shell, sessions and active domain and role; screens per role ([specs/cockpit.md](specs/cockpit.md)); background conduction; live follow of executions and conversations; step-by-step through the screen; audit and replay screens; automatic backup.
 
 | ID | Scenario | Requirements |
 |---|---|---|

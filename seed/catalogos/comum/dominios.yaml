@@ -1,4 +1,4 @@
-# Domínios (departamentos) e subdomínios. Cada domínio tem seu arquiteto.
+# Domínios de negócio e seus subdomínios.
 dominios:
   cadastros:
     nome: Cadastros

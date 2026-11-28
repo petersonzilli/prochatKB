@@ -1,12 +1,13 @@
 # Spec · Command line
 
-The command line is the interface of phases 1a to 2 and covers every action of the system. Module: `cli`. It parses arguments, checks session, role and department, calls `station` services and formats output; it holds no business rules. The cockpit ([cockpit.md](cockpit.md)) calls the same services. Requirements: all requirements with a user-facing act; USR-01 to USR-04; AUD-06; AUD-07.
+The command line is the interface of phases 1a to 2 and covers every action of the system. Module: `cli`. It parses arguments, checks the session, role and, from phase 2, the active domain. It delegates business rules to `station` services, which the [cockpit](cockpit.md) also calls, and formats their output. Requirements: all requirements with a user-facing act; USR-01 to USR-04; AUD-06; AUD-07; DEP-02.
 
 ## 1. Conventions
 
 - The command is `aopkb`. Commands and options are Portuguese without accents.
 - Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `entrar`, `sair`, `estacao restaurar`, `usuario recuperar` and auditing an archived station.
-- `--papel` chooses the active role among the user's roles; with a single role it is optional; a role the user lacks is refused with exit `3`. From phase 2, `--departamento` chooses the active department.
+- `--papel` chooses the active role from the user's grants. With a single eligible role it is optional. A role the user lacks is refused with exit `3`.
+- From phase 2, `--dominio` chooses the active domain. In `aop rascunhar`, the same option also names the domain that will own the draft. For domain-scoped commands, the CLI checks that the role is granted in that domain and records the domain and role in the trail.
 - Passwords are read without echo or from the `AOPKB_*` variables; no password ever appears in output.
 - `--json` switches to JSON output for automation.
 - Values in `--entrada campo=valor` and `--campo nome=valor` are parsed by the field's type; `campo=@arquivo` reads a file.

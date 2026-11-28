@@ -10,15 +10,15 @@ Automation helps on the known path. RPA runs programmed paths well, can read doc
 
 ## What we build
 
-A platform that puts the bank's **procedural knowledge base** to work: the approved procedures of each department, the data they use, the integrations they may call, the rules they follow, and the answers they may give.
+A platform that puts the bank's **procedural knowledge base** to work: the approved procedures of each business domain, the data they use, the integrations they may call, the rules they follow, and the answers they may give.
 
 - **Executable procedures.** A procedure is an AOP: a typed, versioned, composable and auditable program written in Structured Portuguese that the procedure's owner can read and maintain.
 - **Deterministic by default, agentic when needed.** The executor follows the published plan. Models interpret, assess, plan and diagnose only where the work needs it, and never hold authority.
 - **Learning from operation.** When a procedure meets a situation it does not know, the agent investigates and proposes a path; people authorize it for that case; the experience becomes a proposal; owners review, test and publish; every procedure that shares the improved piece benefits.
 - **Two ways to run the same procedure.** The process harness runs back-office work for operators. The conversational harness runs the same AOPs in a dialogue with customers.
-- **Organized by departments.** Each department owns its AOPs, vocabulary, integrations, skills and people, and shares what others may reuse.
+- **Organized by business domain.** Each domain has accountable owners for its AOPs, vocabulary, integrations and skills. Teams can work across domains, and users receive roles in each domain where they are authorized to act.
 
-An **SOP** describes how a person works. An **AOP** describes that work for execution by the system. The same executor serves every department; what changes are the procedures, the vocabulary and the integrations.
+An **SOP** describes how a person works. An **AOP** describes that work for execution by the system. Every domain uses the same executor with the procedures, vocabulary and integrations it needs.
 
 ## The central idea: an incomplete map that improves with use
 
@@ -44,10 +44,10 @@ The comparison is with the RPA the bank actually has, not a caricature. The diff
 
 ## An AOP is a segment of a process
 
-A bank process is rarely automated at once. The usual case is automating the repetitive middle and leaving the beginning and the end as they are: manual, in another department, in an e-mail or a form. The platform treats an AOP as a segment of a larger process with two well-defined ends:
+A bank process is rarely automated at once. The usual case is automating the repetitive middle while the beginning and end may involve manual work, another team, an e-mail or a form. The platform treats an AOP as a segment of a larger process with two well-defined ends:
 
 - **Entry.** What starts the segment and what it receives, always through the AOP's contract: an operator on the command line or the cockpit, a customer in a conversation, and later an API call, a form or an incoming e-mail.
-- **Delivery.** What the segment returns and to whom: another process, a person, another department, with receipt confirmation. Handing a case to the existing manual process is the first delivery.
+- **Delivery.** The segment declares what it returns to another process, person or team, with receipt confirmation. Handing a case to the existing manual process is the first delivery.
 
 In the middle, people remain present: they answer questions, act in a browser window, authorize an exception. Some answer in minutes, others in hours or days.
 
@@ -59,32 +59,35 @@ In the middle, people remain present: they answer questions, act in a browser wi
 
 A procedure's definition and controls do not change between harnesses. A balance AOP returns the same result with the same controls whether its account identifier comes from an API, an operator or a conversation.
 
-## Departments
+## Business domains
 
-Each department is a domain of the base, and its areas are subdomains. The base is organized by knowledge, even when the bank's organization chart differs; people receive roles in the departments where they work.
+A domain represents a business capability with accountable owners for its procedures and rules. Subdomains group related work within that capability. A domain can span teams, and a team can work in several domains. The bank grants people roles in each domain where they are authorized to act.
 
-| Department | Goal | Typical processes |
+| Domain | Goal | Typical processes |
 |---|---|---|
-| **Cadastros** (registration back office) | Correct, verified customer records with evidence from every consulted source. | Onboarding and maintenance of business customers, CNPJ validation, partner and beneficial-owner checks, restrictive-list screening. |
-| **Transacional** (transaction back office) | Correct, controlled operations. | Checking trade tickets against operation records, client validation, divergence investigation. |
-| **Pagamentos and Contas** | Reliable payments and account services in every channel. | Pix transfers, scheduling, limits, balance inquiries. |
+| **Cadastros** | Correct, verified customer records with evidence from every consulted source. | Onboarding and maintenance of business customers, CNPJ validation, partner and beneficial-owner checks, restrictive-list screening. |
+| **Transacional** | Correct, controlled operations. | Checking trade tickets against operation records, client validation, divergence investigation. |
+| **Pagamentos** | Reliable payment execution in every channel. | Sending and scheduling Pix transfers. |
+| **Contas** | Reliable account information and controls. | Balance inquiries and account limit adjustments. |
 | **Atendimento** | Customers served in their channel, with correct and approved information. | Conversational journeys, answering questions, handing off to attendants. |
 | **Gestão e Controle, RH, Data & AI** | Reconciliations, people processes and model development as procedures. | Reconciliations, HR consistency checks, agentic research loops. |
 
-### Reuse across departments
+### Reuse and data ownership across domains
 
 The value of one base per bank lies in reuse. Validating a business customer is Cadastros' work, but Transacional needs it to check a trade ticket. Instead of each writing its own version, Cadastros marks the sub-AOP as **shared** and others call it.
 
-- Sharing is assuming a public contract: stable inputs, outputs and behavior.
+- Sharing gives other domains a stable contract for inputs, outputs and behavior. The data exchanged is subject to its own access and data-class controls.
 - A caller chooses how it adopts new versions: pinned to a version, or following compatible versions that the owner homologates against the caller's own tests.
-- Questions inside a borrowed AOP are answered by the department running the execution, which has the case's context. A change to the borrowed AOP becomes a proposal to the owning department, which decides.
-- The vocabulary is one for the whole bank: a `Cliente PJ` means the same everywhere, so a shared AOP talks to its callers without translation.
+- The domain running the execution answers questions inside a borrowed AOP. The domain that owns the borrowed AOP reviews proposed changes to it.
+- Shared contracts give fields and types an agreed meaning at the boundary. Domains can model concepts separately when their business rules differ. Cadastros can verify a company record, for example, while Transacional applies the rules specific to a credit operation.
+
+The bank's data domains help identify authoritative sources and stewards. A procedure can consume data from several data domains, and a data domain can serve several business capabilities. In the Pix demo, Pagamentos owns the transfer procedure, Contas supplies the available balance through an integration, and Atendimento routes the conversation. Contas remains responsible for the balance data it supplies, including when Pagamentos uses it. See the [catalog contract](specs/catalogs.md#2-vocabulary-camposyaml) for field provenance and classification.
 
 ## Who uses it and how
 
 | Role | How they work |
 |---|---|
-| **Operator** | Runs and follows the department's cases; answers questions; acts in the browser window when a site needs a person; reviews the agent's diagnosis and plan, steers it in natural language and authorizes one-off treatments within authority; opens proposals. |
+| **Operator** | Runs and follows cases in the active domain; answers questions; acts in the browser window when a site needs a person; reviews the agent's diagnosis and plan, steers it in natural language and authorizes one-off treatments within authority; opens proposals. |
 | **Manager** | Agrees and co-authorizes exceptional treatments that the AOP reserves for two people. |
 | **Process architect** | Owns the domain's AOPs and vocabulary; writes, tests and publishes versions; curates proposals; decides what is shared. |
 | **Engineering** | Brings systems into the platform as integrations; owns scripts, skills and secrets; approves code and contract changes. |
@@ -139,4 +142,4 @@ The auditor opens an execution and moves step by step along the Structured Portu
 
 ## Where the system starts
 
-The first build is a station on one machine with a command-line interface that covers every action of the system: authoring, compilation, publication, both harnesses, agency, learning, audit and station operations. A script drives every demonstration with those commands. The HTML cockpit follows once the command line is validated; departments, process endpoints and the distributed platform follow in the order of [roadmap.md](roadmap.md).
+The first build is a station on one machine with a command-line interface for authoring, compilation, publication, both harnesses, agency, learning, audit and station operations. A script drives every demonstration with those commands. Domain governance comes next, followed by the HTML cockpit, process endpoints and the distributed platform. See the [roadmap](roadmap.md) for the build order.

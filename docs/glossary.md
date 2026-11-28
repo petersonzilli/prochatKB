@@ -49,7 +49,7 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Channel (of an integration)** | How an integration is reached: `gateway`, `navegador`, `modelo`, `local`, `skill`, `conhecimento`. | `via` |
 | **Resource** | An external dependency an integration uses: a system, a site, a model, a file, a knowledge source. | `Resource`, `recursos.yaml` |
 | **Function** | A pure local calculation of the platform, versioned in its code. | `funcao`, `calcular` |
-| **Skill** | Domain code with a contract, owned by a department's engineering, versioned in the skills repository and run in isolation. | `skill` |
+| **Skill** | Domain code with a contract, owned by the domain's engineering, versioned in the skills repository and run in isolation. | `skill` |
 | **Change request** | A proposed change to a skill: patch, tests and evidence, approved by the technical owner. | `pedido de mudanca` |
 | **Guardrail** | A named restriction declared in an AOP's scope, with an optional verifier. | `Guardrail`, `guardrails.yaml` |
 | **Knowledge source** | A searchable or readable source with classification, authority and allowed channels. | `fontes.yaml` |
@@ -58,8 +58,11 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Model resource** | A model the platform may call: the command-line agent that answers, an optional model and the accepted data classes. | `modelos.yaml` |
 | **Navigation script** | The part of a browser integration that says how to perform a business action on a site. | `roteiros/` |
 | **Secret** | The credential the station uses to enter a site. Never in Git, trail or evidence; catalogs cite it by name. | `segredos.yaml` |
-| **Domain** | A department of the base; subdomains are its areas. | `dominio`, `dominios.yaml` |
-| **Shared** | Mark that lets other domains call an AOP version or use a catalog item. | `compartilhada` |
+| **Domain** | A business capability with accountable owners for its procedures and rules. Users receive roles in the domains where they are authorized to act. | `dominio`, `dominios.yaml` |
+| **Subdomain** | A group of related work within a domain, such as Pix within Payments. | `subdominio` |
+| **Data domain** | A grouping of related enterprise data with accountable stewardship and authoritative sources. An AOP can use data from several data domains through their contracts. | — |
+| **Bounded context** | The boundary within which a particular business model and its vocabulary apply. Shared contracts define the meanings exchanged across such boundaries. | — |
+| **Shared** | Mark that lets other domains call an AOP version or use a catalog item under its contract and applicable data controls. | `compartilhada` |
 | **Common catalog** | The catalog part owned by the platform. | `comum` |
 
 ## Authoring and publication

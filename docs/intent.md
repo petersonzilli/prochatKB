@@ -2,7 +2,7 @@
 
 This document states what the system is for and what it guarantees. Every requirement has a stable identifier that specifications, code, tests and the demo script cite. The narrative, the users and the product cycle are in [vision.md](vision.md). The terms are in [glossary.md](glossary.md). The build order is in [roadmap.md](roadmap.md).
 
-Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[2]** departments, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one.
+Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[2]** domains, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one.
 
 > The fundamental unit of the system is executable operational knowledge. Every execution can produce new knowledge; every approved improvement can benefit every execution and every procedure that depends on it.
 
@@ -46,12 +46,12 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 ### 4.1 Procedural knowledge base and catalogs (KB)
 
 - **KB-01 [1a]** The base holds the published AOPs and the catalogs they use. An AOP uses only names that exist in the catalogs.
-- **KB-02 [1a]** The vocabulary defines each field's name, type, meaning, origin and data class, and optionally its validity window. A concept has one name across the company.
+- **KB-02 [1a]** The vocabulary defines each field's name, type, meaning, origin and data class, and optionally its validity window. Field identifiers are unique across the base, as are type identifiers. Domains can define distinct fields and types when their business meanings or rules differ. Shared contracts define the meanings that callers can rely on.
 - **KB-03 [1a]** The integration catalog declares, for each integration: channel (gateway, browser, model, local function, skill, knowledge index), effect, access (read or write), resource, typed input and output contract, default attempts and timeout, concurrency, handling of uncertain results, idempotency and irreversibility for writes, and its technical owner.
 - **KB-04 [1a]** Guardrails are named constraints that AOPs reference in their scope, each with an optional verifier and a policy owner.
-- **KB-05 [1a]** Domains and subdomains organize AOPs. An AOP identifier `dominio.subdominio/nome.vN` shows the owning domain, the procedure and the version. A domain is a department.
+- **KB-05 [1a]** A domain represents a business capability with accountable owners. Subdomains group related work within it. An AOP identifier `dominio.subdominio/nome.vN` shows the owning domain, the subdomain, the procedure and the version.
 - **KB-06 [1a]** Catalogs and blueprints are versioned files in Git. Every change has author, role, date and history. Each owner publishes only what it owns.
-- **KB-07 [1b]** Skills (domain code with a contract) are versioned in the skills repository, owned by the engineering of their department, tested in isolation and changed only through change requests.
+- **KB-07 [1b]** Skills (domain code with a contract) are versioned in the skills repository, owned by the domain's engineering, tested in isolation and changed only through change requests.
 - **KB-08 [1b]** Knowledge sources declare classification, authority, access mode, allowed channels and owner.
 - **KB-09 [1c]** Approved answers are versioned knowledge artifacts with text, sources, owner, validity, channels, whether they may be reworded, and their mandatory passages.
 - **KB-10 [1c]** Conversation policies (question templates, disambiguation strategies, confirmations, small talk, error messages) are versioned artifacts owned by the conversational channel owner.
@@ -223,25 +223,25 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **USR-04 [1a]** A session ends after 30 minutes without use. A password never appears on screen, output, trail, history or log.
 - **USR-05 [1c]** A customer in the conversational channel is a channel identity authenticated by the channel, not a station user. Customer acts are recorded with that identity.
 
-### 4.15 Departments (DEP)
+### 4.15 Domains (DEP)
 
-- **DEP-01 [1a]** Every AOP, catalog item, skill, secret and execution belongs to a domain (department); the common catalog belongs to the platform. Ownership and the shared mark are stored from the first phase.
-- **DEP-02 [2]** A user holds roles per department. Every act uses an active department and an active role, both recorded.
-- **DEP-03 [2]** Only operators of the department that owns the initial AOP execute it; the execution belongs to that department, including calls to other departments' AOPs.
-- **DEP-04 [2]** An AOP or catalog item of another department is used only if marked shared in the used version. Unsharing applies to later versions.
-- **DEP-05 [2]** A question inside a borrowed AOP is answered by the department of the execution, which is responsible for the whole execution. The same holds for local adjustments and instance extensions.
-- **DEP-06 [2]** A proposal born in a step of an AOP goes to the curation of the department that owns that AOP. The proposer is notified of the decision and of the version that serves it.
-- **DEP-07 [2]** Only the architect of the owning department publishes an AOP and decides whether it is shared.
-- **DEP-08 [2]** Each user sees the executions, trail and evidence of their own department; audit sees all. The owner of an AOP sees, in a proposal, only the evidence linked to it.
-- **DEP-09 [2]** The vocabulary is unique in the company, stored in one folder per department plus a common folder; the folder states owner and publisher.
-- **DEP-10 [2]** Secrets and the browser profile belong to a department. Engineering exists at two levels: platform (common catalog, models, users, platform) and department (integrations, scripts, skills, secrets).
-- **DEP-11 [2]** Indicators are per department; a shared AOP shows its use by each calling department.
+- **DEP-01 [1a]** Every AOP, skill, secret and execution belongs to a domain. The domain owns its catalog items, and the platform owns the common catalog. Ownership and the shared mark are stored from the first phase.
+- **DEP-02 [2]** Roles are granted to users per domain. A user may hold roles in multiple domains. Each domain-scoped act uses an active domain and a role granted in that domain, and the trail records both.
+- **DEP-03 [2]** An operator may start an AOP only with the operator role in its owning domain. That domain owns the execution, including calls to AOPs owned by other domains.
+- **DEP-04 [2]** An AOP or catalog item of another domain is used only if marked shared in the version used. Unsharing applies to later versions. Data exchanged through a shared contract remains subject to its access and data-class controls.
+- **DEP-05 [2]** The domain responsible for the execution handles questions, local adjustments and instance extensions inside a borrowed AOP.
+- **DEP-06 [2]** A proposal originating in an AOP goes to the domain that owns that AOP for review. The proposer is notified of the decision and of the version that implements it.
+- **DEP-07 [2]** Only the architect of the owning domain publishes an AOP and decides whether it is shared.
+- **DEP-08 [2]** Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
+- **DEP-09 [2]** Vocabulary is stored in one folder per domain plus a common folder. Each folder states its owner and publisher. For data shared across domains, the contract identifies the authoritative source where applicable and defines the data the consumer receives. The source retains authority over the data it publishes.
+- **DEP-10 [2]** Secrets and browser profiles belong to a domain. Platform engineering manages the common catalog, models, users and platform. Domain engineering manages its integrations, scripts, skills and secrets.
+- **DEP-11 [2]** Indicators are per domain. A shared AOP shows its use by each calling domain.
 
 ### 4.16 Platform (PLT)
 
-- **PLT-01 [4]** One installation per company, on the company's server or cloud account, with the applications the AOPs use. Data, models and secrets stay in the company's domain.
-- **PLT-02 [4]** A control center keeps the state (base, trail, proposals, users, departments), serves the cockpit and the API, receives triggers, keeps the work queue, the access policy and the secrets. Execution stations pull work and run the executor and adapters close to the systems they contact.
-- **PLT-03 [4]** An AOP can start from an external entry (API, form, e-mail) and end in a delivery to another process, person or department, by its contract and with receipt confirmation.
+- **PLT-01 [4]** One installation per company, on the company's server or cloud account, with the applications the AOPs use. Data, models and secrets stay in an environment the company controls.
+- **PLT-02 [4]** A control center keeps the state (base, trail, proposals, users, domains), serves the cockpit and the API, receives triggers, keeps the work queue, the access policy and the secrets. Execution stations pull work and run the executor and adapters close to the systems they contact.
+- **PLT-03 [4]** An AOP can start from an external entry (API, form, e-mail) and deliver its result to another process, person or team according to its contract and with receipt confirmation.
 - **PLT-04 [4]** A station receives a secret for one attempt, only if the AOP has a mandate for the resource; the request is recorded.
 - **PLT-05 [4]** Models are also reached through further command-line agents (Claude Code, Devin CLI) and the company's cloud providers, with the same data-class checks.
 - **PLT-06 [4]** Login uses the company's identity provider.

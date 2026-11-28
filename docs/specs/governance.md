@@ -65,7 +65,7 @@ assinatura_minima:
 
 ## 6. Users and sessions
 
-- A user is registered on the station with a username, a display name, a tool-specific password and one or more roles (per department from phase 2). Registration is independent of the operating system user and of any other service.
+- A user is registered on the station with a username, a display name, a tool-specific password and one or more roles (scoped by domain from phase 2). Registration is independent of the operating system user and of any other service.
 - Passwords are stored with scrypt, have at least 8 characters, are never shown, logged or recorded, and every wrong attempt waits one second. The error message never reveals whether the user exists.
 - The first user is created by `aopkb iniciar` with the `engenharia` role. Engineering creates users with an initial password that the user changes at first access.
 - Users are never deleted, only deactivated. The station always keeps an active engineering user. Every registration change goes to an append-only user history (who, what, when), never with a password.
@@ -73,19 +73,19 @@ assinatura_minima:
 - `aopkb usuario recuperar` lets the owner of the station folder reset the engineering password when nobody can sign in; it is recorded in the history.
 - Customers in the conversational channel are channel identities authenticated by the channel (simbanco in demonstrations), not station users; their acts are recorded with that identity.
 
-## 7. Departments [2]
+## 7. Domains [2]
 
-- Every AOP, catalog item, skill, secret and execution belongs to a domain (department); the common catalog belongs to the platform. This ownership is stored from phase 1a.
-- A user holds roles per department; every act uses an active department and an active role, both recorded.
-- Only operators of the department that owns the initial AOP run it; the execution belongs to that department, including calls to other departments' AOPs.
-- An AOP or catalog item of another department is used only if marked shared in the used version; unsharing applies to later versions.
-- Questions, local adjustments and extensions inside a borrowed AOP are handled by the department of the execution.
-- A proposal born in a step of an AOP goes to the curation of the department that owns that AOP; the proposer is notified of the decision and of the version that serves it.
-- Only the architect of the owning department publishes an AOP and decides whether it is shared.
-- Each user sees the executions, trail and evidence of their own department; audit sees all; the owner of an AOP sees in a proposal only the evidence linked to it.
-- The vocabulary is unique in the company, kept in one folder per department plus the common folder.
-- Secrets and the browser profile belong to a department; engineering exists at platform and department levels.
-- Indicators are per department; a shared AOP shows its use by each caller.
+- Every AOP, skill, secret and execution belongs to a domain. The domain owns its catalog items, and the platform owns the common catalog. Domain ownership is stored from phase 1a.
+- A user can hold different roles in different domains. For each domain-scoped act, the station checks the role grant in the active domain and records both the domain and role in the trail.
+- Operators start an AOP in its owning domain. That domain owns the execution and its trail, including calls to AOPs owned by other domains.
+- An AOP or catalog item of another domain is used only if marked shared in the version used. Unsharing applies to later versions. Data exchanged under the contract remains subject to its access and data-class controls.
+- The domain responsible for the execution handles questions, local adjustments and extensions inside a borrowed AOP.
+- A proposal originating in an AOP goes to the domain that owns that AOP for review. The proposer is notified of the decision and of the version that implements it.
+- Only the architect of the owning domain publishes an AOP and decides whether it is shared.
+- Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
+- Domain owners maintain their vocabulary and publish the contracts other domains may use. The authoritative source retains authority over the data it provides. See [catalogs](catalogs.md#2-vocabulary-camposyaml) for provenance and classification.
+- Secrets and browser profiles belong to a domain. Engineering operates at platform and domain levels.
+- Indicators are per domain. A shared AOP shows its use by each calling domain.
 
 ## 8. Data protection
 

@@ -22,6 +22,8 @@ How the system is built: context, processes, modules, dependency rules, ports, s
 
 The first build is a **station**: one machine, one installation, all state in one folder. People act through the command line (`aopkb`); in phase 3 also through the local HTML cockpit, which calls the same services. The station reaches the world only through four channels: the **gateway** (APIs and files), the **browser adapter** (sites), the **model adapter** (a command-line agent) and the **skill sandbox** (domain code). The bank's systems are simulated by `simbanco`; Receita Federal's CNPJ site is simulated by `cnpjota`. Both are separate packages and processes, treated as third-party systems.
 
+Business domains on a station own their AOPs and catalog entries. AOP identifiers name the owning domain, and catalog folders identify the owner of each contract. Domains reuse capabilities through shared AOP versions and catalog contracts. These contracts specify the data exchanged and its provenance, including when the authoritative source is outside the station.
+
 ## 2. Processes
 
 | Process | Started by | Role |
