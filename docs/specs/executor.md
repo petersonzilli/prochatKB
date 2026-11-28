@@ -198,6 +198,7 @@ A retry act on an `aguardando_retomada` call records `retry_requested` with the 
 
 | Run state | When |
 |---|---|
+| `admitida` [1d] | Admitted (§3.1); no step has been conducted yet. |
 | `em_andamento` | Some call is running. |
 | `aguardando` | No call running and at least one waiting. |
 | `concluida` | The root call ended; the run's outcome is the root's. |

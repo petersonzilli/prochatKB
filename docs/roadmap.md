@@ -6,10 +6,10 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 
 | Phase | Delivers | Depends on | Status |
 |---|---|---|---|
-| 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
-| 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · this commit |
-| 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · this commit |
-| 1d | Conversational evolution | 1c | not started · first delivery to be selected |
+| 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
+| 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
+| 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
+| 1d | Conversational evolution | 1c | not started · first delivery: command pipeline |
 | 2 | Domains | 1d | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
@@ -102,13 +102,29 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 
 ## Phase 1d · Conversational evolution
 
-**Objective.** Extend the phase 1c CLI baseline before phase 2 (Domains). The first delivery will be selected from the scenario catalog. Phase 4.4 covers separately submitted jobs that an AOP can await. Progress while an active conversation conducts an AOP is part of phase 1d.
+**Objective.** Extend the phase 1c CLI baseline before phase 2 (Domains), in deliveries taken from the [scenario catalog](demos/demos.md#8-conversational-evolution-1d). Progress while an open conversation conducts an AOP is part of phase 1d; separately submitted jobs that an AOP awaits belong to stage 4.4 (Long jobs).
 
 **Scope.** Typed commands within a turn and recoverable execution registration (CNV-14). Persistent focus and provenance-aware results (CNV-15). Text and voice adapters with interruptible presentations (CNV-16). Acknowledgement and progress during an open conversation (CNV-17). Current terms and fresh consent for operations such as Pix (CNV-18). Scoped retrieval in AOPs for questions and investigations (CNV-19).
 
-**Acceptance candidates.** See [SCV-01 through SCV-10](demos/demos.md#8-conversational-evolution-1d). Each delivery should name its scenarios and record controlled execution evidence, including procedural parity and compatibility with recorded histories where shared execution contracts change. The phase 1c demo remains the baseline regression.
+**Deliveries.** Each delivery names its acceptance scenarios here and records controlled execution evidence, including procedural parity. The phase 1c acceptance suite and demo remain the baseline regression. A delivery that changes the trail format archives earlier stations ([station.md](specs/station.md#5-formats-and-archived-stations)). The phase is `done` when every CNV-14 to CNV-19 scenario passes.
 
-**Open product decisions.** Select the first delivery. Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.
+| Delivery | Requirements | Scenarios | Status |
+|---|---|---|---|
+| 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | not started |
+| Later deliveries | CNV-16 to CNV-19 | from SCV-05 to SCV-10 | not selected |
+
+**Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. Text CLI only.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1D-01 | “Faz um Pix de R$ 55 para o João.” starts one Pix with the amount and recipient from a single turn; with two matching recipients the harness asks which one and keeps the amount; supplied values are validated against the contract before the run advances; the transfer still requires its confirmation. | CNV-02, CNV-07, CNV-14 |
+| S1D-02 | “Quero fazer um Pix.” where sending now and scheduling are both eligible: the harness asks which task, keeps the alternatives pending, and “Agenda para amanhã às nove.” starts the scheduling AOP, asking for a precise date or time when the channel policy requires it. Choosing between two recipients still answers a field of the active task, not a new intent. | CNV-08, CNV-10, CNV-14 |
+| S1D-03 | With a Pix pending, “Na verdade, são R$ 150. Quanto tenho na conta?” applies the correction to the Pix and starts the balance lookup in the same turn; the Pix resumes with R$ 150; if R$ 100 had been presented for confirmation, R$ 150 is presented again and confirmed anew. | CNV-07, CNV-14, CNV-15 |
+| S1D-04 | Balances of two accounts consulted during a Pix, then “manda metade”: the harness tells the entries apart by account and origin, asks when ambiguous, derives from the chosen current entry and refreshes or asks when it has expired. In another branch, “cancela só a consulta” while the lookup is pending cancels that side task at a safe point and restores the Pix with its pending question. | CNV-03, CNV-04, CNV-14, CNV-15 |
+| S1D-05 | The station is stopped between admission and agenda linkage, and between a side task's completion and the return to the original task; agenda, pending items and context are rebuilt from the trail; redelivering the same turn admits no second run and repeats no effect; an uncertain write is reconciled by its original attempt; replay of the turn decisions and of every linked run matches. | AUD-08, CNV-14, CNV-15 |
+| S1D-06 | Procedural parity: CLI starts, batches, supervision and Studio test runs keep returning the first wait or outcome; an operator act that names a call with several pending items asks which one; with equivalent typed inputs both harnesses reach the same outcome under the same controls; S1C-01 to S1C-10 still pass. | AOP-09, CNV-14 |
+
+**Open product decisions.** Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.
 
 ## Phase 2 · Domains
 

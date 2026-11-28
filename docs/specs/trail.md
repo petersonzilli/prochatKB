@@ -93,7 +93,7 @@ Extend the preceding records with these distinctions. Record each decision and t
 | Acknowledgment and progress | Message or status revision, optional superseded message, associated task and source execution event for each reported milestone, wait or outcome. |
 | Authorization | Material values and applicable quote reference, presentation ID, pending item and its opening event, authentication challenge reference and result, explicit act and disposition. Keep credentials and challenge codes out of evidence and event payloads. |
 
-Use additive events or versioned payloads. Readers for follow-up, learning and replay continue to accept legacy single-act records. Historical records with no delivery receipt have unknown presentation status under the extended format.
+These records are part of the 1d trail format. Under the single-format rule ([station.md](station.md#5-formats-and-archived-stations)), a station whose trail predates them is archived and audited with the code of its time; code never reads both formats.
 
 ### 3.4 Learning
 
@@ -171,10 +171,10 @@ Local functions are the station's at replay time; that is what the comparison ch
 
 ### 9.6 Conversation reconstruction [1d]
 
-Reconstruct a conversation from the accepted text turns, interpreter decisions, command results, focus transitions, typed context references, presentation receipts, and linked runs. Check the ordering and target of each admitted command, the completed or interrupted extent of each presentation, and the act that authorized any effect. Each linked run also replays under §9.1. Use recorded model results and channel receipts to reconstruct the conversation. Legacy records use their original meaning and can still replay each linked run.
+Reconstruct a conversation from the accepted text turns, interpreter decisions, command results, focus transitions, typed context references, presentation receipts, and linked runs. Check the ordering and target of each admitted command, the completed or interrupted extent of each presentation, and the act that authorized any effect. Each linked run also replays under §9.1. Use recorded model results and channel receipts to reconstruct the conversation.
 
 ## 10. Tests
 
 Triggers refuse changes on every table; the SQLite and in-memory trails pass the same contract tests; conduction is exclusive and released on close; replay matches for: a flow without pauses, refused and accepted answers, parallel loops, a waiting run, pause and retry, expired deadlines, local adjustments, gates, an investigation and an extension, and a conversation's instances; a changed local function diverges in one step and replay continues; replay runs with the network off and without `base/`; at the end of every acceptance scenario, every recorded execution replays and matches.
 
-**Conversational evolution [1d].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that current and legacy run traces can be read and replayed.
+**Conversational evolution [1d].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that a station with a phase 1c trail is refused by current code and audited through the archived-station path.

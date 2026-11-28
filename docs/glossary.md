@@ -152,6 +152,10 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Dialogue command [1d]** | A typed operation proposed for a turn and validated by the harness against an execution, pending item or eligible AOP. A turn can propose several ordered commands. | — |
 | **Channel adapter [1d]** | Converts channel input into text and reports what the channel presented. A voice adapter transcribes speech and synthesizes responses. | — |
 | **Presentation [1d]** | One delivery of a response to the customer, tracked separately from its generation. A confirmation refers to a complete presentation of its material terms. | — |
+| **Admission [1d]** | Recording a run with its contract, actor, versions and inputs before any step is conducted. Recoverable by conversation, turn and command, so a repeated command never admits a second run. | `admitida` |
+| **Pending item [1d]** | An open interrupt, confirmation or input request, identified by run, call, step, iteration and the event that opened it. Acts target it exactly. | — |
+| **Material terms [1d]** | The values that determine what a requester authorizes (amount, recipient, source account, fee, total). Consent refers to their complete, current presentation. | `mostrar` |
+| **Quote [1d]** | An operation-specific statement of material terms from the authoritative integration, with a validity; the write checks it before the effect. | — |
 | **Retrieval-augmented generation (RAG) [1d]** | An AOP retrieves authorized evidence and makes it available to a model for a declared task, such as drafting an answer or assessing a hypothesis. | `buscar` and a separate model step |
 
 ## Learning

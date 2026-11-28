@@ -2,7 +2,7 @@
 
 This document states what the system is for and what it guarantees. Every requirement has a stable identifier that specifications, code, tests and the demo script cite. The narrative, the users and the product cycle are in [vision.md](vision.md). The terms are in [glossary.md](glossary.md). The build order is in [roadmap.md](roadmap.md).
 
-Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[1d]** [conversational evolution](roadmap.md#phase-1d--conversational-evolution), **[2]** domains, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one. The first delivery within phase 1d is open for selection.
+Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[1d]** [conversational evolution](roadmap.md#phase-1d--conversational-evolution), **[2]** domains, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one. Phase 1d starts with the command pipeline (CNV-14, CNV-15).
 
 > The fundamental unit of the system is executable operational knowledge. Every execution can produce new knowledge; every approved improvement can benefit every execution and every procedure that depends on it.
 

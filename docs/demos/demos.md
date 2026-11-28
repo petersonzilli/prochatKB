@@ -236,7 +236,7 @@ Act 1 queue and decisions → the proposal and v2 → act 2 queue with the learn
 
 ## 8. Conversational evolution [1d]
 
-These are planned acceptance scenarios. The first delivery will be selected from this catalog. The examples adapt the dialogue patterns in §§3.2–3.3 and Appendices A–B of [Task-Oriented Dialogue with In-Context Learning](../references/2402.12234v1.pdf). All transaction data, tariffs and offers in these examples are fixtures. The same AOPs serve text and voice through the conversational harness. Voice adapters transcribe input and synthesize output. The executor works with text and typed values.
+These are planned acceptance scenarios. The first delivery, the command pipeline, takes SCV-01 to SCV-04 and the recovery part of SCV-10 as its acceptance scenarios S1D-01 to S1D-06 ([roadmap](../roadmap.md#phase-1d--conversational-evolution)); later deliveries take the others. The examples adapt the dialogue patterns in §§3.2–3.3 and Appendices A–B of [Task-Oriented Dialogue with In-Context Learning](../references/2402.12234v1.pdf). All transaction data, tariffs and offers in these examples are fixtures. The same AOPs serve text and voice through the conversational harness. Voice adapters transcribe input and synthesize output. The executor works with text and typed values.
 
 ### 8.1 Starting, clarifying and correcting tasks
 

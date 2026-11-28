@@ -26,7 +26,7 @@ base/
 
 - Each folder identifies the domain that owns its items. An item's identifier is unique across folders for its kind.
 - An item may be used by another domain only if marked `compartilhado: sim`. Its data remains subject to the applicable contract, access policy and data-class checks.
-- Ownership by kind: vocabulary, sources and functions of a domain are maintained by its **architect**; integrations, resources, scripts and skills by its **engineering** (technical owner); guardrails, supervision defaults, approved answers and the criteria sources used by `avaliar` by its **policy owner**; conversation policies by the **channel owner**; `comum/` by platform engineering, except `modelos.yaml` and `papeis.yaml`, also platform engineering.
+- Ownership by kind: vocabulary, sources and functions of a domain are maintained by its **architect**; integrations, resources, scripts and skills by its **engineering** (technical owner); guardrails, supervision defaults, approved answers and the criteria sources used by `avaliar` by its **policy owner**; conversation policies by the **channel owner**; every file in `comum/`, including `modelos.yaml` and `papeis.yaml`, by platform engineering.
 - `aopkb catalogo publicar` commits only the files the active role owns, after validation.
 
 ## 2. Vocabulary (`campos.yaml`)
