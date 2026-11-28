@@ -2,6 +2,8 @@
 
 The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. Module: `conversation`; commands in [cli.md](cli.md). Requirements: CNV-01 to CNV-13, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
 
+Sections 1–14 describe the phase 1c CLI baseline. The planned [conversational evolution](#15-conversational-evolution-conversation) specifies the additions for CNV-14 to CNV-19.
+
 ## 1. Principles
 
 - **Same AOPs, same controls.** The harness supplies inputs and answers requester interrupts; it never changes an AOP's eligibility, authorization, limits or confirmation rules.
@@ -162,3 +164,46 @@ The same AOP gives the same result and controls in the process harness: a reques
 ## 14. Tests
 
 Deferred inputs asked when first read; the Pix base dialogue, with suspension, references, derivation and confirmation; a social message never confirms; correction before and after consumption; cancellation; LIFO and resume by reference; expiry while suspended; goal recovery with valid options only; circumvention refused; unanswered question handed to an attendant and resumed; approved answer reworded for a paraphrase with every exact fact and mandatory passage kept; a rewording that fails any check delivered verbatim; an answer marked `proibida` and every confirmation never reworded; a result reworded as a template with its values filled by the platform; replay of every instance a conversation started.
+
+## 15. Conversational evolution [conversation]
+
+### 15.1 Interpret, validate, record and conduct
+
+1. **Interpret.** The router proposes an ordered sequence of typed commands for the turn. Each command names its target and arguments. It can start a published AOP, fill or correct an input, answer a pending question, ask for information, resume or cancel a task, request status, or respond to a confirmation. Clarification and handoff are also conversation actions. The router receives eligible AOPs' names, descriptions, and input meanings and types from the catalogs, plus an authorized summary of the agenda and context. An ambiguous action identifies candidate tasks or fields for clarification. A command that refers to a run proposed earlier in the turn uses that start command's identity until admission supplies the run ID.
+2. **Validate.** Validate the proposed sequence against the current agenda, active identity, channel and its policy, published AOP versions, types, roles and target scope. Use a stable reference to a run and, for a pending item, its call, step, iteration and opening event. Validation uses the recorded turn and available metadata. Operational lookups, input resolution through integrations and AOP steps occur after this check. If an effect-relevant interpretation is ambiguous or the sequence is invalid, ask or report the problem before committing operational commands. Recheck eligibility, target and value validity when applying an act.
+3. **Record.** Serialize decisions within each conversation and record command identities in turn order. A newly admitted run is linked to the agenda before conduction. The channel can acknowledge an understood request as soon as it has a valid decision. Run admission and command application recover after interruption without creating another run for the same accepted command. See the [executor's start contract](executor.md#31-run-admission-and-conduction-conversation) and [conversation records](trail.md#33-conversation).
+4. **Conduct.** Advance admitted work when its dependencies and required acts are satisfied. Dispatch answers and cancellations to their explicit targets. Each run keeps its own limits, outcomes and effects. A repeated delivery of a command, or a late result from a superseded task, cannot authorize a new effect or replace the current result.
+
+For example, “Actually, make the Pix R$ 200. How much do I have in the account?” carries a correction to the open Pix and a new balance request. The balance lookup can take focus before the corrected Pix is presented. When the lookup returns, the Pix resumes with R$ 200 as its intended amount. “Send half of that balance” would be a separate request to derive the amount from the specific balance result.
+
+### 15.2 Agenda, continuation and context
+
+The conversation agenda holds distinct AOP executions even when they use the same AOP version. A reference to an existing task resolves to its execution, with a clarification when several match. The focus stack determines which task the conversation addresses. Suspended or queued tasks and background work can have different execution states. The normal return from a lateral task restores the previous focus. An explicit resumption can select another saved focus. Record that transition so it reconstructs the same way after restart.
+
+On return, declared outputs and other explicitly reusable context retain their identity, source run and AOP version, observed time, validity and applicable type and data access restrictions. A reference targets an entry and its field path. Subject links such as the account belonging to a balance travel with the entry. An expired result can be described as historical evidence. Reusing it as a current operational input requires revalidation or a new lookup. A derived value records which entry and operation produced it. The AOP still applies its own input validation, controls and freshness checks.
+
+### 15.3 Text, voice and interrupted presentation
+
+Text and voice converge on the same text turn contract. A voice channel adapter transcribes incoming speech (speech-to-text) and synthesizes outgoing text (text-to-speech). The router receives text and the shared executor receives compiled AOPs, text and other typed values through its existing contracts. Audio capture, playback, buffering, speech detection and media encoding belong to the adapters.
+
+When the channel receives a new customer message during presentation, it stops sending the rest of the response. For voice, the adapter stops playback when it detects the interruption and discards queued audio for that response. It then supplies the transcribed turn. For streaming text, the portion already presented can remain visible with its interrupted status. The harness distinguishes text prepared for presentation from the portion the channel reports presenting. Use the most specific available receipt or position to reconstruct context. An unknown position stays unknown. Re-present material information when a complete presentation cannot be established.
+
+The next turn is interpreted using the delivered portion, the current agenda, and the recorded state of pending tasks. A partial transcript or speech detection can stop presentation. Corrections, cancellations, and other operational acts require a validated text turn. Transport interruption alone leaves the underlying run's execution state as recorded. A cancellation request before a write attempt goes through the run's cancellation or abandonment handling. After an attempted write, check and report the actual outcome through the AOP's effect verification rules.
+
+### 15.4 Acknowledgment and progress
+
+The channel can keep accepting input and presenting messages while an admitted task runs. When an understood task may take time, acknowledge it promptly, naming the understood goal and what will happen next. Speak of work as started or complete only when the execution record supports that claim. The harness can report meaningful milestones, waiting states, failures and results using observed events. The channel policy controls the presentation and pacing. It can update one status message in text and keep voice updates brief.
+
+“Any news?” or a repeat of the same request reports the existing task's state. “Only on my credit card” changes the scope of that request if the task allows correction. Update or supersede its unfinished request using recorded controls and associate progress with the corresponding task. Conduction and delivery after the session closes are a separate product decision. An open conversation can recover its recorded state after a process restart, subject to the session and authorization rules.
+
+### 15.5 Confirmation, questions and changed terms
+
+Bind confirmation and, when required, the authentication challenge to the current pending item and the complete presentation of its material fields. An interrupted presentation or a change to the material terms invalidates the affected presentation and any associated challenge. Re-present the material fields and require a new affirmative act. An expired confirmation follows the AOP's expiry handling. Any later attempt requires its own valid confirmation. Revalidate the requested operation before writing. Use a new challenge when the AOP requires strong confirmation. The adapter's delivery receipt indicates presentation state. Authorization comes from the customer's later act.
+
+For “Yes, but what is the fee?” during a Pix confirmation, keep the operation pending and treat the turn as a question about the transaction terms. Record the question and wait to issue the authentication challenge until the customer gives the fresh confirmation. Resolve the applicable fee through the AOP's pricing contract, present the amount, fee and total again, and ask for a fresh confirmation. If the quote is unavailable, keep waiting or follow the AOP's documented handling. The customer can then affirm or decline on the presented terms. See the [language contract](aop-language.md#45-confirmation).
+
+### 15.6 Informational requests and acceptance
+
+A request for general information can start the approved-answer AOP as a lateral task and restore the previous focus afterward. An investigation may also declare retrieval inside its own AOP, so the retrieved evidence helps determine the next step or question. See the [knowledge adapter](integrations.md#7-knowledge-adapter) and [sources catalog](catalogs.md#8-knowledge-sources-fontesyaml). Treat account records and operation-specific quotes as typed business integrations. Use approved answers or the evidence and review workflow in §8 for informational questions.
+
+Acceptance scenarios cover compound turns, explicit resumption, unambiguous reuse of context after a return, superseded messages, repeated delivery of a command, interrupted confirmations, progress and scope changes during background work, and sourced investigations. Run the applicable interruption and progress scenarios through both channel adapters. Measure time to stop a superseded response, time to the first useful acknowledgment, and gaps between meaningful updates. See the [demonstrations](../demos/demos.md) and [roadmap](../roadmap.md) for scenario selection and delivery status.

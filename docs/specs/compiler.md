@@ -135,6 +135,8 @@ If all hold, the signature gets `C`.
 
 If all hold, the signature gets `T`.
 
+**[conversation]** The executor and the target write service enforce the validity of the terms presented for consent, including an operation quote when applicable. The `T` signature still describes the structural checks above. The confirmation event and service contract supply the run-time evidence that the effect uses the accepted terms. See [executor confirmations](executor.md#82-confirmations) and the [gateway contract](integrations.md#3-gateway).
+
 ### 3.11 +R · Reachable [1b]
 
 - **Liveness.** Every value written by a pure step (`calcular`, assignment) is read by a later step or condition, or returned. Unused values are reported.

@@ -101,6 +101,8 @@ When another command conducts the run, `responder`, `confirmar`, `avancar`, `ret
 
 ## 7. Conversations
 
+The commands below describe the phase 1c terminal interface. The [conversational evolution](conversational-harness.md#15-conversational-evolution-conversation) defines the shared interaction contract for text and voice adapters.
+
 | Command | Does |
 |---|---|
 | `aopkb conversa iniciar --cliente <id> [--canal chat] [--modo ao_vivo\|controlado] [--turnos <arquivo>]` | Opens a conversation as the channel for that customer identity (live by default) and starts the dialogue in the terminal; `--turnos` reads customer turns from a file, one per line, a line `—` waiting for the attendant. |

@@ -4,7 +4,7 @@ The executor follows a blueprint from trigger to outcome. Module: `executor`. Bl
 
 ## 1. Principles
 
-1. **Blueprint and ports only.** The executor reads no Structured Portuguese, compiles nothing and knows no concrete integration.
+1. **Blueprint and ports only.** The executor reads no Structured Portuguese, compiles nothing and knows no concrete integration. It accepts text and other typed values through the AOP contract. Channel adapters handle voice capture, transcription, synthesis and playback.
 2. **The trail is the memory.** The executor keeps no state between processes; everything it needs to continue is in the trail.
 3. **Resume is replay over what was recorded.** To continue, the executor walks the blueprint from the start, uses recorded results for completed steps, and executes for real from the first step without a result. Audit replay uses the same mechanism and never executes for real.
 4. **Deviations are revisions.** The executor follows the published revision. Local adjustments and instance extensions reach it as recorded effective revisions; it applies them, never creates them.
@@ -31,6 +31,12 @@ The executor also receives the **contracts** (field types, data classes, validit
 - Each call has a **state**: a map from field name to value with **metadata**: origin (step, call, actor or conversation context), observation time, validity and partial mark. It starts with the declared inputs only.
 - On `devolver`, the call returns only its contract outputs; everything else is discarded.
 - A step's address is `(call, step id, iteration)`. A completed call is never walked again; its recorded outcome and outputs are used.
+
+### 3.1 Run admission and conduction [conversation]
+
+The execution service offers two operations. **Admission** validates the run contract and records the execution with the root call, actor, selected revisions, resolved compatible calls, contract snapshot, inputs and deferred fields. **Conduction** advances an admitted run to an outcome or a wait under the existing run lock and supervision policy. Admission runs no AOP step. The conversational harness validates the turn before operational input resolution. Any lookup needed during resolution is a subsequent cataloged action subject to the same access checks.
+
+For the conversational harness, admission is recoverable by conversation, turn and command identity. The harness links the admitted run to its agenda before the first step. A restart between admission and agenda linkage recovers that run instead of admitting another one. An already admitted command keeps its selected version and actor. The trail distinguishes an admitted run that has yet to advance from a conducting run. The usual procedural and Studio start operations compose admission and conduction so their callers still receive the first wait or outcome from a start.
 
 ## 4. Construct semantics
 
@@ -137,6 +143,10 @@ Every step of this flow is in the trail. The official revision, plan revisions, 
 
 The call is `aguardando_confirmacao` with the shown parameters. Only an explicit confirmation act of the requester (and the channel's strong confirmation when `authenticate` is set: a signed-in operator is authenticated by the session; a customer when the channel verified the one-time code) continues; a refusal applies `on_rejected`; expiry applies `on_timeout`. No other message is a confirmation.
 
+**Exact pending acts [conversation].** Answer, refusal and confirmation acts identify the opening event as well as the run, call, step and iteration. The executor checks this identity, the actor's authority, the applicable deadline and the typed payload before accepting the act. If the current item has been replaced, expired or closed, record the refusal without advancing a different item. Compatible callers that specify a call can resolve it to the current pending item and submit its exact identity. A conversation confirmation cites the delivered presentation of the current material fields and binds authentication, when required, to that same presentation. The procedural operator presents those fields using the operator interface and authenticates through the existing role and session checks.
+
+**Material values [conversation].** Confirmation covers the values presented, including an applicable fee and total when they determine the effect. Before a write, check that the confirmed values and any operation-specific quote are still valid. A change that affects the terms requires a new presentation and act. The write service must reject a stale quote or material mismatch where it is the authoritative source and the terms can change between validation and the write. A run that already attempted a write follows the integration's uncertain-result handling before issuing another effect.
+
 ### 8.3 Gates
 
 When `GatePolicy` opens a gate before a step, the executor records `gate_opened` with the step, its line and what it will read and do; the call is `aguardando_liberacao`. A release by an authorized actor (`gate_released`) continues; a stop leaves the run waiting. Gates are events, not steps: they never change a step's result.
@@ -227,3 +237,4 @@ For each executed step: call, step id, line, effective revision, inputs with met
 - The failure classification has a test per class and per recognizing rule.
 - Freshness: a stale value produced by a read action is refreshed; a stale input becomes missing.
 - An extension at an enclosing call step ends the replaced child call as `substituido` and the caller continues correctly.
+- **Conversational evolution [conversation].** Test a crash between admission and agenda linkage, repeated admission of the same command, explicit targeting of an item inside a loop, a stale or interrupted confirmation, and a quote that changes before a write. Verify that CLI and Studio starts still stop at the first wait or outcome, existing supervision and batches behave as before, and replay uses the same recorded acts and attempts.

@@ -80,6 +80,21 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
 | `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk. |
 
+#### 3.3.1 Conversation evolution [conversation]
+
+Extend the preceding records with these distinctions. Record each decision and transition with the IDs needed to reconstruct it after restart.
+
+| Record | Main data |
+|---|---|
+| Turn and command sequence | Stable turn ID, accepted text evidence, ordered proposed commands, validation verdict and reason, accepted command IDs, target execution or pending item, catalog or policy versions used when relevant. |
+| Admission and conduction | Originating turn and command, selected execution, identity, revision and contract snapshot, agenda link and first conduction. A duplicate command resolves to its prior result. An admitted run with no first step is recoverable as such. |
+| Agenda and context | Transition with old and new focus, relation to the suspended or resumed run, supersession or cancellation, exported entry and typed reference, source execution and version, observed time and validity. |
+| Presentation | Message ID, related task and pending item, text or evidence reference, and a delivery receipt recording the reported portion and whether presentation completed or was interrupted. Record an unknown position explicitly. Audio stays with the channel adapter. |
+| Acknowledgment and progress | Message or status revision, optional superseded message, associated task and source execution event for each reported milestone, wait or outcome. |
+| Authorization | Material values and applicable quote reference, presentation ID, pending item and its opening event, authentication challenge reference and result, explicit act and disposition. Keep credentials and challenge codes out of evidence and event payloads. |
+
+Use additive events or versioned payloads. Readers for follow-up, learning and replay continue to accept legacy single-act records. Historical records with no delivery receipt have unknown presentation status under the extended format.
+
 ### 3.4 Learning
 
 `learning_event_captured` records the capture of an intervention, extension or conversation event for the learning engine; proposals themselves live in their own tables.
@@ -93,7 +108,7 @@ An **observation** is the recorded result of a contact with the world, stored in
 | API, file | Gateway request and response, source address and time; for files, hash, page and line. |
 | Browser | Per action: address, time, screenshot and page content. |
 | Model and agentic | Instruction, data sent, guardrails in force, raw output, validated output, model and resource. |
-| Retrieval | Query, results with source, passage, date and authority. |
+| Retrieval | Query, results with source, passage, date and authority. Under the conversation evolution, record the applied source scope and selected passage identifiers and versions for retrieval relied on by the AOP. |
 | Skill | Skill version, inputs, outputs, sandbox log. |
 
 Third parties' personal data outside an integration's contract are never stored in its typed output.
@@ -154,6 +169,12 @@ A **candidate** runs again over the inputs of a recorded call, in controlled mod
 
 Local functions are the station's at replay time; that is what the comparison checks. A lost attempt on an integration with `conferir` or `pedir_conferencia` paused the step in the run; replay reports it as a divergence. When a limit paused a step inside a parallel loop, arrival order can make replay reach the limit on another item.
 
+### 9.6 Conversation reconstruction [conversation]
+
+Reconstruct a conversation from the accepted text turns, interpreter decisions, command results, focus transitions, typed context references, presentation receipts, and linked runs. Check the ordering and target of each admitted command, the completed or interrupted extent of each presentation, and the act that authorized any effect. Each linked run also replays under §9.1. Use recorded model results and channel receipts to reconstruct the conversation. Legacy records use their original meaning and can still replay each linked run.
+
 ## 10. Tests
 
 Triggers refuse changes on every table; the SQLite and in-memory trails pass the same contract tests; conduction is exclusive and released on close; replay matches for: a flow without pauses, refused and accepted answers, parallel loops, a waiting run, pause and retry, expired deadlines, local adjustments, gates, an investigation and an extension, and a conversation's instances; a changed local function diverges in one step and replay continues; replay runs with the network off and without `base/`; at the end of every acceptance scenario, every recorded execution replays and matches.
+
+**Conversational evolution [conversation].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that current and legacy run traces can be read and replayed.

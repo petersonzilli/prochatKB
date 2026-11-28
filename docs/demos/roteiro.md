@@ -4,6 +4,8 @@ The command sequence that runs every scripted demonstration end to end through t
 
 Scenarios S1A-01, S1A-02, S1A-09, S1A-10, S1A-15, S1A-16, S1B-10, S1B-11 and S1C-10 are proven by the acceptance suite, not by this script.
 
+The [conversational evolution catalog](demos.md#8-conversational-evolution-conversation) describes the planned scenarios for compound turns, recurring-charge investigation, fee confirmation, voice and text interruption, and progress during long work. This script records the Phase 1 demonstrations.
+
 Identifiers (`E-0002`, `C-05`, `P-0002`) are those a fresh station produces in this order; if a step is repeated, use the identifiers `execucao ver` and `proposta listar` show. Model outputs vary in wording; the expectations describe what must hold, not exact text.
 
 ## 0. Preparation

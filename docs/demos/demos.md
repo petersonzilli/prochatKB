@@ -1,6 +1,6 @@
 # Demonstrations
 
-The scenarios that prove the system to executives, their cast and data, their AOPs and what each act must show. The executable command sequence is in [roteiro.md](roteiro.md). Requirements: intent §6.1 and §7; acceptance scenarios in [roadmap.md](../roadmap.md).
+The demonstration scenarios, their cast and data, their AOPs and what each act must show. The executable command sequence is in [roteiro.md](roteiro.md). See [intent](../intent.md) for demonstration requirements and the [roadmap](../roadmap.md) for acceptance scenarios. The [conversational evolution catalog](#8-conversational-evolution-conversation) describes planned scenarios.
 
 ## 1. Rules
 
@@ -233,3 +233,46 @@ From clarifications on the recipient choice (the customer had to tell the option
 ## 7. What to show, in order
 
 Act 1 queue and decisions → the proposal and v2 → act 2 queue with the learned rule, the notes beat and its refusal → the Aurora gap: diagnosis, plan, revision, two authorizations → act 3 proposal, impact list, validation with counterfactual replay, approvals, coordinated publication → act 4 Transacional ticket and the invalid ticket → audit and replay → the Pix conversation with both moments → their learning → the second customer → the indicators: coverage up, recurrence zero, time from occurrence to publication.
+
+## 8. Conversational evolution [conversation]
+
+These are planned acceptance scenarios. The first delivery will be selected from this catalog. The examples adapt the dialogue patterns in §§3.2–3.3 and Appendices A–B of [Task-Oriented Dialogue with In-Context Learning](../references/2402.12234v1.pdf). All transaction data, tariffs and offers in these examples are fixtures. The same AOPs serve text and voice through the conversational harness. Voice adapters transcribe input and synthesize output. The executor works with text and typed values.
+
+### 8.1 Starting, clarifying and correcting tasks
+
+| ID | Dialogue | Acceptance criteria | Requirements |
+|---|---|---|---|
+| SCV-01 | “Faz um Pix de R$ 55 para o João.” | Start one eligible Pix with the supplied amount and recipient. If two recipients match, ask which one and retain the amount. Validate supplied fields against the AOP contract before advancing. The transfer still requires its own confirmation. | CNV-02, CNV-07, CNV-14 |
+| SCV-02 | “Quero fazer um Pix.” When the request is ambiguous in context, ask whether to send now or schedule. “Agenda para amanhã às nove.” | Keep the task alternatives pending until the customer chooses. Start the scheduling AOP and capture the time if it resolves under the channel policy. Ask for a precise date or time when required. Verify separately that choosing between two people answers a field in an already active task. | CNV-08, CNV-10, CNV-14 |
+| SCV-03 | With a Pix pending, “Na verdade, são R$ 150. Quanto tenho na conta?” | Apply the correction to the Pix even while another field is pending. Suspend the corrected Pix, consult the balance, then return to the Pix with R$ 150. If R$ 100 was already presented for confirmation, the R$ 150 operation requires a fresh presentation and confirmation. | CNV-07, CNV-14, CNV-15, CNV-18 |
+| SCV-04 | Consult balances for two accounts during a Pix, then say “manda metade”. In another branch, say “cancela só a consulta” while the lookup is pending. | Distinguish the balance entries by account and origin. Ask which one the customer means when ambiguous. Compute the fraction from the chosen, current entry and revalidate what the Pix requires. If the entry has expired, refresh it or ask before proceeding. In the cancellation branch, cancel the targeted side task at a safe point and restore the Pix and its pending question. | CNV-03, CNV-04, CNV-14, CNV-15 |
+
+### 8.2 Consent, insufficient funds and dialogue repair
+
+**SCV-05 · Fee during confirmation.** While confirming a Pix of R$ 100, the customer says “Sim, mas tem tarifa?”. Keep the operation pending and consult the fee applicable to that Pix. In a fixture with a fee of R$ 10, present the fee and a total debit of R$ 110, then ask for a new confirmation and apply the required authentication. “Então não quero” leaves the transfer count at zero. A fresh, valid confirmation and authentication allow one transfer on the quoted terms, subject to the AOP controls. An unavailable or expired quote keeps the operation from writing. An earlier reply, challenge or presentation cannot authorize the new terms. Requirements CNV-07, CNV-15, CNV-18 and CNV-19.
+
+**SCV-06 · Insufficient funds and dialogue repair.** Exercise the following behaviors with an open task. Requirements CNV-07, CNV-11, CNV-12, CNV-14, CNV-15 and CNV-17.
+
+- **Insufficient funds.** The current Pix AOP ends with `saldo_insuficiente`. A recovery offer may use a published alternative where policy permits. A product alternative is a bounded retry inside a new AOP version, with a new amount, fresh checks and a new confirmation as in Appendix A. Both paths require the customer to choose any change. The choice between them is open.
+- **Repeat, pause and status.** “Repete os dados” presents the pending question or confirmation again under its existing deadline. “Um momento” leaves the pending item open under that deadline. “E aí?” reports the status of the existing execution. Confirmation still requires a separate valid act.
+- **Human handoff.** “Quero falar com uma pessoa” presents the pending task and permitted evidence to the attendant, with the conversation resumable. When the bot cannot answer a question from approved information, the attendant receives a sourced draft for review. Check the existing handoff and learning path in [§5.3](#53-moment-2--the-unanswered-question-s1c-05-s1c-06).
+
+### 8.3 Investigate a recurring charge
+
+**SCV-07 · Charge the customer does not recognize.** During November, the customer asks what a Spotify charge is and says “Nunca assinei”. The investigation identifies the selected charge and consults the transaction system. In the fixture, the initial view covers September through November and yields three charges in that period. A broader authorized search finds the first charge observed in the available history on May 10. Present these as separate findings.
+
+1. Use an operational lookup for the merchant, amounts and charge dates. Keep the account or instrument and the search period with the result.
+2. Recover a versioned source about the fixture's offer through the AOP. If that source makes a 30-day trial a plausible explanation, ask whether the customer recalls an event or trial near April 10. Treat the date as a clue. The customer may then recall signing up around their daughter's birthday. Record that as their account of what happened.
+3. Verify the three endings. If the customer recognizes the trial and wants to address future charges, ask what outcome they want and offer an eligible next AOP or guidance. If the customer still does not recognize the charge, offer the dispute or attendant path with the authorized evidence. If the history or sources are insufficient, disclose the limits and offer the applicable handoff.
+
+Keep transaction evidence, retrieved passages and customer testimony distinguishable on replay. The same findings should be available to an operator using the procedural harness and collecting the customer's account as a separate input with its origin. The final action in the recognition branch is open and depends on what the bank can actually execute. Requirements CNV-03, CNV-09, CNV-12, CNV-15 and CNV-19.
+
+### 8.4 Interruption and progress in text and voice
+
+**SCV-08 · Interrupt a Pix presentation.** The assistant starts presenting a Pix for R$ 100 and the customer interrupts with “Pera, são R$ 200”. In voice, stop playback, discard queued audio and record the part reproduced. In text, stop sending the old response, retain the part already displayed as interrupted and suppress any later fragments from that response. Interpret the correction with the active task and the delivered context, recheck the new amount and present the complete R$ 200 confirmation. Verify that interim transcription does not change the Pix and that the interrupted presentation cannot authorize a transfer. Run the same test with consecutive chat messages and measure the time to stop superseded output in each channel. Requirements CNV-14, CNV-15, CNV-16 and CNV-18.
+
+**SCV-09 · Long-running expense query.** “Quanto gastei com Uber nos últimos 12 meses?” Resolve the period against the fixture clock and acknowledge the interpreted request promptly. Run the read-only lookup while the channel continues to accept input. Report recorded milestones in language useful to the customer, such as having loaded the transactions for the period. “E aí?” and a repeated request report the existing task's status. “Só no cartão de crédito” revises the filter, and the channel presents the total for the revised query. Check the total against fixture transactions in the requested period. Exercise a failed source as well, with a response that states what was obtained. Exercise both channels and record time to first useful response and time between useful updates. Numeric targets and continuity after disconnect are open. Requirements CNV-14, CNV-15, CNV-16 and CNV-17.
+
+### 8.5 Recovery, replay and procedural parity
+
+**SCV-10 · Recover the conversation and verify its executions.** Interrupt the station between registering and conducting a task and between completing a side task and returning to the original one. Reconstruct agenda, pending items and context from recorded events. Redeliver the same turn and verify that the task and its effects are not duplicated. For an uncertain write, reconcile the original attempt. Replay turn decisions and presentation events from records, and verify the corresponding AOP executions without contacting live integrations or models. With equivalent typed inputs and valid acts, the procedural and conversational harnesses produce the same AOP outcome and apply equivalent business controls. Verify existing CLI starts, batches and supervision in the procedural harness. Requirements AOP-09, AUD-08, CNV-14, CNV-15, CNV-16, CNV-17, CNV-18 and CNV-19.

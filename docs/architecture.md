@@ -62,6 +62,22 @@ Only one command conducts an execution at a time, through a file lock that the o
 
 The central boundary is the **blueprint**. Authoring and compilation produce blueprints; the executor consumes blueprints. The executor never compiles: run-time plans are compiled by `agency` and reach the executor as recorded revisions, the same way a local adjustment does.
 
+### Conversational channels [conversation]
+
+```text
+text channel  ── text and presentation events ──┐
+voice adapter ── text and presentation events ──┴── conversational harness ──┐
+operator CLI  ── operator acts ───────────────────── process harness ─────────┴── execution services → executor → trail
+```
+
+The voice adapter transcribes incoming audio and synthesizes outgoing text. Both channel adapters report the progress and interruption of a presentation. The conversational harness interprets text, resolves its agenda and presents the next message. The executor uses the blueprint, textual or typed inputs and human acts, and returns typed state and outcomes. Audio capture, playback and speech processing stay in the channel adapter.
+
+The conversational agenda links independent executions and their pending items. The executor's call stack represents `chamar` within one execution. The conversation can suspend a transfer, run a separate balance procedure and resume the transfer using a selected result with its provenance. The process harness conducts an operator's selected executions with its own supervision and interaction policies. Both harnesses share registration, conduction and human-act services. A conversational execution can be registered and linked to its agenda before advancing. The process entry point continues to register and conduct together. See the [conversational harness spec](specs/conversational-harness.md) and the [executor spec](specs/executor.md#3-runs-calls-and-state).
+
+Input, business conduction and presentation can progress independently while the conversation is open. The harness serializes turn decisions and reads recorded execution milestones to publish progress. The executor retains per-execution conduction and effect controls. Channel interruption stops delivery and supplies new input. The execution changes when a validated command or an authorized human act applies. The [trail spec](specs/trail.md) defines what can be reconstructed.
+
+### Module responsibilities
+
 | Module | Responsibility | Spec |
 |---|---|---|
 | `core` | Shared data models and ports: blueprint and steps, contracts, scope, signature, effects, field types and value metadata, observations, evidence, events, revisions, identifiers, expressions, failure classes, history (states computed from events). No I/O. | [blueprint](specs/blueprint.md) |

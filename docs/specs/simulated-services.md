@@ -41,6 +41,18 @@ A Starlette service (default port 8791) with one path prefix per system. All dat
 
 `seed/simbanco/` holds: onboarding requests for several dates (numeric CNPJs, one company whose legal nature has no checklist route, one partner name that matches a restrictive list, and, on a later date, one company with an alphanumeric CNPJ and one request with complementary notes); credit operations and tickets (one for a customer with an alphanumeric CNPJ); customers with two accounts, balances and saved recipients with similar names; corporate documents for the knowledge base; and the restrictive lists.
 
+### 2.3 Planned conversation fixtures [conversation]
+
+These synthetic cases extend the existing fixtures when their [demonstration scenarios](../demos/demos.md) are selected. The Phase 1c fixture behavior describes the baseline.
+
+| Case | Planned service behavior |
+|---|---|
+| **Pix quote and renewed confirmation** (CNV-18) | Provide a quote tied to the operation and the simulated clock. Return typed fee, total debit and expiry. Reject an expired or changed quote before writing and support a controlled case where terms change while the customer is deciding. Verification returns the result of the original attempted write by its idempotency key. |
+| **Recurring charge investigation** (CNV-15, CNV-19) | Provide bounded, read-only transaction history for the authenticated customer with identifiable postings and enough provenance to establish what period was inspected. Include synthetic Spotify postings and an authorized document that may support a trial hypothesis for a specified offer. Include a fixture with insufficient history or evidence. A separate service contract would be needed for any action that stops future charges or opens a dispute. |
+| **Annual Uber spending** (CNV-16, CNV-17) | Provide read-only historical transactions over the requested period with deterministic pagination or delays. The fixture supports acknowledging the request before completion, observing progress from completed work, and changing the filter while the task is still pending. Totals derive from the matching postings. |
+
+Controlled channel scenarios simulate text delivery boundaries or audio playback positions so interruption and resumption can be tested with the same typed service responses. The bank simulator exposes data and effects through its service contracts. Channel adapters supply input and presentation events.
+
 ## 3. cnpjota
 
 A local site that serves Receita Federal's open CNPJ data and plays Receita's public site: it requires an account, may show an access check, and is browsed page by page by the station's browser. Default address `http://cnpjota.localhost:8790`.
@@ -82,3 +94,4 @@ Every page requires an account (`cnpjota conta criar <e-mail>`; passwords stored
 - simbanco: each system's contract; idempotent writes; Pix limits by period including split attempts; clock control; restrictive-list match; uncertain-result switch; SQL named queries only.
 - cnpjota: ingestion layout, resumption and contact exclusion; complement with alphanumeric check digits; search with and without punctuation; sign-in on every page; access check and release; notices page; `/saude`, `no-ar`, `parar`, `servir --substituir`.
 - Isolation: neither package imports `aopkb`, and `aopkb` imports neither.
+- **[conversation]** Quote validity and absence of a write after refusal, changed quote or expired confirmation. Historical reads with defined scope, complete and partial data, and a slow controlled response. Existing Phase 1c demonstrations continue to use their original fixtures.

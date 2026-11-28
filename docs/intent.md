@@ -2,7 +2,7 @@
 
 This document states what the system is for and what it guarantees. Every requirement has a stable identifier that specifications, code, tests and the demo script cite. The narrative, the users and the product cycle are in [vision.md](vision.md). The terms are in [glossary.md](glossary.md). The build order is in [roadmap.md](roadmap.md).
 
-Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[2]** domains, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one.
+Each requirement carries the phase in which it becomes mandatory: **[1a]** core CLI, **[1b]** agency and learning, **[1c]** conversational harness, **[2]** domains, **[3]** HTML cockpit, **[4]** platform. A requirement holds in its phase and in every later one. **[conversation]** marks the planned [conversational evolution](roadmap.md#conversational-evolution) after phase 1c. Its first delivery is open for selection.
 
 > The fundamental unit of the system is executable operational knowledge. Every execution can produce new knowledge; every approved improvement can benefit every execution and every procedure that depends on it.
 
@@ -175,6 +175,13 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **CNV-12 [1c]** For a question without an approved answer, the system never invents one. It drafts a candidate with sources for a human attendant, who uses, corrects or discards it; the reviewed answer becomes a learning candidate and, once approved, serves every channel.
 - **CNV-13 [1c]** A reworded text keeps its source's meaning and adds nothing: exact facts (numbers, amounts, dates, deadlines, keys, links, names, legal terms) are copied, mandatory passages appear verbatim, and nothing promises, advises, sets conditions, claims an action the record does not show or asks for credentials. Values reach the text through typed slots the platform fills, never through the model. Every rewording passes deterministic checks and a faithfulness check by a second model action; if any check fails, the source is delivered as written. The policy owner decides which answers may be reworded and their mandatory passages; the channel owner sets style, length and forbidden terms.
 
+- **CNV-14 [conversation]** The router interprets a turn as a bounded, ordered sequence of typed commands. The harness validates the sequence, targets, eligibility and permissions before advancing a business execution. It persists the association between a planned command and an execution before conduction and recovers after interruption without duplicating the execution or an effect. The process harness retains its combined start-and-conduct operation.
+- **CNV-15 [conversation]** The conversational agenda reconstructs focus and pending items from recorded events. Commands address specific instances or pending items. Reuse resolves an identified context entry with type, origin, observation time and validity, subject to applicable access and data rules. The harness clarifies ambiguous targets and values before use.
+- **CNV-16 [conversation]** Text and voice use the same conversational semantics and the published AOPs eligible in each channel. Channel adapters perform speech-to-text and text-to-speech. The executor receives textual or typed inputs and returns textual or typed outputs. Either channel can stop presenting a response before interpreting new input. The harness records the presentation boundary and uses the portion presented when interpreting the next turn.
+- **CNV-17 [conversation]** Once the harness understands the goal, it can acknowledge a longer task promptly and conduct it while the conversation remains available. Progress reflects recorded milestones or an actual wait. Repeated requests for status address the open task. A request to cancel is evaluated against the task's operational state.
+- **CNV-18 [conversation]** Consent refers to a complete, current presentation of the critical parameters and, when required, its authentication challenge. A question about the fee combined with an affirmative reply leaves the operation pending. The channel answers, presents the current operation including the applicable fee and total, and asks for fresh consent. Changed or expired material terms require a new presentation and consent before commitment. The AOP and integration enforce the terms at effect time in both harnesses.
+- **CNV-19 [conversation]** AOPs may explicitly retrieve information under scoped source, channel, identity and classification rules. The trail preserves the evidence used and its source version or observation time. Operational facts come from the authoritative integration. Documentary evidence, hypotheses and customer reports retain their distinct origins. The AOP handles missing evidence and applies the approved-answer and attendant rules when it answers a customer.
+
 ### 4.11 Learning engine (LRN)
 
 - **LRN-01 [1a]** An execution never changes an AOP, catalog, script, skill or the registry. The system never publishes a version or changes a rule by itself.
@@ -281,6 +288,7 @@ The impact is observed in each execution's result and in the accumulated effect 
 | Cost per execution | Manual work, model calls, queries, computation and maintenance. |
 | Adoption | Executions per supervision mode, progression of supervision, cockpit use. |
 | Conversational quality | Task success, turns, abandonment, ambiguity resolution, reference errors, improper confirmations, unanswered-question rate and time to an approved answer. |
+| Conversational responsiveness [conversation] | Time to stop an interrupted presentation, time to the first useful acknowledgement, and the longest gap without an update during a long task. Measure by channel. |
 
 As paths consolidate, published coverage grows and the need for new investigation falls. Some steps stay semantic by nature; not every AOP becomes fully deterministic and not every execution produces a useful improvement.
 
@@ -296,13 +304,15 @@ As paths consolidate, published coverage grows and the need for new investigatio
 
 ## 7. Demonstrations
 
-The demonstrations prove a capability above the bank's existing RPA. The differentiating element is never pre-implemented in the AOP or hidden in an instruction that already contains the solution. Every scenario shows: what the initial version knows; what it does not know; how the agent investigates and proposes; how the one-off resolution is authorized and recorded; how the knowledge is generalized, tested and published; and how a later execution or another procedure uses the improvement. Each includes a negative case.
+The learning demonstrations show what the initial version knows, how the agent investigates a gap, how a human authorizes a resolution, and how a later execution uses the published improvement. The initial AOP and instructions leave the demonstrated gap open. The conversational evolution scenarios exercise interaction and execution contracts, with negative cases for invalid targets, interrupted consent, insufficient evidence and recovery.
 
 | Scenario | Proves | Status |
 |---|---|---|
 | **Business-customer onboarding with an alphanumeric CNPJ** (Cadastros → Transacional) | A gap found in one area is solved once in a shared skill and sub-AOP, and another area reuses the fix. | Flagship, scripted |
 | Request hidden in the free-text notes of an onboarding request | Interpret, Assess and Plan on an unanticipated request, with an injection attempt refused. | Optional beat of the flagship, scripted |
 | **Pix with a balance check, the night limit and an unanswered question** | Conversational harness: portability, composition, contextual dialogue, state control; learning from the conversation in two moments. | Scripted |
+| **Composed dialogue in text and voice** | Task disambiguation, correction and return to focus, interrupted confirmation, fee disclosure and progress during a long expense query. | Planned [conversation] |
+| **Recurring-charge investigation** | A customer and the bank reconstruct what happened using transaction history, authorized sources and the customer's recollection. | Planned [conversation] |
 | Divergence in a working-capital trade ticket | Hypothesis formation and dynamic composition of skills; investigation without financial change. | Described |
 | HR reconciliation alternatives | Learning a reconciliation method. | Described |
 | Agentic AutoResearch | Learning applied to the research method of model development. | Described; needs long jobs [4] |

@@ -110,3 +110,13 @@ A test run (`aopkb aop testar`) runs a candidate with new inputs or with the inp
 ## 9. Tests
 
 Each preset opens exactly its gates; a looser mode without progression or role is refused; mode changes are recorded; follow mode records nothing; batch rows run independently; input resolution uses single candidates and asks with several.
+
+**Conversational evolution [conversation].** Test that the composed start returns the expected wait or result for procedural, batch and Studio runs. Test exact operator responses with multiple pending items, preservation of gates and authorization, and quote confirmation for a shared AOP in both harnesses.
+
+## 10. Shared execution contract [conversation]
+
+Procedural and Studio starts compose [run admission and conduction](executor.md#31-run-admission-and-conduction-conversation) in one operation. CLI input resolution and per-row batch behavior retain their contracts. The operator workflow continues to apply supervision, gates, authority levels, recorded interventions and the usual wait, retry and outcome handling. When a command names a call, resolve the requested pending item in that call and record its exact identity. When several items qualify, ask the operator to choose before applying the act.
+
+The [conversational harness](conversational-harness.md#15-conversational-evolution-conversation) owns customer turns, focus and presentation. The process harness exposes the same AOP obligations through the operator interface. For example, an operator running a version of Pix that requires a fee quote sees the same material amount, fee and total and confirms under the operator's applicable authorization. When an operator takes over a conversational run, record who can conduct it and how it returns to the conversation. The run lock and the authorization for the pending act still apply.
+
+Check version selection when rolling out an AOP to either channel. A procedural start by AOP ID resolves the latest version before checking channel eligibility. A quote-based Pix version can therefore change the default procedural path when published to both harnesses. Record which versions each channel adopts and verify the procedural entry point, version-pinned starts and compatible calls.

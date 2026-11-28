@@ -149,6 +149,10 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Goal recovery** | The harness offering published alternatives when an AOP ends without achieving the customer's goal. | `recuperacao de objetivo` |
 | **Attendant handoff** | Passing a question or a conversation to a human attendant. | `atendimento humano` |
 | **Channel publication** | The set of AOPs and answers a channel may use. | `canais` |
+| **Dialogue command [conversation]** | A typed operation proposed for a turn and validated by the harness against an execution, pending item or eligible AOP. A turn can propose several ordered commands. | — |
+| **Channel adapter [conversation]** | Converts channel input into text and reports what the channel presented. A voice adapter transcribes speech and synthesizes responses. | — |
+| **Presentation [conversation]** | One delivery of a response to the customer, tracked separately from its generation. A confirmation refers to a complete presentation of its material terms. | — |
+| **Retrieval-augmented generation (RAG) [conversation]** | An AOP retrieves authorized evidence and makes it available to a model for a declared task, such as drafting an answer or assessing a hypothesis. | `buscar` and a separate model step |
 
 ## Learning
 

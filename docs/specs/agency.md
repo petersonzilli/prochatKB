@@ -110,6 +110,8 @@ What the authorizer sees (CLI `aopkb plano ver`): the gap and its classification
 
 ## 9. Knowledge boundary
 
+**[conversation]** An AOP can retrieve evidence through a declared `buscar` step and pass eligible results to a model for a declared task. In a recurring-charge investigation, the AOP reads the bank's transaction history and may consult an authorized document to assess a hypothesis. The recorded transactions, document evidence and the customer's report retain their distinct origins. This use of retrieval follows the published procedure and the [knowledge integration contract](integrations.md#7-knowledge-adapter).
+
 ### 9.1 Tiers
 
 | Tier | Reach | Examples |
