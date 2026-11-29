@@ -194,7 +194,6 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Divergence** | A replayed step whose recomputed result differs from the recorded one. | `diverge` |
 | **Station** | The installation on one machine: base, trail, evidence, drafts, users, browser profile, secrets. | `estacao`, `AOPKB_HOME` |
 | **Chain of custody** | Backups and restorations of the station, recorded in the trail. | `custody` |
-| **Archived station** | A station retired because its artifacts are in an earlier format, audited with the code of its time. | `arquivo.yaml` |
 | **Simulated bank** | The separate package that simulates the bank systems used by demos and tests. | `simbanco` |
 | **CNPJota** | The separate local site that serves Receita Federal's open CNPJ data plus a synthetic complement. | `cnpjota` |
 | **Snapshot** | A monthly publication of Receita Federal's CNPJ open data. | `retrato` |

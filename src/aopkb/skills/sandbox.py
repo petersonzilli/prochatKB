@@ -5,6 +5,7 @@ with limits on time and output size (integrations §8)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -82,9 +83,12 @@ class Sandbox:
         try:
             out, err = await asyncio.wait_for(proc.communicate(json.dumps(request, default=str).encode()), timeout)
         except TimeoutError:
-            proc.kill()
-            await proc.wait()
             return SandboxResult(False, error=f"tempo esgotado ({timeout}s)", error_kind="prazo", timed_out=True)
+        finally:
+            if proc.returncode is None:   # on its deadline or the caller's: the skill never outlives the call
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                await asyncio.shield(proc.wait())
         if len(out) > MAX_OUTPUT:
             return SandboxResult(False, error="saída acima do limite", error_kind="nao_declarado")
         try:

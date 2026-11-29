@@ -96,7 +96,7 @@ Extend the preceding records with these distinctions. Record each decision and t
 | Acts | Every answer, confirmation, refusal and abandonment recorded by a harness carries `aberto`, the identity of the item it answers (its call, step and iteration and how many items that address opened before it, which replay reproduces), and, in a conversation, `comando`, the command that produced it. |
 | Authorization | Material values and applicable quote reference, presentation ID, pending item and its opening event, authentication challenge reference and result, explicit act and disposition. Keep credentials and challenge codes out of evidence and event payloads. |
 
-These records are part of the 1d trail format. Under the single-format rule ([station.md](station.md#5-formats-and-archived-stations)), a station whose trail predates them is archived and audited with the code of its time; code never reads both formats.
+These records are part of the 1d trail format. Under the single-format rule ([station.md](station.md#5-formats)), a station whose trail predates them is refused and replaced by a new station; code never reads both formats.
 
 ### 3.4 Learning
 
@@ -180,4 +180,4 @@ Reconstruct a conversation from the accepted text turns, interpreter decisions, 
 
 Triggers refuse changes on every table; the SQLite and in-memory trails pass the same contract tests; conduction is exclusive and released on close; replay matches for: a flow without pauses, refused and accepted answers, parallel loops, a waiting run, pause and retry, expired deadlines, local adjustments, gates, an investigation and an extension, and a conversation's instances; a changed local function diverges in one step and replay continues; replay runs with the network off and without `base/`; at the end of every acceptance scenario, every recorded execution replays and matches.
 
-**Conversational evolution [1d].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that a station with a phase 1c trail is refused by current code and audited through the archived-station path.
+**Conversational evolution [1d].** Reconstruct a conversation after interrupted presentation and explicit task resumption. Verify that recovery across admission and focus changes preserves command identity and reports a write by its recorded attempt. Verify that a station with a phase 1c trail is refused by current code, with the formats found and expected.

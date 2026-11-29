@@ -432,8 +432,7 @@ def register(app: typer.Typer) -> None:
         if json_:
             return out_json(props)
         for p in props:
-            typer.echo(f"{p['proposta_id']} · {p['estado']} · {p['aop']}.v{p['versao']} · linha {p['linha']} · "
-                       f"{p['autor'].get('user')} · {show_time(p['aberta_em'])}")
+            typer.echo(f"{p['proposta_id']} · {p['estado']} · {_target(p)} · {_author(p)} · {show_time(p['aberta_em'])}")
 
     @proposta.command("ver")
     @guard
@@ -601,9 +600,26 @@ def _short(d: dict[str, Any]) -> str:
     return text if len(text) < 240 else text[:237] + "..."
 
 
+def _target(p: dict[str, Any], full: bool = False) -> str:
+    """What a proposal changes: the AOP and where in it, or the artifacts of its changes (an answer, a policy)."""
+    if not p.get("aop"):
+        return ", ".join(m["artefato"] for m in p["mudancas"]) or "sem mudanças"
+    parts = [f"AOP {p['aop']}" + (f".v{p['versao']}" if p.get("versao") else "")]
+    if full and p.get("passo"):
+        parts.append(f"passo {p['passo']}")
+    if p.get("linha"):
+        parts.append(f"linha {p['linha']}")
+    return " · ".join(parts)
+
+
+def _author(p: dict[str, Any]) -> str:
+    a = p["autor"]
+    return f"agente, a pedido de {(a.get('gerado_por') or {}).get('user')}" if a.get("kind") == "agente" else str(a.get("user"))
+
+
 def _print_proposal(p: dict[str, Any]) -> None:
     typer.echo(f"Proposta {p['proposta_id']} · {p['estado']} · {p['dominio_de_aprendizado']}")
-    typer.echo(f"  AOP {p['aop']}.v{p['versao']} · passo {p['passo']} · linha {p['linha']}")
+    typer.echo(f"  {_target(p, full=True)}")
     typer.echo(f"  Ocorrido: {p['ocorrido']}")
     typer.echo(f"  Solução: {p['solucao']}")
     typer.echo(f"  Aplica-se a: {p['aplicabilidade']}")

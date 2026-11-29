@@ -35,6 +35,7 @@ if args == ["features", "list"]:
 if args == ["login", "status"]:
     print("Logged in using ChatGPT"); sys.exit(0)
 mode = (here / "modo").read_text().strip()
+(here / "pid").write_text(str(os.getpid()))
 prompt = sys.stdin.read()
 schema = Path(args[args.index("--output-schema") + 1]).read_text() if "--output-schema" in args else None
 (here / "chamada.json").write_text(json.dumps({"argv": args, "env": sorted(os.environ), "prompt": prompt, "schema": schema,
@@ -110,6 +111,19 @@ def test_agent_failure_and_timeout(fake_codex: Path) -> None:
     ans = asyncio.run(agents.ask("codex", "pergunta", None, timeout=1))
     assert ans.timed_out and ans.error_kind == "prazo"
 
+
+
+def test_a_call_cancelled_by_the_step_deadline_leaves_no_agent_running(fake_codex: Path) -> None:
+    (fake_codex / "modo").write_text("lento")
+
+    async def step() -> None:            # the step's deadline is shorter than the agent's own
+        with pytest.raises(TimeoutError):
+            await asyncio.wait_for(agents.ask("codex", "pergunta", None, timeout=20), timeout=1)
+
+    asyncio.run(step())
+    pid = int((fake_codex / "pid").read_text())
+    with pytest.raises(ProcessLookupError):  # killed and reaped before the event loop closed
+        os.kill(pid, 0)
 
 def test_unknown_or_missing_agent(monkeypatch: pytest.MonkeyPatch) -> None:
     assert asyncio.run(agents.ask("claude", "x", None, 5)).failure == "agente sem invocação conhecida: claude"

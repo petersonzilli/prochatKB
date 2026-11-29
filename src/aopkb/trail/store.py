@@ -112,10 +112,10 @@ class Trail:
         self.db.execute("CREATE INDEX IF NOT EXISTS events_conv ON events(conversation_id, event_id)")
         self.db.execute("INSERT OR IGNORE INTO meta(key, value) VALUES ('schema', ?)", (str(SCHEMA_VERSION),))
         found = self.schema_version()
-        if found != SCHEMA_VERSION:   # one format per artifact: an earlier trail is archived, never read (station §5)
+        if found != SCHEMA_VERSION:   # one format per artifact: an earlier trail is never read (station §5)
             self.db.close()
             raise TrailError(f"a trilha está no formato {found}; este código lê só o formato {SCHEMA_VERSION}. "
-                             "Arquive a estação e audite-a com o código do seu tempo.")
+                             "Crie uma estação nova: aopkb estacao nova <pasta> ou aopkb estacao demo <pasta>.")
 
     def schema_version(self) -> int:
         row = self.db.execute("SELECT value FROM meta WHERE key='schema'").fetchone()

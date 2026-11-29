@@ -241,17 +241,26 @@ class Conversations:
         return self.speak(cv, out)
 
     def applied(self, cv: str) -> set[str]:
-        """Commands whose effect is on record: marked applied, or with an act or admission carrying their identity."""
+        """Commands whose effect is on record: marked applied, or with a final act or admission carrying their identity.
+        An abandon is not final: a correction or a cancellation goes on after it, and applying it again finishes it."""
         done = {str(e.data.get("comando")) for e in self.events(cv) if e.type == "command_applied"}
         for e in self.st.trail.events_where("conversation_id IS NULL AND run_id IN (SELECT run_id FROM runs WHERE "
                                             "conversation_id=?) AND type IN ('answer_submitted', 'confirmation_given', "
-                                            "'confirmation_refused', 'run_abandoned')", (cv,)):
+                                            "'confirmation_refused')", (cv,)):
             if e.data.get("comando"):
                 done.add(str(e.data["comando"]))
         for e in self.st.trail.events_where("type='run_started' AND conversation_id=?", (cv,)):
             if (e.data.get("admission") or {}).get("comando"):
                 done.add(str(e.data["admission"]["comando"]))
         return done
+
+    def abandoned_by(self, cv: str, cid: str | None) -> str | None:
+        """The run a command already abandoned, when it is applied again after a restart."""
+        if cid is None:
+            return None
+        rows = self.st.trail.events_where("type='run_abandoned' AND run_id IN (SELECT run_id FROM runs WHERE "
+                                          "conversation_id=?)", (cv,))
+        return next((e.run_id for e in rows if e.data.get("comando") == cid), None)
 
     async def apply(self, cv: str, n: int, commands: list[tuple[str, dict[str, Any]]], social: str | None, text: str,
                     skip: set[str] | None = None) -> list[Say]:
@@ -403,8 +412,9 @@ class Conversations:
         if pend.kind == "pergunta":
             enums = {f: list(vocab.types[r.name].values) for f in pend.fields if f in vocab.fields
                      and (r := vocab.fields[f].tipo).name in vocab.types and vocab.types[r.name].kind == "enum"}
+            opts = {f: [{"n": i, "rotulo": _human(v), "valor": v} for i, v in enumerate(vs, 1)] for f, vs in enums.items()}
             return {"tipo": "pergunta", "aop": pend.aop, "campos": typ, "pergunta": pend.data.get("question"),
-                    "mostrar": pend.data.get("show") or {}, **({"valores_possiveis": enums} if enums else {})}
+                    "mostrar": pend.data.get("show") or {}, **({"opcoes": opts} if opts else {})}
         if pend.kind in ("confirmacao", "codigo"):
             return {"tipo": pend.kind, "aop": pend.aop, "mostrar": pend.data.get("show") or {}}
         if pend.kind == "esclarecimento" and pend.data.get("tipo") == "referencia":
@@ -483,6 +493,13 @@ class Conversations:
             # small talk is never a confirmation (CNV-07): "ok, valeu" restates what is pending
             self.emit(cv, "confirmation_ignored", {"motivo": "mensagem social", "social": rot.get("social")})
             return []
+        mine = self.abandoned_by(cv, self.current.get(cv))
+        if mine is not None:   # applied again after its abandon was recorded: finish it, never abandon twice
+            if ato == "correcao":
+                return await self.correct(cv, cs, rot, pol, resume=mine)
+            if mine == cs.focus:
+                return [Say(self.text(pol, "conversa_social", "cancelado"))]
+            return await self.cancel_task(cv, cs, mine, pol, resume=True)
         target = rot.get("alvo")
         if target and target != cs.focus and pend.kind != "esclarecimento":
             if ato == "cancelamento":
@@ -520,16 +537,23 @@ class Conversations:
             return [Say(self.text(pol, "conversa_social", "valor_invalido", motivo=str(exc)))]
         return [Say(self.text(pol, "conversa_social", "nao_entendi"))]
 
-    async def cancel_task(self, cv: str, cs: ConvState, run: str, pol: Policies) -> list[Say]:
+    async def cancel_task(self, cv: str, cs: ConvState, run: str, pol: Policies, resume: bool = False) -> list[Say]:
         """Cancels a task that is not in focus, at its wait, if it attempted no write; the focus stays where it is."""
-        try:
-            self.ph.abandon(run, self.customer(cs))
-        except Refused:
-            return [Say(self.text(pol, "conversa_social", "nao_cancela"))]
-        await self.ph.conduct(run)       # the run closes as abandoned
-        self.emit(cv, "focus_changed", {"execucao": run, "acao": "retirada", "motivo": "cancelado"})
-        cs.stack.remove(run)
+        if not resume:
+            try:
+                self.ph.abandon(run, self.customer(cs))
+            except Refused:
+                return [Say(self.text(pol, "conversa_social", "nao_cancela"))]
+        await self.withdraw(cv, cs, run, "cancelado")
         return [Say(self.text(pol, "conversa_social", "cancelado"))]
+
+    async def withdraw(self, cv: str, cs: ConvState, run: str, why: str) -> None:
+        """Closes an abandoned run and takes it off the agenda; again after a restart, it adds nothing twice."""
+        if history.run_state(self.st.trail.events(run)) not in DONE:
+            await self.ph.conduct(run)       # the run closes as abandoned
+        if run in cs.stack:
+            self.emit(cv, "focus_changed", {"execucao": run, "acao": "retirada", "motivo": why})
+            cs.stack.remove(run)
 
     # -- context entries -------------------------------------------------------------------------------
     def expired(self, e: Entry) -> bool:
@@ -998,10 +1022,11 @@ class Conversations:
             return [Say(self.text(pol, "conversa_social", "cancelado"))]
         return [Say(self.text(pol, "conversa_social", "nada_a_confirmar"))]
 
-    async def correct(self, cv: str, cs: ConvState, rot: dict[str, Any], pol: Policies) -> list[Say]:
+    async def correct(self, cv: str, cs: ConvState, rot: dict[str, Any], pol: Policies,
+                      resume: str | None = None) -> list[Say]:
         """A correction after the instance consumed the value restarts it with the new value, unless an effect
-        already happened (§3)."""
-        run = cs.focus
+        already happened (§3). `resume` is the run it already abandoned, when it is applied again after a restart."""
+        run = resume or cs.focus
         if run is None:
             return [Say(self.text(pol, "conversa_social", "nao_entendi"))]
         row = self.st.trail.run_row(run)
@@ -1013,13 +1038,12 @@ class Conversations:
                 changes[v["campo"]] = await self.value(cv, cs, v, None)
         if not changes:
             return [Say(self.text(pol, "conversa_social", "nao_entendi"))]
-        try:
-            self.ph.abandon(run, self.customer(cs))
-        except Refused:
-            return [Say(self.text(pol, "conversa_social", "nao_cancela"))]
-        await self.ph.conduct(run)
-        self.emit(cv, "focus_changed", {"execucao": run, "acao": "retirada", "motivo": "correcao"})
-        cs.stack.remove(run)
+        if resume is None:
+            try:
+                self.ph.abandon(run, self.customer(cs))
+            except Refused:
+                return [Say(self.text(pol, "conversa_social", "nao_cancela"))]
+        await self.withdraw(cv, cs, run, "correcao")
         return await self.start_instance(cv, cs, row["aop"], {**given, **changes}, "correcao")
 
     def given_inputs(self, run: str) -> dict[str, Any]:

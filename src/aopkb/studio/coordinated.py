@@ -46,6 +46,19 @@ def _copy_station(src: Any, dest: Path) -> None:
     b.close()
 
 
+def catalog_with(station: Any, changes: list[dict[str, Any]]) -> Any:
+    """The catalog with a proposal's catalog changes applied, to compile one of its AOPs as it will be published:
+    an AOP edited in a proposal may use a field the same proposal adds to the vocabulary."""
+    from aopkb.catalog.loader import load
+
+    with tempfile.TemporaryDirectory(prefix="aopkb-catalogo-") as tmp:
+        root = Path(tmp) / "catalogos"
+        shutil.copytree(station.base / "catalogos", root)
+        for m in changes:
+            if "arquivo" in m and str(m["arquivo"]).startswith("catalogos/"):
+                (Path(tmp) / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
+        return load(root)
+
 def _apply(st: Any, changes: list[dict[str, Any]], skill_branches: dict[str, str]) -> list[Any]:
     """Applies the change set to a station folder. Returns the candidate blueprints' drafts."""
     drafts = []

@@ -351,6 +351,42 @@ def test_s1d_05_a_turn_stopped_between_commands_resumes_without_repeating_the_fi
     assert _verify(st, cv).matches
 
 
+def test_s1d_05_a_correction_stopped_after_its_abandon_starts_the_new_pix_once(st: Any, monkeypatch: Any) -> None:
+    _routes(st, {
+        "Pix de 100 para o Thiago Moreira.": [{"ato": "nova_intencao", "aop": PIX, "valores": [
+            {"campo": "destinatario_informado", "texto": "Thiago Moreira"}, {"campo": "valor", "numero": 100}]}],
+        "Da conta corrente.": [{"ato": "resposta_pendente", "valores": [{"campo": "conta_origem", "opcao": 1}]}],
+        "Na verdade, são R$ 150.": [{"ato": "correcao", "valores": [{"campo": "valor", "numero": 150}]}]})
+    conv, cv = _day(st)
+    run(conv.turn(cv, "Pix de 100 para o Thiago Moreira."))
+    run(conv.turn(cv, "Da conta corrente."))
+    first = _pix_runs(st, cv)
+
+    class Crash(Exception):
+        pass
+
+    async def crash(*_: Any, **__: Any) -> Any:
+        raise Crash
+
+    monkeypatch.setattr(type(conv), "start_instance", crash)     # the old Pix is abandoned, the new one never admitted
+    with pytest.raises(Crash):
+        run(conv.turn(cv, "Na verdade, são R$ 150.", turn_id="msg-3"))
+    monkeypatch.undo()
+    assert history.run_state(st.trail.events(first[0])) == "abandonada" and _pix_runs(st, cv) == first
+
+    after = _conversations(st)
+    said = run(after.turn(cv, "Na verdade, são R$ 150.", turn_id="msg-3"))
+    runs = _pix_runs(st, cv)
+    assert len(runs) == 2 and runs[0] == first[0] and said      # the correction finishes: the new Pix starts and asks
+    assert after.given_inputs(runs[1])["valor"] == 150
+    assert after.state(cv).stack == [runs[1]]
+    assert len([e for e in st.trail.events(first[0]) if e.type == "run_abandoned"]) == 1
+    withdrawn = [e for e in after.events(cv) if e.type == "focus_changed" and e.data.get("acao") == "retirada"]
+    assert [e.data["execucao"] for e in withdrawn] == [first[0]]
+    assert [e.data["comando"] for e in after.events(cv) if e.type == "command_applied"].count("T3.1") == 1
+    assert _verify(st, cv).matches
+
+
 def test_s1d_05_a_restart_after_a_side_task_ends_returns_to_the_pix_once(st: Any, monkeypatch: Any) -> None:
     _routes(st, {"Faz um Pix para o Thiago Moreira.": [{"ato": "nova_intencao", "aop": PIX, "valores": [
         {"campo": "destinatario_informado", "texto": "Thiago Moreira"}]}]})
@@ -511,6 +547,17 @@ def test_the_router_sees_the_likely_aops_and_the_options_with_their_labels(st: A
     chosen = [e for e in st.trail.events(_pix_runs(st, cv)[0]) if e.type == "answer_submitted"][-1]
     assert chosen.data["values"]["destinatario"]["nome_exibicao"] == "Thiago Moreira"
 
+
+
+def test_an_enumerated_question_reaches_the_router_as_labelled_options(st: Any) -> None:
+    from aopkb.conversation.harness import Pend
+
+    conv, cv = _day(st)
+    pend = Pend("pergunta", data={"fields": ["uso_do_rascunho"], "question": "O que fez com o rascunho?"})
+    view = conv.router_view(conv.state(cv), pend)
+    values = list(st.catalog().vocab.types[st.catalog().vocab.fields["uso_do_rascunho"].tipo.name].values)
+    assert view["opcoes"]["uso_do_rascunho"] == [{"n": i, "rotulo": v.replace("_", " "), "valor": v}
+                                                 for i, v in enumerate(values, 1)]
 
 def test_retrieval_ranks_the_aops_the_message_names_first_and_fills_up_to_five() -> None:
     from aopkb.knowledge.aops import AopDoc, AopIndex

@@ -54,12 +54,11 @@ seed/
 
 Automatic backup (phase 3) runs in the cockpit at a configured interval, without secrets, and reports failures on every screen.
 
-## 5. Formats and archived stations
+## 5. Formats
 
 - Code reads only the current format of each artifact (language, blueprint, catalogs, trail, backup). When a format changes, artifacts are regenerated; the trail is never rewritten.
 - The trail format is 2 since phase 1d (command sequences, admissions, exact acts). Opening a trail in another format is refused with the formats found and expected.
-- A station whose trail is in an earlier format is **archived**: moved to its own folder with an `arquivo.yaml` (`arquivada_em`, `codigo` commit, `tag`).
-- Every run records the code version at start. Facing an earlier format, `auditar` and `replay` prepare the code of the recorded commit (`git worktree` and `uv sync --frozen` in `~/.cache/aopkb/codigo/<commit>`) and run the same command with it, saying which commit they used. `--codigo-atual` refuses to read and only points to the commit.
+- The platform keeps no path for stations in an earlier format: a format change is followed by a new station (`estacao nova` or `estacao demo`), and the old folder is discarded. Every run records the code version at start, so a trail always names the commit that wrote it.
 
 ## 6. Shared services for interfaces
 

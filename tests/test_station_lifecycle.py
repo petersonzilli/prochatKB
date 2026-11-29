@@ -9,6 +9,7 @@ import yaml
 
 from aopkb.catalog.loader import validate
 from aopkb.core.errors import AopkbError
+from aopkb.gateway.server import stop
 from aopkb.station.lifecycle import demo, nova
 from aopkb.station.station import SEED, Station
 
@@ -46,13 +47,16 @@ def test_a_demo_station_has_the_roteiro_users_and_the_seed_drafts(tmp_path: Path
 
 
 def test_a_published_demo_station_has_every_seed_aop(tmp_path: Path) -> None:
-    out = demo(tmp_path / "demo", PASSWORD, publish=True)
-    st = Station(tmp_path / "demo")
     try:
-        assert len(out["publicadas"]) == len(list((SEED / "rascunhos").glob("*.aop")))
-        assert len(st.registry.all_latest()) == len(out["publicadas"])
+        out = demo(tmp_path / "demo", PASSWORD, publish=True)
+        st = Station(tmp_path / "demo")
+        try:
+            assert len(out["publicadas"]) == len(list((SEED / "rascunhos").glob("*.aop")))
+            assert len(st.registry.all_latest()) == len(out["publicadas"])
+        finally:
+            st.close()
     finally:
-        st.close()
+        stop(tmp_path / "demo")                  # publishing started the station's gateway
 
 
 def test_both_refuse_a_folder_that_is_not_empty(tmp_path: Path) -> None:

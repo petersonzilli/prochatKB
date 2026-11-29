@@ -9,9 +9,11 @@ its own invocation, environment and output reading.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
 from dataclasses import dataclass, field
@@ -265,17 +267,30 @@ async def ask(agent: str, prompt: str, schema: dict[str, Any] | None, timeout: f
         argv = await asyncio.to_thread(backend.argv, exe, work, schema_path, out, model)
         env = backend.env(Path(tmp))
         proc = await asyncio.create_subprocess_exec(*argv, cwd=work, env=env, stdin=asyncio.subprocess.PIPE,
-                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                                                    start_new_session=True)
         try:
             stdin = prompt.encode() if backend.stdin_prompt else b""
             stdout, stderr = await asyncio.wait_for(proc.communicate(stdin), timeout=timeout)
         except TimeoutError:
-            proc.kill()
-            await proc.wait()
             return AgentAnswer(failure="o agente não respondeu no prazo", error_kind="prazo", timed_out=True,
                                meta={"agente": agent})
+        finally:
+            await _stop(proc)
         return await asyncio.to_thread(backend.read, exe, stdout.decode(errors="replace"), stderr.decode(errors="replace"),
                                        proc.returncode, out, model)
+
+
+async def _stop(proc: asyncio.subprocess.Process) -> None:
+    """The agent never outlives its call: on its own deadline or on the caller's (the step's deadline cancels the
+    call), its whole process group is killed and reaped before the event loop can close."""
+    if proc.returncode is not None:
+        return
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
+    await asyncio.shield(proc.wait())
 
 
 def check(agent: str) -> tuple[bool, str]:

@@ -5,7 +5,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 ## 1. Conventions
 
 - The command is `aopkb`. Commands and options are Portuguese without accents.
-- Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `estacao nova`, `estacao demo` (without `--copiar-segredos`), `entrar`, `sair`, `estacao restaurar`, `usuario recuperar` and auditing an archived station.
+- Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `estacao nova`, `estacao demo` (without `--copiar-segredos`), `entrar`, `sair`, `estacao restaurar` and `usuario recuperar`.
 - `--papel` chooses the active role from the user's grants. With a single eligible role it is optional. A role the user lacks is refused with exit `3`.
 - From phase 2, `--dominio` chooses the active domain. In `aop rascunhar`, the same option also names the domain that will own the draft. For domain-scoped commands, the CLI checks that the role is granted in that domain and records the domain and role in the trail.
 - Passwords are read without echo or from the `AOPKB_*` variables; no password ever appears in output.

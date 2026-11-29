@@ -29,7 +29,7 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 - `registry` and `studio`: drafts (direct, staged, from instructions), compile, compare, test runs, publication with commits, dependents, homologation of compatible callers, catalog publication, local adjustments, proposals from interventions and their decision (LRN-02).
 - `adapters`, `gateway`, `browser`, `skills` runner: gateway integrations, browser layers with scripts and secrets, model access (the Codex command-line agent, deterministic), local functions, published skills in the sandbox.
 - `harness`: four supervision presets, gates, follow mode, batch runs, typed input parsing.
-- `users`, `station`, `cli`: users and sessions, role checks, station init, state, check, backup, restore, custody, archived stations.
+- `users`, `station`, `cli`: users and sessions, role checks, station init, state, check, backup, restore, custody.
 - `simbanco` and `cnpjota` with the synthetic complement.
 
 **Acceptance scenarios.**
@@ -106,11 +106,11 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 
 **Scope.** Typed commands within a turn and recoverable execution registration (CNV-14). Persistent focus and provenance-aware results (CNV-15). Text and voice adapters with interruptible presentations (CNV-16). Acknowledgement and progress during an open conversation (CNV-17). Current terms and fresh consent for operations such as Pix (CNV-18). Scoped retrieval in AOPs for questions and investigations (CNV-19).
 
-**Deliveries.** Each delivery names its acceptance scenarios here and records controlled execution evidence, including procedural parity. The phase 1c acceptance suite and demo remain the baseline regression. A delivery that changes the trail format archives earlier stations ([station.md](specs/station.md#5-formats-and-archived-stations)). The phase is `done` when every CNV-14 to CNV-19 scenario passes.
+**Deliveries.** Each delivery names its acceptance scenarios here and records controlled execution evidence, including procedural parity. The phase 1c acceptance suite and demo remain the baseline regression. A delivery that changes the trail format replaces earlier stations with new ones ([station.md](specs/station.md#5-formats)). The phase is `done` when every CNV-14 to CNV-19 scenario passes.
 
 | Delivery | Requirements | Scenarios | Status |
 |---|---|---|---|
-| 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | in progress: S1D-01 to S1D-06 pass in controlled mode (`uv run pytest`); live with Codex, roteiro §8, §11 and §12 pass; §9 publication and §10 pending |
+| 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | done: S1D-01 to S1D-06 pass in controlled mode (`uv run pytest`); roteiro §7 to §12 pass live with Codex |
 | Later deliveries | CNV-16 to CNV-19 | from SCV-05 to SCV-10 | not selected |
 
 **Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. The router chooses among the candidate AOPs retrieved for each message and sees the values and labels the customer sees ([conversational-harness.md](specs/conversational-harness.md) §3.1). Text CLI only.

@@ -294,8 +294,9 @@ def register(app: typer.Typer) -> None:
         fields: dict[str, Any] = {}
         if m["tipo"] == "aop":
             from aopkb.compiler.compiler import compile_text
+            from aopkb.studio.coordinated import catalog_with
             from aopkb.studio.studio import CandidateSource
-            res = compile_text(content, c.st.catalog(), CandidateSource(c.st.registry, c.st.trail))
+            res = compile_text(content, catalog_with(c.st, p["mudancas"]), CandidateSource(c.st.registry, c.st.trail))
             if res.blueprint is None:
                 fail("a edição não compila:\n" + res.render(), 2)
             fields = {"texto": res.text}

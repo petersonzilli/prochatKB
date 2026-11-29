@@ -218,7 +218,7 @@ In every path, the model receives only the data declared in the action's contrac
 ## 10. Engineering practices
 
 - **Hexagonal core, functional center.** `core`, `language`, `compiler`, `executor` and `replay` have no direct I/O; effects pass through ports. This is what makes resume and replay exact.
-- **One format per artifact.** Code reads only the current format of each artifact (language, blueprint, catalogs, trail). When a format changes, artifacts are regenerated; a station with an earlier format is archived and audited with the code of its time.
+- **One format per artifact.** Code reads only the current format of each artifact (language, blueprint, catalogs, trail). When a format changes, artifacts are regenerated and a station with an earlier format is replaced by a new one; no code path reads an earlier format.
 - **Determinism where replay depends on it.** Local functions are pure; time and randomness enter as recorded inputs; model outputs are recorded as observations.
 - **Tests by size.** Small (memory only), medium (SQLite, Git, local HTTP), large (Chrome, subprocesses, end-to-end). The default suite runs small and medium without external network. Acceptance tests run in controlled mode; at the end of each acceptance test every recorded execution is replayed and must match.
 - **Fitness functions.** Dependency rules, append-only triggers, one conduction at a time and the round trip of every seed AOP are tests.
