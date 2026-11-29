@@ -88,8 +88,10 @@ def env(tmp_path_factory: pytest.TempPathFactory) -> tuple:
 
 
 @pytest.mark.parametrize("code", sorted(CASES))
-def test_error_family_reported_with_line_excerpt_and_suggestion(code: str, env: tuple) -> None:
+def test_error_family_reported_with_line_excerpt_and_suggestion(code: str, env: tuple, monkeypatch: pytest.MonkeyPatch) -> None:
     cat, src = env
+    if code == "C451":   # the seed model resource accepts every class; this one accepts only public and internal data
+        monkeypatch.setattr(cat.models["modelo"], "classes", ["publico", "interno"])
     text = CASES[code]
     if code.startswith("C") and code not in ("C103", "C106"):
         text = v2(text)

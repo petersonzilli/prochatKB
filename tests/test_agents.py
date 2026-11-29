@@ -1,4 +1,4 @@
-"""Model actions through a command-line agent (Codex), checked against a fake `codex` on PATH:
+"""Model actions through a command-line agent (Codex, Devin), checked against fakes on PATH:
 tools and user configuration off, strict output schema, scrubbed environment, failures."""
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def test_agent_failure_and_timeout(fake_codex: Path) -> None:
 
 
 def test_unknown_or_missing_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert asyncio.run(agents.ask("devin", "x", None, 5)).failure == "agente sem invocação conhecida: devin"
+    assert asyncio.run(agents.ask("claude", "x", None, 5)).failure == "agente sem invocação conhecida: claude"
     monkeypatch.setenv("PATH", "/nonexistent")
     assert asyncio.run(agents.ask("codex", "x", None, 5)).failure == "agente codex não instalado"
 
@@ -120,6 +120,91 @@ def test_unknown_or_missing_agent(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_check_reports_version_and_login(fake_codex: Path) -> None:
     ok, detail = agents.check("codex")
     assert ok and detail == "codex-cli 9.9.9 · Logged in using ChatGPT"
+
+
+FAKE_DEVIN = r"""#!{python}
+import json, os, sys, time
+from pathlib import Path
+here = Path(__file__).parent
+args = sys.argv[1:]
+if args == ["--version"]:
+    print("devin 3000.1.1 (abc)"); sys.exit(0)
+if args == ["auth", "status"]:
+    (here / "auth.json").write_text(json.dumps({"home": os.environ.get("HOME"), "data": os.environ.get("XDG_DATA_HOME")}))
+    print("Logged in (via Devin)."); sys.exit(0)
+mode = (here / "modo").read_text().strip()
+config = json.loads(Path(args[args.index("--config") + 1]).read_text())
+prompt = Path(args[args.index("--prompt-file") + 1]).read_text()
+(here / "chamada.json").write_text(json.dumps({"argv": args, "env": dict(os.environ), "prompt": prompt, "config": config,
+                                               "stdin": sys.stdin.read(), "cwd_empty": not any(Path.cwd().iterdir())}))
+if mode == "lento":
+    time.sleep(30)
+if mode == "falha":
+    print(" ✓ Logged in as alguem@exemplo.com.", file=sys.stderr)
+    print("Error: You have run out of credits.", file=sys.stderr); sys.exit(1)
+calls = [{"id": "c1", "function": {"name": "exec", "arguments": "{}"}}] if mode == "ferramenta" else []
+answer = json.dumps({"resposta": "ok", "nota": None})
+Path(args[args.index("--export") + 1]).write_text(json.dumps({
+    "session_id": "sessao-1", "agent": {"name": "devin", "model_name": "SWE-2 Flash Medium", "tool_definitions": []},
+    "steps": [{"step_id": 1, "source": "user", "message": prompt},
+              {"step_id": 2, "source": "agent", "message": answer, "tool_calls": calls}],
+    "final_metrics": {"total_prompt_tokens": 300, "total_completion_tokens": 12, "total_cached_tokens": 40}}))
+print(answer)
+"""
+
+
+@pytest.fixture
+def fake_devin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    exe = bindir / "devin"
+    exe.write_text(FAKE_DEVIN.replace("{python}", sys.executable))
+    exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
+    (bindir / "modo").write_text("ok")
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("AOPKB_SENHA", "nao-pode-vazar")
+    monkeypatch.setenv("OPENAI_API_KEY", "nao-pode-vazar")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "dados"))
+    agents.Devin.version.cache_clear()
+    return bindir
+
+
+def test_devin_runs_without_tools_or_user_configuration(fake_devin: Path, tmp_path: Path) -> None:
+    ans = asyncio.run(agents.ask("devin", "pergunta", {"type": "object"}, timeout=20, model="swe-2"))
+    assert ans.failure is None and json.loads(ans.text)["resposta"] == "ok"
+    call = _call(fake_devin)
+    argv, env, config = call["argv"], call["env"], call["config"]
+    assert argv[-1] == "-p" and argv[argv.index("--model") + 1] == "swe-2"
+    assert argv[argv.index("--process-model") + 1] == "in-process" and argv[argv.index("--permission-mode") + 1] == "auto"
+    assert call["prompt"] == "pergunta" and call["stdin"] == "" and call["cwd_empty"]
+    assert set(agents.Devin.TOOLS) == set(config["disabled_tools"]) and config["mcpServers"] == {}
+    assert config["subagents_enabled"] is False
+    assert config["permissions"]["deny"] == ["Read(**)", "Write(**)", "Exec(**)", "Fetch(*)"]
+    # a home of its own (no user configuration, rules, skills or MCP servers); only the sign-in's data folder is shared
+    assert env["HOME"] != os.environ.get("HOME") and env["XDG_CONFIG_HOME"].startswith(env["HOME"])
+    assert env["XDG_DATA_HOME"] == str(tmp_path / "dados")
+    assert "AOPKB_SENHA" not in env and "OPENAI_API_KEY" not in env
+    assert ans.measures == {"tokens_in": 300, "tokens_cache": 40, "tokens_out": 12}
+    assert ans.meta == {"agente": "devin", "versao": "devin 3000.1.1 (abc)", "sessao": "sessao-1", "modelo": "SWE-2 Flash Medium"}
+
+
+def test_devin_tool_use_failure_and_timeout(fake_devin: Path) -> None:
+    (fake_devin / "modo").write_text("ferramenta")
+    ans = asyncio.run(agents.ask("devin", "pergunta", None, timeout=20))
+    assert ans.error_kind == "contrato" and ans.failure == "o agente usou ferramentas: exec"
+    (fake_devin / "modo").write_text("falha")
+    ans = asyncio.run(agents.ask("devin", "pergunta", None, timeout=20))
+    assert ans.error_kind == "indisponivel" and ans.failure == "Error: You have run out of credits."
+    (fake_devin / "modo").write_text("lento")
+    ans = asyncio.run(agents.ask("devin", "pergunta", None, timeout=1))
+    assert ans.timed_out and ans.error_kind == "prazo"
+
+
+def test_devin_check_uses_the_isolated_home(fake_devin: Path, tmp_path: Path) -> None:
+    ok, detail = agents.check("devin")
+    assert ok and detail == "devin 3000.1.1 (abc) · Logged in (via Devin)."
+    seen = json.loads((fake_devin / "auth.json").read_text())
+    assert seen["home"] != os.environ.get("HOME") and seen["data"] == str(tmp_path / "dados")
 
 
 def test_strict_schema_from_vocabulary() -> None:
@@ -181,3 +266,9 @@ def test_plan_header_from_a_model_is_normalized() -> None:
     out = _normalize_header(text, "inst/E-0002/plano-1", 2)
     assert out.startswith("aop: inst/E-0002/plano-1\nversao: 2\nnome: Plano\ndescricao: Uma frase.\nlimites:\n  tempo_maquina: 1min")
     assert "\n  descricao: nao_mexe" in out          # the body is never touched
+
+
+def test_the_catalog_accepts_exactly_the_agents_the_adapter_knows() -> None:
+    from aopkb.catalog import loader
+
+    assert set(loader.AGENTS) == set(agents.AGENTS)

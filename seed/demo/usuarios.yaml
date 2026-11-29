@@ -1,0 +1,10 @@
+# Usuários de uma estação de demonstração (aopkb estacao demo), na ordem do roteiro §0.3.
+# Todos recebem a senha de AOPKB_SENHA_NOVA, sem troca na primeira entrada.
+- {usuario: eng, papeis: [engenharia]}
+- {usuario: ana, papeis: [operador]}
+- {usuario: gil, papeis: [gerente]}
+- {usuario: arq, papeis: [arquiteto]}
+- {usuario: pol, papeis: [politica]}
+- {usuario: can, papeis: [canal]}
+- {usuario: ate, papeis: [atendente]}
+- {usuario: aud, papeis: [auditoria]}

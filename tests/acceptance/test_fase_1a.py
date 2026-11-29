@@ -403,6 +403,10 @@ def test_s1a_15_backup_restore_custody(st: Any, tmp_path: Path) -> None:
 
 
 def test_s1a_16_personal_field_to_model_is_rejected(st: Any) -> None:
+    # the seed model resource accepts every class; this station's accepts only public and internal data
+    models = st.base / "catalogos" / "comum" / "modelos.yaml"
+    models.write_text(models.read_text().replace("classes: [publico, interno, confidencial, pessoal, sigilo_bancario]",
+                                                 "classes: [publico, interno]"))
     text = (st.drafts / "cadastrar_cliente_pj.aop").read_text().replace(
         "    com: resumo_cliente = resumo_cliente\n    instrucao: \"Escreva em até três",
         "    com: resumo_cliente = cliente\n    instrucao: \"Escreva em até três")

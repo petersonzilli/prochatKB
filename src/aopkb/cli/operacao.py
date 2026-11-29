@@ -547,12 +547,32 @@ def register(app: typer.Typer) -> None:
 
     @app.command()
     @guard
-    def replay(run_id: str, verificar: bool = typer.Option(False, "--verificar"), acompanhar: bool = typer.Option(False, "--acompanhar"),
+    def replay(run_id: str = typer.Argument(None), verificar: bool = typer.Option(False, "--verificar"),
+               acompanhar: bool = typer.Option(False, "--acompanhar"), conversa: str = typer.Option(None, "--conversa"),
                papel: str = PAPEL, json_: bool = JSON) -> None:
-        """Reproduz a lógica da execução sobre o que foi gravado e compara passo a passo."""
+        """Reproduz a lógica da execução sobre o que foi gravado e compara passo a passo; com --conversa, reconstrói a
+        conversa (turnos, comandos, admissões, foco) e reproduz cada execução que ela ligou."""
         from aopkb.replay.engine import replay as do
 
         c = ctx(papel)
+        if conversa:
+            from aopkb.replay.conversation import verify_conversation
+
+            chk = asyncio.run(verify_conversation(c.st.trail, conversa, c.st.functions))
+            if json_:
+                out_json({"conversa": conversa, "confere": chk.matches, "problemas": chk.problems,
+                          "execucoes": {r: res.matches for r, res in chk.runs.items()}})
+            else:
+                for p in chk.problems:
+                    typer.echo(f"problema     {p}")
+                for r, res in chk.runs.items():
+                    typer.echo(f"{'confere' if res.matches else 'diverge':12s} {r}" + (f" · erro: {res.error}" if res.error else ""))
+                typer.echo(f"Conversa {conversa}: {'confere' if chk.matches else 'diverge'} · {len(chk.runs)} execuções")
+            if verificar and not chk.matches:
+                raise typer.Exit(FAILED)
+            return
+        if not run_id:
+            fail("informe a execução, ou --conversa <CV>")
         res = asyncio.run(do(c.st.trail, run_id, c.st.functions, observer=FollowObserver() if acompanhar else None))
         if json_:
             out_json({"execucao": run_id, "confere": res.matches, "contagem": res.counts(), "erro": res.error,

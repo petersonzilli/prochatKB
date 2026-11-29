@@ -115,7 +115,7 @@ class DeterministicModel:
         kind = req.agentic.get("kind")
         subject = str(req.inputs.get("assunto") or "")
         if kind == "interpret" and req.agentic.get("output_type") == "Roteamento":
-            return {"valor": {"ato": "social"}}                   # an unscripted turn is not understood
+            return {"valor": {"comandos": [{"ato": "social"}]}}  # an unscripted turn is not understood
         if kind == "interpret" and req.agentic.get("output_type") == "PedidosComplementares":
             low = subject.lower()
             suspeitas = [re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "[endereço externo]", s.strip())

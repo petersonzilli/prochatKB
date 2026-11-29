@@ -59,6 +59,7 @@ class Harness:
     ask: Callable[[str, list[Any]], Any] | None = None  # interactive choice
     poll_interval: float = 0.5
     gates: SupervisionPolicy = field(default_factory=SupervisionPolicy)
+    tag: dict[str, Any] = field(default_factory=dict)   # recorded with every act (the conversation's command)
 
     # -- supervision ------------------------------------------------------------------------
     def default_mode(self, aop: str) -> str:
@@ -157,9 +158,26 @@ class Harness:
                     supervision: str | None = None, test: bool = False, source: Any = None,
                     resolutions: dict[str, int] | None = None, channel: str = "processo", defer: bool = False,
                     conversation_id: str | None = None, platform: bool = False) -> RunReport:
-        """Starts a run. `defer` leaves missing inputs for the requester; `platform` is for the harness's own
-        instances (the conversational router), which no channel starts."""
+        """Starts a run: admission and conduction composed, so the caller receives the first wait or the outcome.
+        `defer` leaves missing inputs for the requester; `platform` is for the harness's own instances (the
+        conversational router), which no channel starts."""
+        run_id = await self.admit(aop, version, inputs, actor, mode=mode, supervision=supervision, test=test, source=source,
+                                  resolutions=resolutions, channel=channel, defer=defer, conversation_id=conversation_id,
+                                  platform=platform)
+        return await self.conduct(run_id, source=source)
+
+    async def admit(self, aop: str, version: int | None, inputs: dict[str, Any], actor: Actor, *, mode: str = "controlado",
+                    supervision: str | None = None, test: bool = False, source: Any = None,
+                    resolutions: dict[str, int] | None = None, channel: str = "processo", defer: bool = False,
+                    conversation_id: str | None = None, platform: bool = False,
+                    admission: dict[str, Any] | None = None) -> str:
+        """Checks the channel, the supervision mode and the inputs, and admits the run without conducting it.
+        A conversation's repeated admission of the same turn and command returns the run admitted first."""
         reg = self.station.registry
+        if admission is not None and conversation_id:
+            prior = self.station.executor(source=source or reg).admitted(conversation_id, admission)
+            if prior is not None:
+                return prior
         version = version or reg.latest(aop)
         if version is None and source is None:
             raise AopkbError(f"AOP não publicada: {aop}")
@@ -174,9 +192,9 @@ class Harness:
         ex = self.station.executor(source=src, gates=self.gates, observer=self.observer, poll_interval=self.poll_interval)
         res = resolutions if resolutions is not None else reg.resolutions(bp)
         deferred = [i for i in bp.inputs if i not in values] if defer else None
-        return await ex.start(aop=aop, version=version, inputs=values, actor=actor, data_mode=mode, supervision=sup,
-                              resolutions=res, test=test, input_meta=meta, channel=channel, deferred=deferred,
-                              conversation_id=conversation_id)
+        return ex.admit(aop=aop, version=version, inputs=values, actor=actor, data_mode=mode, supervision=sup,
+                        resolutions=res, test=test, input_meta=meta, channel=channel, deferred=deferred,
+                        conversation_id=conversation_id, admission=admission)
 
     async def conduct(self, run_id: str, source: Any = None) -> RunReport:
         ex = self.station.executor(source=source or self.station.registry, gates=self.gates, observer=self.observer,
@@ -230,14 +248,27 @@ class Harness:
     def record(self, run_id: str, type_: str, actor: Actor, item: Event | None, data: dict[str, Any],
                call_id: str | None = None) -> Event:
         ev = Event(type_, run_id=run_id, call_id=item.call_id if item else call_id, step_id=item.step_id if item else None,
-                   iteration=item.iteration if item else "", line=item.line if item else None, actor=actor.to_obj(), data=data)
+                   iteration=item.iteration if item else "", line=item.line if item else None, actor=actor.to_obj(),
+                   data={**data, **self.tag})
         return self.station.trail.append(ev)
+
+    def opening(self, run_id: str, item: Event) -> str:
+        return history.opening_ref(self.station.trail.events(run_id), item)
+
+    def one_item(self, run_id: str, call_id: str, actor: Actor, act: str, items: list[Event]) -> Event:
+        """The single open item a command names. Several open items under the named call are ambiguous: the act names
+        the call of the one it means (executor §8.2, exact pending acts)."""
+        if len(items) > 1:
+            where = ", ".join(f"{e.call_id} (linha {e.line})" for e in items)
+            raise self.refuse(run_id, actor, act, f"há {len(items)} itens abertos em {call_id}: {where}; indique a chamada",
+                              call_id)
+        return items[0]
 
     def answer(self, run_id: str, call_id: str, actor: Actor, values: dict[str, Any]) -> Event:
         items = self.open_items(run_id, call_id, "interrupt")
         if not items:
             raise self.refuse(run_id, actor, "responder", f"não há pergunta aberta em {call_id}", call_id)
-        item = items[0]
+        item = self.one_item(run_id, call_id, actor, "responder", items)
         level_roles = item.data.get("roles") or []
         to = item.data.get("to", "")
         if level_roles and actor.role not in level_roles:
@@ -253,7 +284,7 @@ class Harness:
                 typed[k] = validate(v, vocab.field_type(k), vocab, k) if k in vocab.fields else v
             except ContractError as exc:
                 raise AopkbError(f"resposta inválida: {exc}") from exc
-        return self.record(run_id, "answer_submitted", actor, item, {"values": typed})
+        return self.record(run_id, "answer_submitted", actor, item, {"values": typed, "aberto": self.opening(run_id, item)})
 
     def confirm(self, run_id: str, call_id: str, actor: Actor, refuse: bool = False, authenticated: bool | None = None) -> Event:
         """A confirmation act. A signed-in operator is authenticated by the session; a customer only when the
@@ -261,9 +292,10 @@ class Harness:
         items = self.open_items(run_id, call_id, "confirm")
         if not items:
             raise self.refuse(run_id, actor, "confirmar", f"não há confirmação aberta em {call_id}", call_id)
+        item = self.one_item(run_id, call_id, actor, "confirmar", items)
         auth = authenticated if authenticated is not None else actor.kind == "usuario"
-        return self.record(run_id, "confirmation_refused" if refuse else "confirmation_given", actor, items[0],
-                           {"authenticated": not refuse and auth})
+        return self.record(run_id, "confirmation_refused" if refuse else "confirmation_given", actor, item,
+                           {"authenticated": not refuse and auth, "aberto": self.opening(run_id, item)})
 
     def abandon(self, run_id: str, actor: Actor) -> Event:
         """The requester gives up a run that wrote nothing yet; it closes as `abandonada`."""

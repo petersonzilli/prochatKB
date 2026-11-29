@@ -217,7 +217,10 @@ def _rules(st: Any, rules: list[dict[str, Any]]) -> None:
 
 
 def _route(text: str, value: dict[str, Any]) -> dict[str, Any]:
-    return {"integracao": "agente.interpretar", "como": "Roteamento", "quando": {"assunto": text}, "responde": {"valor": value}}
+    command = dict(value)
+    social = command.pop("social", None)
+    routed = {"comandos": [command], **({"social": social} if social else {})}
+    return {"integracao": "agente.interpretar", "como": "Roteamento", "quando": {"assunto": text}, "responde": {"valor": routed}}
 
 
 def test_s1c_07_correction_and_cancellation(st: Any) -> None:

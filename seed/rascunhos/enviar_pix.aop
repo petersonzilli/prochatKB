@@ -1,7 +1,7 @@
 aop: pagamentos.pix/enviar_pix
 versao: 1
 nome: Enviar Pix
-descricao: Transfere por Pix um valor de uma conta do cliente para um destinatário, com confirmação.
+descricao: Envia agora um Pix de uma conta do cliente para um destinatário, com confirmação; é o pedido de fazer, mandar, pagar ou transferir um Pix sem data futura.
 canais: processo, conversa
 entradas: cliente_id, conta_origem, destinatario_informado, valor
 saidas: comprovante_pix

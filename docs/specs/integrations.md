@@ -100,11 +100,12 @@ AOPs and integrations request a model resource; `modelos.yaml` decides who answe
 
 ### 5.1 Command-line agents
 
-Every live model action goes to the command-line agent of its resource. Only `adapters.agents` knows agent names and options; Codex is the agent available.
+Every live model action goes to the command-line agent of its resource. Only `adapters.agents` knows agent names and options; Codex and Devin are the agents available.
 
 | Agent | Invocation |
 |---|---|
 | `codex` | `codex exec --sandbox read-only --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules --json -C <empty folder> -o <file> --output-schema <file> -c web_search="disabled" --disable <feature>… [-m <modelo>] -`, request on standard input |
+| `devin` | `devin --config <file> --process-model in-process --permission-mode auto --respect-workspace-trust false --export <file> --prompt-file <file> [--model <modelo>] -p`, in an empty folder, with `HOME` and `XDG_CONFIG_HOME` in a temporary folder and `XDG_DATA_HOME` the user's (where its sign-in lives) |
 
 Rules for every agent:
 
@@ -112,7 +113,8 @@ Rules for every agent:
 - Tools off: shell, apps, plugins, browser, computer use, image generation, sub-agents, hooks and web search. Only the features the installed version knows are switched off.
 - The user's configuration, rules, MCP servers and project instructions are not loaded; the agent's sign-in is.
 - An empty temporary working folder. The process receives only its own credentials and basic environment variables, never the station's passwords or secrets.
-- A tool use in the agent's event stream fails the attempt (`contrato`). Not signed in, usage limits and other agent failures are `indisponivel`; the process is killed at the timeout (`prazo`).
+- **Devin specifics.** Its own home keeps the user's configuration, rules, skills and MCP servers (including those it imports from other tools) out; the configuration it receives disables its tools, turns sub-agents off, lists no MCP server and denies reads, writes, commands and fetches. It has no output-schema option: the schema goes in the request and the answer is validated against the contract. Its conversation export is read for tool calls, the session, the model and the tokens. Its sessions are kept in its data folder.
+- A tool use in the agent's event stream (Codex) or in its exported conversation (Devin) fails the attempt (`contrato`). Not signed in, usage limits and other agent failures are `indisponivel`; the process is killed at the timeout (`prazo`).
 - The observation records the agent, its version, the model (or "padrão do agente"), the session id and the tokens.
 
 ### 5.2 Request

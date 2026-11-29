@@ -74,24 +74,6 @@ def iniciar(primeiro_usuario: str = typer.Option(None, "--primeiro-usuario")) ->
 
 @app.command()
 @guard
-def demonstracao(pasta: Path, primeiro_usuario: str = typer.Option("demo", "--primeiro-usuario"),
-                 copiar_segredos: bool = typer.Option(False, "--copiar-segredos")) -> None:
-    """Cria uma estação de demonstração limpa com as AOPs da semente publicadas."""
-    from aopkb.station.lifecycle import demonstracao as do
-
-    source = None
-    if copiar_segredos:
-        c = ctx(roles=("engenharia",), act="copiar segredos")
-        source = c.st
-    pwd = password("AOPKB_SENHA_NOVA", f"Senha de {primeiro_usuario}: ", confirm=True)
-    out = do(pasta.expanduser().resolve(), primeiro_usuario, pwd, secrets_from=source)
-    typer.echo(f"Estação de demonstração em {out['estacao']}")
-    for p in out["publicadas"]:
-        typer.echo(f"  publicada: {p}")
-
-
-@app.command()
-@guard
 def estado(papel: str = PAPEL, json_: bool = JSON) -> None:
     """Resumo da estação."""
     from aopkb.station.lifecycle import estado as do
@@ -113,6 +95,42 @@ def estado(papel: str = PAPEL, json_: bool = JSON) -> None:
     typer.echo(f"Custódia: {len(out['custodia'])} registro(s)")
     for k in out["custodia"]:
         typer.echo(f"  {k['type']} · {show_time(k['at'])} · {k['data'].get('arquivo')}")
+
+
+@estacao.command("nova")
+@guard
+def estacao_nova(pasta: Path, primeiro_usuario: str = typer.Option("eng", "--primeiro-usuario")) -> None:
+    """Cria uma estação limpa e mínima numa pasta nova ou vazia: catálogos, habilidades e um usuário de engenharia."""
+    from aopkb.station.lifecycle import nova as do
+
+    folder = pasta.expanduser().resolve()
+    pwd = password("AOPKB_SENHA_NOVA", f"Senha de {primeiro_usuario}: ", confirm=True)
+    out = do(folder, primeiro_usuario, pwd)
+    typer.echo(f"Estação mínima em {out['estacao']}")
+    for c in out["criado"]:
+        typer.echo(f"  criado: {c}")
+    typer.echo(f"  primeiro usuário: {primeiro_usuario} (engenharia)")
+    typer.echo(f"Para usá-la: export AOPKB_HOME={folder}")
+
+
+@estacao.command("demo")
+@guard
+def estacao_demo(pasta: Path, publicar: bool = typer.Option(False, "--publicar", help="Publica todas as AOPs da semente."),
+                 copiar_segredos: bool = typer.Option(False, "--copiar-segredos")) -> None:
+    """Cria uma estação limpa pronta para as demonstrações: semente, usuários do roteiro e, com --publicar, as AOPs."""
+    from aopkb.station.lifecycle import demo as do
+
+    source = None
+    if copiar_segredos:
+        source = ctx(roles=("engenharia",), act="copiar segredos").st
+    folder = pasta.expanduser().resolve()
+    pwd = password("AOPKB_SENHA_NOVA", "Senha dos usuários da demonstração: ", confirm=True)
+    out = do(folder, pwd, publish=publicar, secrets_from=source)
+    typer.echo(f"Estação de demonstração em {out['estacao']}")
+    typer.echo("  usuários: " + ", ".join(f"{u['usuario']} ({', '.join(u['papeis'])})" for u in out["usuarios"]))
+    for p in out["publicadas"]:
+        typer.echo(f"  publicada: {p}")
+    typer.echo(f"Para usá-la: export AOPKB_HOME={folder}")
 
 
 @estacao.command("conferir")

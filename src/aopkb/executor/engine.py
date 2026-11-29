@@ -256,6 +256,36 @@ class Executor:
                     data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
                     test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
                     input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None) -> RunReport:
+        """Admission and conduction composed: the caller receives the first wait or the outcome."""
+        run_id = self.admit(aop=aop, version=version, inputs=inputs, actor=actor, channel=channel, data_mode=data_mode,
+                            supervision=supervision, resolutions=resolutions, test=test, conversation_id=conversation_id,
+                            contracts_evidence=contracts_evidence, input_meta=input_meta, deferred=deferred)
+        return await self.conduct(run_id)
+
+    async def admit_only(self, **kw: Any) -> str:
+        """Admission with the start signature (replay of a run that was never conducted)."""
+        return self.admit(**kw)
+
+    def admitted(self, conversation_id: str, admission: dict[str, Any]) -> str | None:
+        """The run a conversation already admitted for this turn and command, if any."""
+        key = {k: admission.get(k) for k in ("turno", "comando")}
+        for e in self.trail.events_where("type='run_started' AND conversation_id=?", (conversation_id,)):
+            got = e.data.get("admission") or {}
+            if {k: got.get(k) for k in key} == key:
+                return e.run_id
+        return None
+
+    def admit(self, *, aop: str, version: int, inputs: dict[str, Any], actor: Actor, channel: str = "processo",
+              data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
+              test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
+              input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None,
+              admission: dict[str, Any] | None = None) -> str:
+        """Records the run with its root call and runs no step (§3.1). With an `admission` (the conversation's
+        turn and command), a repeated admission returns the run admitted first."""
+        if admission is not None and conversation_id:
+            prior = self.admitted(conversation_id, admission)
+            if prior is not None:
+                return prior
         rev = self.source.revision_for(aop, version)
         bp = rev.blueprint
         deferred = [d for d in bp.inputs if d in set(deferred or []) and d not in inputs]
@@ -274,7 +304,8 @@ class Executor:
                         conversation_id=conversation_id, evidence=[snap],
                         data={"aop": aop, "version": version, "inputs": values, "channel": channel, "data_mode": data_mode,
                               "supervision": supervision, "resolutions": resolutions or {}, "contracts": snap,
-                              "code": self.code_version, "test": test, "deferred": deferred}), journal=False)
+                              "code": self.code_version, "test": test, "deferred": deferred,
+                              **({"admission": admission} if admission is not None else {})}), journal=False)
         root_id = self.trail.new_call(run_id, {"aop": aop, "version": version, "revision_id": rev.revision_id})
         now = _now_iso(self.decider.now())
         state = {}
@@ -288,7 +319,7 @@ class Executor:
                         conversation_id=conversation_id,
                         data={"aop": aop, "version": version, "inputs": state, "route": [bp.ref], "parent_call": None,
                               "guardrails": [dict(g) for g in bp.guardrails]}), journal=False)
-        return await self.conduct(run_id)
+        return run_id
 
     def validate_inputs(self, bp: Blueprint, inputs: dict[str, Any], deferred: list[str] | None = None) -> dict[str, Any]:
         out = {}
@@ -1753,6 +1784,8 @@ class Executor:
                 continue
             actor = Actor.from_obj(ans.actor) or EXECUTOR
             problem = self.authorized(frame, step, actor)
+            if problem is None and ans.data.get("aberto") not in (None, history.opening_ref(self.journal.events, opened)):
+                problem = "a resposta cita outro item: este foi substituído"
             values = dict(ans.data.get("values") or {})
             if problem is None:
                 problem = self.answer_problem(step, values, opened.data.get("choices"))
@@ -1831,6 +1864,10 @@ class Executor:
         acts = [e for e in self.journal.call_events(frame.call_id, "confirmation_given", "confirmation_refused")
                 if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, step.id)]
         for act in acts:
+            if act.data.get("aberto") not in (None, history.opening_ref(self.journal.events, opened)):
+                self.step_event("confirmation_rejected", frame, step, iteration,
+                                {"act": act.event_id, "reason": "a confirmação cita outra apresentação"}, actor=act.actor)
+                continue
             actor = Actor.from_obj(act.actor) or EXECUTOR
             run_actor = Actor.from_obj(self.run.get("actor"))
             is_requester = bool(run_actor and ((actor.kind == "cliente" and actor.customer == run_actor.customer)

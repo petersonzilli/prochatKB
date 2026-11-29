@@ -161,7 +161,10 @@ def register(app: typer.Typer) -> None:
                 lines.append({"em": e.at, "quem": "banco", "texto": d.get("texto"), "modo": d.get("modo"),
                               "entregue": d.get("entregue")})
             elif e.type == "dialogue_routed":
-                lines.append({"em": e.at, "quem": "roteador", "ato": d.get("ato"), "aop": d.get("aop"), "execucao": d.get("execucao")})
+                cmds = d.get("comandos") or []
+                lines.append({"em": e.at, "quem": "roteador", "ato": ", ".join(str(c.get("ato")) for c in cmds),
+                              "aop": ", ".join(str(c["aop"]) for c in cmds if c.get("aop")) or None,
+                              "execucao": d.get("execucao")})
             elif e.type in ("focus_changed", "goal_recovery_offered", "goal_recovery_chosen", "handoff_requested",
                             "attendant_message", "derivation_computed", "confirmation_code_checked", "circumvention_refused",
                             "conversation_state_changed"):

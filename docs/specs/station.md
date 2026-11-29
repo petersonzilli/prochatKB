@@ -32,7 +32,8 @@ seed/
 | Act | What it does |
 |---|---|
 | `aopkb iniciar [--primeiro-usuario <u>]` | Creates the folder; initializes `base/` with the seed catalogs, sources, answers, policies and regression cases and makes the first commit; initializes `skills/` with the seed skills and tags their versions; copies the seed drafts to `rascunhos/` and the fixtures to `controlado/`; if there are no users, creates the first one with `engenharia`. It never publishes an AOP. On an existing station, it keeps what exists. |
-| `aopkb demonstracao <pasta> [--primeiro-usuario <u>] [--copiar-segredos]` | Creates a clean station in a new or empty folder, with a first user holding every role, and publishes the seed AOPs in call order as architect. Never touches the station in use; copies its secrets only on request and with an engineering session. |
+| `aopkb estacao nova <pasta> [--primeiro-usuario <u>]` | Creates a clean minimal station in a new or empty folder: the seed catalogs, sources, answers, conversation policies and skills, and one user with `engenharia` (default `eng`). No drafts, regression cases or controlled-mode fixtures; nothing published. |
+| `aopkb estacao demo <pasta> [--publicar] [--copiar-segredos]` | Creates a clean station ready for the demonstrations in a new or empty folder: everything `iniciar` copies, plus the users of `seed/demo/usuarios.yaml` (the roteiro's `eng`, `ana`, `gil`, `arq`, `pol`, `can`, `ate`, `aud`, one role each), all with the password of `AOPKB_SENHA_NOVA` and no change asked at first sign-in. `--publicar` also publishes every seed AOP in call order as the architect. Never touches the station in use; copies its secrets only on request and with an engineering session. |
 | `aopkb estado` | Folder, published AOPs, runs waiting and for whom, open proposals and change requests, conversations with an attendant, last backup and restorations. |
 | `aopkb estacao conferir` | Checks what the station needs: trail and evidence, base and skills repositories, catalogs, each model resource's agent (installed, version, signed in), Chrome, the secrets resources cite, and each local live service the resources point to (`simbanco`, `cnpjota`), by its `/saude`. Never contacts external sites. Exit `1` if anything is missing. |
 
@@ -56,6 +57,7 @@ Automatic backup (phase 3) runs in the cockpit at a configured interval, without
 ## 5. Formats and archived stations
 
 - Code reads only the current format of each artifact (language, blueprint, catalogs, trail, backup). When a format changes, artifacts are regenerated; the trail is never rewritten.
+- The trail format is 2 since phase 1d (command sequences, admissions, exact acts). Opening a trail in another format is refused with the formats found and expected.
 - A station whose trail is in an earlier format is **archived**: moved to its own folder with an `arquivo.yaml` (`arquivada_em`, `codigo` commit, `tag`).
 - Every run records the code version at start. Facing an earlier format, `auditar` and `replay` prepare the code of the recorded commit (`git worktree` and `uv sync --frozen` in `~/.cache/aopkb/codigo/<commit>`) and run the same command with it, saying which commit they used. `--codigo-atual` refuses to read and only points to the commit.
 

@@ -67,8 +67,10 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | Type | Main data |
 |---|---|
 | `conversation_started`, `conversation_state_changed` | Identity, channel; new state. |
-| `turn_received`, `turn_rendered` | Turn text as evidence; rendering mode and source (template, or answer and version); for a rewording, the reworded text, each check's verdict and what was delivered (`reformulado` or `literal`). |
-| `dialogue_routed` | Router run, dialogue act, chosen AOP, values and references. |
+| `turn_received`, `turn_redelivered`, `command_applied` | The turn's number and the channel's identity of the message, with its text as evidence; a turn delivered again with an identity already received; each accepted command once applied. |
+| `turn_rendered` | Rendering mode and source (template, or answer and version); for a rewording, the reworded text, each check's verdict and what was delivered (`reformulado` or `literal`). |
+| `dialogue_routed` | Router run, the pending item as the router saw it, the proposed commands, the validation verdict and its reason, and the accepted command IDs (`T<turn>.<n>`); at a choice, `escolha_descrita` says whether the customer described the option instead of naming its number or position. |
+| `clarification_requested`, `clarification_resolved` | Of a task: the candidate AOPs and the values given with them. Of a reference: the field, the candidate entries and the command waiting for the choice. Then the AOP or entry chosen, or the cancellation. |
 | `context_entry_added` | Entry, origin, validity. |
 | `derivation_computed` | Derivation, entry, result. |
 | `focus_changed` | Instance pushed, suspended, resumed or popped. |
@@ -78,7 +80,7 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `confirmation_code_sent`, `confirmation_code_checked`, `confirmation_code_dropped` | Strong confirmation: code issued; verified (valid or reason); abandoned. |
 | `handoff_requested`, `attendant_message` | Reason; attendant and text. |
 | `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
-| `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk. |
+| `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk or with another command. |
 
 #### 3.3.1 Conversation evolution [1d]
 
@@ -91,6 +93,7 @@ Extend the preceding records with these distinctions. Record each decision and t
 | Agenda and context | Transition with old and new focus, relation to the suspended or resumed run, supersession or cancellation, exported entry and typed reference, source execution and version, observed time and validity. |
 | Presentation | Message ID, related task and pending item, text or evidence reference, and a delivery receipt recording the reported portion and whether presentation completed or was interrupted. Record an unknown position explicitly. Audio stays with the channel adapter. |
 | Acknowledgment and progress | Message or status revision, optional superseded message, associated task and source execution event for each reported milestone, wait or outcome. |
+| Acts | Every answer, confirmation, refusal and abandonment recorded by a harness carries `aberto`, the identity of the item it answers (its call, step and iteration and how many items that address opened before it, which replay reproduces), and, in a conversation, `comando`, the command that produced it. |
 | Authorization | Material values and applicable quote reference, presentation ID, pending item and its opening event, authentication challenge reference and result, explicit act and disposition. Keep credentials and challenge codes out of evidence and event payloads. |
 
 These records are part of the 1d trail format. Under the single-format rule ([station.md](station.md#5-formats-and-archived-stations)), a station whose trail predates them is archived and audited with the code of its time; code never reads both formats.

@@ -118,7 +118,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **INT-04 [1a]** No adapter bypasses access checks such as captchas. It pauses and calls the operator.
 - **INT-05 [1a]** Each browser action records address, time, screenshot and page content.
 - **INT-06 [1a]** A model node receives only the data declared in its contract and returns an output validated against the contract. The trail records what was sent and what came back.
-- **INT-07 [1a]** Models are reached through a command-line agent installed on the station (Codex), chosen in the model catalog; the agent answers one request at a time with its tools off. AOPs and integrations never name a model; they request a model resource.
+- **INT-07 [1a]** Models are reached through a command-line agent installed on the station (Codex or Devin), chosen in the model catalog; the agent answers one request at a time with its tools off. AOPs and integrations never name a model; they request a model resource.
 - **INT-08 [1a]** Local functions are pure, versioned in their code, and the trail records the version that ran.
 - **INT-09 [1a]** Two data modes exist: live (the simulated bank services and CNPJota) and controlled (fixtures served by the gateway, failure switches and a deterministic model) for tests.
 - **INT-10 [4]** Desktop applications follow the same layers as the browser.
@@ -250,7 +250,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **PLT-02 [4]** A control center keeps the state (base, trail, proposals, users, domains), serves the cockpit and the API, receives triggers, keeps the work queue, the access policy and the secrets. Execution stations pull work and run the executor and adapters close to the systems they contact.
 - **PLT-03 [4]** An AOP can start from an external entry (API, form, e-mail) and deliver its result to another process, person or team according to its contract and with receipt confirmation.
 - **PLT-04 [4]** A station receives a secret for one attempt, only if the AOP has a mandate for the resource; the request is recorded.
-- **PLT-05 [4]** Models are also reached through further command-line agents (Claude Code, Devin CLI) and the company's cloud providers, with the same data-class checks.
+- **PLT-05 [4]** Models are also reached through further command-line agents (Claude Code) and the company's cloud providers, with the same data-class checks.
 - **PLT-06 [4]** Login uses the company's identity provider.
 
 ## 5. Governance roles

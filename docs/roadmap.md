@@ -9,7 +9,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
-| 1d | Conversational evolution | 1c | not started · first delivery: command pipeline |
+| 1d | Conversational evolution | 1c | in progress · delivery 1: command pipeline |
 | 2 | Domains | 1d | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
@@ -110,10 +110,10 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 
 | Delivery | Requirements | Scenarios | Status |
 |---|---|---|---|
-| 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | not started |
+| 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | in progress: S1D-01 to S1D-06 pass in controlled mode (`uv run pytest`); live with Codex, roteiro §8, §11 and §12 pass; §9 publication and §10 pending |
 | Later deliveries | CNV-16 to CNV-19 | from SCV-05 to SCV-10 | not selected |
 
-**Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. Text CLI only.
+**Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. The router chooses among the candidate AOPs retrieved for each message and sees the values and labels the customer sees ([conversational-harness.md](specs/conversational-harness.md) §3.1). Text CLI only.
 
 | ID | Scenario | Requirements |
 |---|---|---|
@@ -159,7 +159,7 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 |---|---|---|
 | 4.1 Process endpoints | Entries by API, form and e-mail; deliveries with receipt; long waits; responders outside the platform. | PLT-03, INT-12 |
 | 4.2 Control center and stations | One installation per company; control center with API, queue, policy, secrets and conduction leases; execution stations that pull work. | PLT-01, PLT-02, PLT-04 |
-| 4.3 Enterprise models | Further model agents (Claude Code, Devin CLI) and the company's cloud model providers, with data classes enforced. | PLT-05 |
+| 4.3 Enterprise models | Further model agents (Claude Code) and the company's cloud model providers, with data classes enforced. | PLT-05 |
 | 4.4 Long jobs | Steps that submit and await long jobs; the AutoResearch demonstration. | INT-11 |
 | 4.5 Windows and desktop | Control center and stations on Windows; desktop adapter with the browser's layers. | INT-10 |
 | 4.6 Corporate identity | Login through the bank's identity provider. | PLT-06 |

@@ -108,7 +108,8 @@ In the Pix demo, Pagamentos consumes the `saldo` field defined by Contas. The fi
 | `Avaliacao` | `decisao`, `justificativa`, `evidencias`, `alternativas` | `avaliar` |
 | `Diagnostico` | `hipoteses`, `evidencias`, `lacuna`, `proximos_passos`, `conclusivo` | `diagnosticar`, emergent Diagnose |
 | `EvidenciaRef` | `sha256`, `tipo`, `fonte`, `trecho` | every agentic node |
-| `Roteamento` | `ato`, `aop`, `social` (`saudacao`, `agradecimento`, `despedida`), `valores` (a list of `ValorExtraido`), `referencias` | the router |
+| `Roteamento` | `social` (`saudacao`, `agradecimento`, `despedida`), `comandos` (one to four `Comando`, in the customer's order) | the router |
+| `Comando` | `ato`, `aop` or `candidatos` (two or more eligible AOPs when the customer did not say which), `alvo` (a task of the agenda that is not in focus), `valores` (a list of `ValorExtraido`), `referencias` | the router |
 | `ValorExtraido` | `campo` and one of `texto`, `numero`, `opcao`, `referencia` (a context entry path), `derivacao` | the router |
 | `Derivacao` | `operacao` (`fracao`, `percentual`, `soma`, `diferenca`, `igual`), `referencia`, `parametro` or `parametro_referencia` | Interpret in the conversational harness |
 | `RascunhoResposta` | `texto`, `fontes`, `limitacoes` | answer drafting |
@@ -218,15 +219,15 @@ skills.cadastros:
 recursos:
   modelo:
     agente: codex
-    classes: [publico, interno]
+    classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
 por_integracao:
   agente.interpretar: modelo
   modelo.redigir_rascunho_resposta: modelo
 controlado: deterministico
 ```
 
-- `agente`: the command-line agent that answers (`codex`). `modelo` (optional) pins the agent's model; without it, the agent's default model answers.
-- `classes` limits what may be sent to the resource. What the agent receives leaves the station for the agent's model service, so the resource accepts public and internal data only.
+- `agente`: the command-line agent that answers (`codex` or `devin`). `modelo` (optional) pins the agent's model; without it, the agent's default model answers.
+- `classes` limits what may be sent to the resource; the compiler checks every field sent. The seed resource accepts every class: the agents run in an environment protected against data leakage and the model providers' contracts cover the data, so the router and the planner see the values and labels the customer sees. A station whose agent may not receive a class narrows the list, and every AOP that sends such a field is then refused at compile time (CMP-11). Secrets never reach a model, whatever the classes.
 - `por_integracao` maps an integration to a resource; the default is `modelo`.
 - In controlled mode the deterministic responder answers every model action.
 

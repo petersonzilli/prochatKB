@@ -69,26 +69,26 @@ campos:
     classe: interno
   pendencia:
     tipo: Qualquer
-    significado: O que a conversa espera do cliente agora (pergunta, confirmação ou nada).
+    significado: O que a conversa espera do cliente agora (pergunta, escolha com os rótulos das opções, confirmação ou nada).
+    origem: harness conversacional
+    classe: sigilo_bancario
+  aops_candidatas:
+    tipo: Qualquer
+    significado: As AOPs publicadas para o canal mais prováveis para a mensagem, recuperadas pelo harness, cada uma com o nome, a descrição e as entradas com os tipos.
     origem: harness conversacional
     classe: interno
-  aops_elegiveis:
-    tipo: Lista[Texto]
-    significado: AOPs publicadas para o canal que o cliente pode iniciar.
-    origem: harness conversacional
-    classe: publico
-  entradas_elegiveis:
+  contexto:
     tipo: Qualquer
-    significado: Entradas de cada AOP elegível, com os tipos, para o roteador nomear os valores pelos campos certos.
+    significado: Cada entrada do contexto da conversa com o identificador, o campo, o tipo, o valor, a execução e a AOP de origem e se ainda vale.
     origem: harness conversacional
-    classe: publico
-  contexto_resumo:
+    classe: sigilo_bancario
+  agenda:
     tipo: Qualquer
-    significado: Identificadores e tipos das entradas do contexto, sem valores.
+    significado: As tarefas da conversa (execução, AOP, nome, entradas, se está em foco e o que espera).
     origem: harness conversacional
-    classe: interno
+    classe: sigilo_bancario
   roteamento:
     tipo: Roteamento
-    significado: Ato de diálogo, AOP escolhida, valores e referências extraídos da mensagem.
+    significado: Comandos ordenados extraídos da mensagem (ato, AOP escolhida ou candidatas, valores e referências) e a mensagem social que veio junto.
     origem: atendimento.roteamento/rotear
     classe: interno

@@ -1,7 +1,7 @@
 aop: pagamentos.pix/agendar_pix
 versao: 1
 nome: Agendar Pix
-descricao: Agenda um Pix para uma data e hora futuras, dentro do limite do período agendado, com confirmação.
+descricao: Agenda um Pix para uma data e hora futuras que o cliente pediu, dentro do limite do período agendado, com confirmação.
 canais: processo, conversa
 entradas: cliente_id, conta_origem, destinatario_informado, valor, quando
 saidas: agendamento

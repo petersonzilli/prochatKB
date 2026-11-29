@@ -184,7 +184,7 @@ The Git repositories are the source of truth for published artifacts; the regist
 
 AOPs and integrations never name a model. A model action requests a **model resource**; the catalog `modelos.yaml` decides who answers:
 
-- **Command-line agent.** Every live model action goes to an agent installed on the station: Codex (`codex exec`), signed in with the station owner's account. The agent is a function: one request in, one JSON answer out, in a read-only sandbox and an empty folder, without the user's configuration, rules, MCP servers, web search or tools, with the output schema enforced. The station holds no model key; the agent keeps its own sign-in. Claude Code and Devin CLI join as further agents in phase 4, with the cloud providers of the company.
+- **Command-line agent.** Every live model action goes to an agent installed on the station, chosen per model resource: Codex (`codex exec`) or Devin (`devin -p`), each signed in with the station owner's account. The agent is a function: one request in, one JSON answer out, in a read-only sandbox and an empty folder, without the user's configuration, rules, MCP servers, web search or tools, with the output schema enforced (by the agent where it supports one, and always by the platform's validation). The station holds no model key; the agent keeps its own sign-in. Claude Code joins as a further agent in phase 4, with the cloud providers of the company.
 - **Deterministic model.** In controlled mode, a deterministic responder answers model actions without network, for tests.
 
 In every path, the model receives only the data declared in the action's contract, has no tools, and returns JSON validated against the contract. Loops that need several model turns (browser agent layer, Diagnose investigation, plan revision) are driven by the adapter or by `agency`, which checks and executes each proposed action. Each model resource declares the data classes it may receive; the compiler rejects an AOP that would send a field to a resource that may not receive it. What the agent receives leaves the station for the agent's model service, so the Codex resource accepts public and internal data only.
@@ -211,7 +211,7 @@ In every path, the model receives only the data declared in the action's contrac
 | Search | SQLite FTS5 (BM25) for knowledge search; TF-IDF cosine for near-copy detection |
 | HTTP | `httpx` client; Starlette for gateway, simbanco, cnpjota and the cockpit; Jinja2 for HTML |
 | Browser | System Chrome over the DevTools protocol, driven by Playwright |
-| Models | Codex CLI (`codex exec`) as a subprocess; no provider SDK |
+| Models | Codex CLI (`codex exec`) and Devin CLI (`devin -p`) as subprocesses; no provider SDK |
 | Sandbox | Subprocess with an OS sandbox profile (no network), temporary folder, resource limits |
 | Quality | `ruff` (format and lint), `mypy`, `pytest` with size markers, GitHub CI |
 

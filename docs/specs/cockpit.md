@@ -5,7 +5,7 @@ The cockpit is the local web interface that phase 3 adds once the command line i
 ## 1. Principles
 
 1. **One machine, one person at a time.** The cockpit runs on the station at `127.0.0.1`, opened by `aopkb cockpit`, which starts the server and opens the browser.
-2. **Everything the CLI does, the cockpit does**, through the same services and rules. Only `demonstracao` and `usuario recuperar` stay CLI-only.
+2. **Everything the CLI does, the cockpit does**, through the same services and rules. Only `estacao nova`, `estacao demo` and `usuario recuperar` stay CLI-only.
 3. **An authenticated user acts with an active role**, scoped to the active domain for domain-specific actions. Every act is recorded as in the CLI.
 4. **The AOP line is always visible** wherever a step is cited; the plan is shown in Structured Portuguese with line numbers.
 5. **Local time with the zone** on every screen.

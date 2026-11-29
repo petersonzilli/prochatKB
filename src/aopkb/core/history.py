@@ -74,6 +74,14 @@ def open_items(events: list[Event]) -> list[tuple[Event, str]]:
     return [(ev, _KIND[k[0]]) for k, ev in opened.items() if ev.call_id not in finished_calls]
 
 
+def opening_ref(events: list[Event], opened: Event) -> str:
+    """A stable identity of the event that opened a pending item: its address and how many items of that kind the
+    address opened before it. Replay renumbers events; this identity survives it (exact pending acts)."""
+    same = [e for e in events if e.type == opened.type and e.call_id == opened.call_id and e.step_id == opened.step_id
+            and (e.iteration or "") == (opened.iteration or "") and (e.event_id or 0) <= (opened.event_id or 0)]
+    return f"{opened.call_id}:{opened.step_id}:{opened.iteration or ''}#{len(same)}"
+
+
 def run_state(events: list[Event], conducting: bool = False) -> str:
     types = {e.type for e in events}
     if "run_finished" in types:
@@ -83,6 +91,8 @@ def run_state(events: list[Event], conducting: bool = False) -> str:
         return "falhou"
     if conducting:
         return "em_andamento"
+    if types <= {"run_started", "call_started"}:
+        return "admitida"  # admitted, no step conducted yet
     return "aguardando" if open_items(events) else "em_andamento"
 
 

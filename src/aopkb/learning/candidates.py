@@ -368,7 +368,7 @@ class Candidates:
 
     async def generate_from_analysis(self, since: str | None, actor: Actor) -> list[str]:
         """Periodic analysis of conversations (learning §3, §12): a choice the customer answered by describing it
-        instead of picking an option is a clarification; for each field with clarifications, a conversational
+        instead of naming an option's number or position (`escolha_descrita`) is a clarification; for each field with clarifications, a conversational
         candidate shows more distinguishing details in the channel policy. A field already served is skipped."""
         if actor.role != "operador":
             raise Refused("gerar um candidato pede o papel operador", "papel")
@@ -384,8 +384,9 @@ class Candidates:
                 if e.type == "conversation_started":
                     modes[cv] = e.data.get("modo", "ao_vivo")
                 pend = e.data.get("pendencia") or {}
-                if e.type == "dialogue_routed" and pend.get("tipo") == "escolha" and e.data.get("ato") == "resposta_pendente" \
-                        and any(v.get("texto") and v.get("opcao") is None for v in e.data.get("valores") or []):
+                answers = [c for c in e.data.get("comandos") or [] if c.get("ato") == "resposta_pendente"] \
+                    if e.type == "dialogue_routed" and (e.data.get("validacao") or {}).get("aceita") else []
+                if pend.get("tipo") == "escolha" and answers and e.data.get("escolha_descrita"):
                     found.setdefault((row["channel"], str(pend.get("campo"))), []).append(
                         {"conversa": cv, "evento": e.event_id, "aop": pend.get("aop")})
         served = {(o.get("canal"), o.get("campo")) for p in Proposals(self.st).list() for o in p["origens"]

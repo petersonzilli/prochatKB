@@ -1,4 +1,4 @@
-"""Station lifecycle (station §3): iniciar, demonstracao, estado, conferir."""
+"""Station lifecycle (station §3): iniciar, nova, demo, estado, conferir."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import yaml
 
 from aopkb.catalog.loader import validate
 from aopkb.core import history
@@ -23,7 +24,9 @@ FOLDERS = ("base", "skills", "evidencias", "rascunhos", "sandbox", "perfis/naveg
 
 
 def iniciar(st: Station, first_user: str | None = None, password: str | None = None, seed: Path = SEED,
-            all_roles: bool = False) -> dict[str, Any]:
+            roles: list[str] | None = None, minimal: bool = False) -> dict[str, Any]:
+    """Completes the station from the seed, keeping what exists. A minimal station gets the catalogs, sources,
+    answers, conversation policies and skills, but no drafts, regression cases or controlled-mode fixtures."""
     home = st.home
     home.mkdir(parents=True, exist_ok=True)
     for f in FOLDERS:
@@ -33,7 +36,7 @@ def iniciar(st: Station, first_user: str | None = None, password: str | None = N
     git = Git(st.base)
     if not git.exists():
         git.init()
-        for sub in ("catalogos", "fontes", "testes", "respostas", "politicas_conversa"):
+        for sub in ("catalogos", "fontes", "respostas", "politicas_conversa", *(() if minimal else ("testes",))):
             if (seed / sub).is_dir():
                 shutil.copytree(seed / sub, st.base / sub, dirs_exist_ok=True)
         (st.base / "aops").mkdir(exist_ok=True)
@@ -45,21 +48,21 @@ def iniciar(st: Station, first_user: str | None = None, password: str | None = N
     tags = st.skills.init_from_seed(seed / "skills")
     if tags:
         out["criado"].append("skills: " + ", ".join(tags))
-    for draft in sorted((seed / "rascunhos").glob("*.aop")):
+    for draft in [] if minimal else sorted((seed / "rascunhos").glob("*.aop")):
         target = st.drafts / draft.name
         if not target.exists():
             shutil.copy2(draft, target)
             out["criado"].append(f"rascunhos/{draft.name}")
-    for fixture in sorted((seed / "controlado").glob("*")):
+    for fixture in [] if minimal else sorted((seed / "controlado").glob("*")):
         target = home / "controlado" / fixture.name
         if not target.exists():
             shutil.copy2(fixture, target)
     if st.users.count() == 0:
         if not first_user or not password:
             raise AopkbError("a estação não tem usuários: informe --primeiro-usuario e a senha (AOPKB_SENHA_NOVA)")
-        roles = list(ROLES) if all_roles else ["engenharia"]
-        st.users.create(first_user, roles, password, by="estacao", must_change=False)
-        out["primeiro_usuario"] = {"usuario": first_user, "papeis": roles}
+        given = list(roles or ["engenharia"])
+        st.users.create(first_user, given, password, by="estacao", must_change=False)
+        out["primeiro_usuario"] = {"usuario": first_user, "papeis": given}
     st.log("iniciar " + ", ".join(out["criado"]))
     return out
 
@@ -90,24 +93,56 @@ def seed_order(st: Station) -> list[str]:
     return order
 
 
-def demonstracao(folder: Path, first_user: str, password: str, *, secrets_from: Station | None = None,
-                 gateway_transport: Any = None) -> dict[str, Any]:
+def _fresh(folder: Path) -> None:
     if folder.exists() and any(folder.iterdir()):
         raise AopkbError(f"a pasta precisa ser nova ou vazia: {folder}")
-    st = Station(folder, gateway_transport=gateway_transport)
-    out = iniciar(st, first_user, password, all_roles=True)
-    if secrets_from is not None and secrets_from.secrets_file.exists():
-        shutil.copy2(secrets_from.secrets_file, st.secrets_file)
-    from aopkb.studio.studio import Studio
 
-    studio = Studio(st)
-    arq = Actor("usuario", user=first_user, role="arquiteto")
-    out["publicadas"] = []
-    for stem in seed_order(st):
-        res = asyncio.run(studio.publish(stem, arq))
-        out["publicadas"].append(f"{res.blueprint.ref} {res.commit[:10]}")
-    st.close()
-    return out
+
+def nova(folder: Path, first_user: str, password: str, *, seed: Path = SEED) -> dict[str, Any]:
+    """A clean minimal station in a new or empty folder: the seed's catalogs and skills and one engineering user."""
+    _fresh(folder)
+    st = Station(folder)
+    try:
+        return iniciar(st, first_user, password, seed=seed, minimal=True)
+    finally:
+        st.close()
+
+
+def demo(folder: Path, password: str, *, publish: bool = False, secrets_from: Station | None = None, seed: Path = SEED,
+         gateway_transport: Any = None) -> dict[str, Any]:
+    """A clean station ready for the demonstrations: everything `iniciar` copies, the demo users of
+    seed/demo/usuarios.yaml with the given password, and, on request, every seed AOP published in call order."""
+    _fresh(folder)
+    users = yaml.safe_load((seed / "demo" / "usuarios.yaml").read_text(encoding="utf-8"))
+    unknown = sorted({r for u in users for r in u["papeis"]} - set(ROLES))
+    if unknown:
+        raise AopkbError(f"papéis desconhecidos em demo/usuarios.yaml: {', '.join(unknown)}")
+    st = Station(folder, gateway_transport=gateway_transport)
+    try:
+        out = iniciar(st, users[0]["usuario"], password, seed=seed, roles=users[0]["papeis"])
+        out["usuarios"] = [out.pop("primeiro_usuario")]
+        for u in users[1:]:
+            st.users.create(u["usuario"], list(u["papeis"]), password, by="estacao", must_change=False)
+            out["usuarios"].append({"usuario": u["usuario"], "papeis": list(u["papeis"])})
+        if secrets_from is not None and secrets_from.secrets_file.exists():
+            shutil.copy2(secrets_from.secrets_file, st.secrets_file)
+            out["criado"].append("segredos copiados")
+        out["publicadas"] = []
+        if publish:
+            architect = next((u["usuario"] for u in users if "arquiteto" in u["papeis"]), None)
+            if architect is None:
+                raise AopkbError("demo/usuarios.yaml não tem um arquiteto para publicar as AOPs")
+            from aopkb.studio.studio import Studio
+
+            studio = Studio(st)
+            arq = Actor("usuario", user=architect, role="arquiteto")
+            for stem in seed_order(st):
+                res = asyncio.run(studio.publish(stem, arq))
+                out["publicadas"].append(f"{res.blueprint.ref} {res.commit[:10]}")
+        st.log("demo " + ", ".join(u["usuario"] for u in out["usuarios"]))
+        return out
+    finally:
+        st.close()
 
 
 def estado(st: Station) -> dict[str, Any]:

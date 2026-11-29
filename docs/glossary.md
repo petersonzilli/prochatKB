@@ -141,7 +141,8 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Conversation** | A dialogue between a customer identity and the conversational harness, with its instances. | `CV-0001` |
 | **Turn** | One message of the customer or of the harness. | `turno` |
 | **Dialogue act** | The classification of a turn: answer to the pending question, new intent, correction, cancellation, confirmation, information request, small talk. | `ato` |
-| **Router** | The AOP that maps a turn to an eligible AOP or approved answer, with typed output. | `atendimento.roteamento/rotear` |
+| **Candidate AOPs** | The published AOPs most likely for a customer message, retrieved by the harness from their names and descriptions and sent to the router. | `aops_candidatas` |
+| **Router** | The AOP that maps a turn to an ordered sequence of typed commands, choosing among the candidate AOPs retrieved for the message. | `atendimento.roteamento/rotear` |
 | **Agenda and focus** | The conversation's set of instances; the focus stack decides which one resumes (last in, first out by default). | `agenda` |
 | **Context store** | Typed outputs of completed instances, with origin, time and validity, that later turns may reference. | `contexto` |
 | **Derivation** | Typed operation over a context entry (fraction, percentage, sum, difference) produced by Interpret and computed deterministically. | `derivacao` |
@@ -150,6 +151,7 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Attendant handoff** | Passing a question or a conversation to a human attendant. | `atendimento humano` |
 | **Channel publication** | The set of AOPs and answers a channel may use. | `canais` |
 | **Dialogue command [1d]** | A typed operation proposed for a turn and validated by the harness against an execution, pending item or eligible AOP. A turn can propose several ordered commands. | — |
+| **Task clarification [1d]** | The harness asking which task the customer means when several eligible AOPs fit a new intent, keeping the values given until the choice. | `esclarecimento` |
 | **Channel adapter [1d]** | Converts channel input into text and reports what the channel presented. A voice adapter transcribes speech and synthesizes responses. | — |
 | **Presentation [1d]** | One delivery of a response to the customer, tracked separately from its generation. A confirmation refers to a complete presentation of its material terms. | — |
 | **Admission [1d]** | Recording a run with its contract, actor, versions and inputs before any step is conducted. Recoverable by conversation, turn and command, so a repeated command never admits a second run. | `admitida` |

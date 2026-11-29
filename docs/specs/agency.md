@@ -15,7 +15,7 @@ Agency is how the system interprets, assesses, plans and diagnoses, either becau
 | Element | Content |
 |---|---|
 | Request | Operation, objective, declared inputs (typed JSON), output schema, guardrails in force, source excerpts as quoted data, prior turns of the same operation. |
-| Model | The agent resource mapped in `modelos.yaml` (Codex), one request per call; data classes checked at compile time. |
+| Model | The agent resource mapped in `modelos.yaml` (Codex or Devin), one request per call; data classes checked at compile time. |
 | Response | JSON. Validated against the output type; references to evidence must point to recorded evidence or to sources returned in the same operation. |
 | Failure | Invalid JSON, contract violation, guardrail rejection or a dangling evidence reference fails the attempt. |
 | Evidence | Instruction, data sent, raw output, validated output, agent, model, session and resource that answered, characters and tokens. |

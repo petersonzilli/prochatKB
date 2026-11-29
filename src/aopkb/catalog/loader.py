@@ -61,7 +61,7 @@ class ResourceDef:
     shared: bool = False
 
 
-AGENTS = ("codex",)  # command-line agents with a known invocation (adapters/agents.py)
+AGENTS = ("codex", "devin")  # command-line agents with a known invocation (adapters/agents.py)
 
 
 @dataclass

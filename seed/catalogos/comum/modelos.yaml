@@ -1,7 +1,7 @@
 recursos:
   modelo:
     agente: codex
-    classes: [publico, interno]
+    classes: [publico, interno, confidencial, pessoal, sigilo_bancario]
 por_integracao:
   agente.interpretar: modelo
   agente.avaliar: modelo

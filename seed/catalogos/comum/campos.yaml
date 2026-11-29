@@ -25,13 +25,18 @@ tipos:
       conclusivo: Logico
   AtoDialogo:
     enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, informacao, social]
-  Roteamento:
+  Comando:
     registro:
       ato: AtoDialogo
       aop: Texto?
-      social: MensagemSocial?
+      candidatos: Lista[Texto]?
+      alvo: Texto?
       valores: Lista[ValorExtraido]?
       referencias: Lista[Texto]?
+  Roteamento:
+    registro:
+      social: MensagemSocial?
+      comandos: Lista[Comando]
   MensagemSocial:
     enum: [saudacao, agradecimento, despedida]
   ValorExtraido:

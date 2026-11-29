@@ -36,6 +36,7 @@ class ConvState:
     code: dict[str, Any] | None = None                        # {run, call, step}: a code is expected
     said: set[tuple[str, ...]] = field(default_factory=set)   # one-time notices already given
     instances: list[str] = field(default_factory=list)        # every run the conversation started
+    clarify: dict[str, Any] | None = None                     # open clarification: of a task or of a reference
     turns: int = 0
     last_event: int = 0
 
@@ -100,6 +101,10 @@ def compute(conversation_id: str, events: list[Event]) -> ConvState:
             st.code = {k: d.get(k) for k in ("execucao", "chamada", "passo")}
         elif t == "confirmation_code_checked" and d.get("valido") or t == "confirmation_code_dropped":
             st.code = None
+        elif t == "clarification_requested":
+            st.clarify = {"tipo": "tarefa", **dict(d)}
+        elif t == "clarification_resolved":
+            st.clarify = None
         elif t == "notice_given":
             st.said.add(tuple(d.get("chave") or []))
     return st

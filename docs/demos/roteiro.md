@@ -17,15 +17,11 @@ export AOPKB_HOME=~/aopkb-demo
 ```
 
 ```bash
-export SENHA_INICIAL='inicial-2026' DEMO_SENHA='demo-2026!'
+export DEMO_SENHA='demo-2026!'
 ```
 
 ```bash
 como() { AOPKB_SENHA="$DEMO_SENHA" uv run aopkb entrar "$1" >/dev/null && echo "agora: $1"; }
-```
-
-```bash
-primeira_entrada() { AOPKB_SENHA="$SENHA_INICIAL" AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb entrar "$1"; }
 ```
 
 ```bash
@@ -53,20 +49,10 @@ Expect: `uv run simbanco no-ar` and `uv run cnpjota no-ar` both answer with thei
 ### 0.3 Station, users and secrets
 
 ```bash
-AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb iniciar --primeiro-usuario eng
+AOPKB_SENHA_NOVA="$DEMO_SENHA" uv run aopkb estacao demo "$AOPKB_HOME"
 ```
 
-```bash
-como eng
-```
-
-```bash
-for u in ana:operador gil:gerente arq:arquiteto pol:politica can:canal ate:atendente aud:auditoria; do AOPKB_SENHA_NOVA="$SENHA_INICIAL" uv run aopkb usuario criar ${u%%:*} --com-papel ${u##*:}; done
-```
-
-```bash
-for u in ana gil arq pol can ate aud; do primeira_entrada $u; done
-```
+Expect: a clean station with the seed drafts and the users `eng` (engenharia), `ana` (operador), `gil` (gerente), `arq` (arquiteto), `pol` (politica), `can` (canal), `ate` (atendente) and `aud` (auditoria), all with `$DEMO_SENHA`; nothing published. The folder must be new or empty.
 
 ```bash
 como eng && uv run aopkb segredo definir cnpjota --conta demo@cnpjota.localhost
@@ -488,11 +474,11 @@ como aud && uv run aopkb auditar --conversa CV-0001
 ```
 
 ```bash
-uv run aopkb execucao listar --json | jq -r '.[] | select(.conversa=="CV-0001") | .execucao' | xargs -n1 uv run aopkb replay --verificar
+uv run aopkb replay --conversa CV-0001 --verificar
 ```
 
-Expect: turns, routing, focus changes, derivation, goal recovery, handoff and confirmations in order; every instance replays and matches. (S1C-09)
+Expect: turns, routing, focus changes, derivation, goal recovery, handoff and confirmations in order; every command admitted at most one run, linked to the agenda; every instance replays and matches. (S1C-09, S1D-05)
 
 ## 13. Reset
 
-To run again, stop the services, remove `$AOPKB_HOME`, `~/.simbanco` and `~/.cnpjota`, and start from §0.
+To run again, stop the services, remove `$AOPKB_HOME`, `~/.simbanco` and `~/.cnpjota`, and start from §0. To rehearse only the Pix conversation (§8 onward), `uv run aopkb estacao demo <pasta> --publicar` creates the station with every seed AOP already published: point `AOPKB_HOME` at it, start simbanco and set its clock as in §7.

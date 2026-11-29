@@ -5,7 +5,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 ## 1. Conventions
 
 - The command is `aopkb`. Commands and options are Portuguese without accents.
-- Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `entrar`, `sair`, `estacao restaurar`, `usuario recuperar` and auditing an archived station.
+- Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `estacao nova`, `estacao demo` (without `--copiar-segredos`), `entrar`, `sair`, `estacao restaurar`, `usuario recuperar` and auditing an archived station.
 - `--papel` chooses the active role from the user's grants. With a single eligible role it is optional. A role the user lacks is refused with exit `3`.
 - From phase 2, `--dominio` chooses the active domain. In `aop rascunhar`, the same option also names the domain that will own the draft. For domain-scoped commands, the CLI checks that the role is granted in that domain and records the domain and role in the trail.
 - Passwords are read without echo or from the `AOPKB_*` variables; no password ever appears in output.
@@ -21,7 +21,8 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | Command | Does |
 |---|---|
 | `aopkb iniciar [--primeiro-usuario <u>]` | Creates the station from the seed ([station.md](station.md) §3). |
-| `aopkb demonstracao <pasta> [--primeiro-usuario <u>] [--copiar-segredos]` | Creates a clean demonstration station with the seed AOPs published. |
+| `aopkb estacao nova <pasta> [--primeiro-usuario <u>]` | Creates a clean minimal station ([station.md](station.md) §3). |
+| `aopkb estacao demo <pasta> [--publicar] [--copiar-segredos]` | Creates a clean station ready for the demonstrations, with the roteiro's users and, with `--publicar`, every seed AOP published. |
 | `aopkb estado` | Station summary: published AOPs, pending items by role, open proposals and change requests, conversations with an attendant, backups. |
 | `aopkb estacao conferir` | Checks what the station needs. |
 | `aopkb estacao backup --destino <pasta> [--sem-segredos]` | Backup. `operador` or `engenharia`. |
@@ -144,6 +145,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 | `aopkb auditar --conversa <CV>` | A conversation's events and instances. |
 | `aopkb replay <run> [--acompanhar]` | Replays and compares step by step. |
 | `aopkb replay <run> --verificar` | Replays everything; exits with an error on divergence. |
+| `aopkb replay --conversa <CV> [--verificar]` [1d] | Reconstructs a conversation (trail §9.6): turn order, accepted commands, admissions linked to the agenda, one run per command, and the replay of every linked run. |
 
 Audit commands read only the trail and evidence and work without `base/`. A run in an earlier format is audited with the code of its time ([station.md](station.md) §5).
 

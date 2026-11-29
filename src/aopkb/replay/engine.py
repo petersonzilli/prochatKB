@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from aopkb.core import jsonutil
+from aopkb.core import history, jsonutil
 from aopkb.core.contracts import Contracts
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest, Functions, Observation, Revision, StepObserver
@@ -249,8 +249,9 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
                   decider=ReplayDecider(events), observer=observer, poll_interval=0, agency=ReplayAgency(events))
     root = next(e for e in events if e.type == "call_started" and not e.data.get("parent_call"))
     input_meta = {k: v["m"] for k, v in root.data["inputs"].items()}
+    admitted_only = history.run_state(events) == "admitida"   # never conducted: replay admits and stops
     try:
-        await ex.start(aop=started.data["aop"], version=started.data["version"], inputs=started.data["inputs"],
+        await (ex.admit_only if admitted_only else ex.start)(aop=started.data["aop"], version=started.data["version"], inputs=started.data["inputs"],
                        actor=Actor.from_obj(started.actor) or Actor("executor"), channel=started.data.get("channel", "processo"),
                        data_mode=started.data.get("data_mode", "controlado"), supervision=started.data.get("supervision", "excecao"),
                        resolutions=started.data.get("resolutions"), test=bool(started.data.get("test")),
