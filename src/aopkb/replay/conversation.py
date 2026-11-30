@@ -9,6 +9,7 @@ from typing import Any
 
 from aopkb.core.events import Event
 from aopkb.core.ports import Functions
+from aopkb.core.presentations import presentations
 from aopkb.trail.store import Trail
 
 from .engine import ReplayResult, replay
@@ -44,40 +45,16 @@ def _command_ids(events: list[Event]) -> tuple[dict[int, list[str]], list[str]]:
 
 
 def _presentations(trail: Trail, conversation_id: str, events: list[Event]) -> list[str]:
-    queued: dict[str, Event] = {}
-    open_ids: set[str] = set()
-    closed: set[str] = set()
-    delivered: dict[str, dict[str, Any]] = {}
-    problems: list[str] = []
-    for event in events:
-        data = event.data
-        if event.type == "turn_rendered" and data.get("apresentar"):
-            queued[f"P-{event.event_id}"] = event
-        elif event.type in ("presentation_started", "presentation_delivered", "presentation_interrupted"):
-            identity = data["id"]
-            if identity not in queued or identity in closed:
-                problems.append(f"apresentação fora de ordem: {identity}")
-                continue
-            if event.type == "presentation_started":
-                if identity in open_ids:
-                    problems.append(f"apresentação iniciada duas vezes: {identity}")
-                open_ids.add(identity)
-                continue
-            if identity not in open_ids and not data.get("descartada"):
-                problems.append(f"apresentação encerrada sem início: {identity}")
-            if event.type == "presentation_delivered":
-                if data.get("texto_entregue") != queued[identity].data["texto"]:
-                    problems.append(f"apresentação completa com texto diferente: {identity}")
-                delivered[identity] = dict(data.get("confirmacao") or {})
-            open_ids.discard(identity)
-            closed.add(identity)
+    state = presentations(events)
     receipts = trail.events_where("conversation_id=? AND type='presentation_receipt'", (conversation_id,))
     for receipt in receipts:
         identity = receipt.data["id"]
-        target = delivered.get(identity, {})
-        if target.get("execucao") != receipt.run_id or target.get("aberto") != receipt.data.get("aberto"):
-            problems.append(f"recibo da confirmação sem entrega completa: {identity}")
-    return problems
+        delivery = state.delivered.get(identity)
+        target = (delivery.data.get("confirmacao") or {}) if delivery is not None else {}
+        if (delivery is None or (receipt.event_id or 0) <= (delivery.event_id or 0)
+                or target.get("execucao") != receipt.run_id or target.get("aberto") != receipt.data.get("aberto")):
+            state.problems.append(f"recibo da confirmação sem entrega completa: {identity}")
+    return state.problems
 
 
 async def verify_conversation(trail: Trail, conversation_id: str, functions: Functions) -> ConversationCheck:

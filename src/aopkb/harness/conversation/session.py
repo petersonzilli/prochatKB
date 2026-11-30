@@ -1,0 +1,84 @@
+"""Coordinate turns, presentation and progress for a channel session."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import suppress
+from pathlib import Path
+
+from .engine import ConversationalHarness
+from .presentation import ChannelInput, Player, PresentationStream
+
+
+async def file_inputs(path: Path) -> AsyncGenerator[ChannelInput]:
+    """A turn per line, with pause markers for progress or the attendant."""
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        text = raw.strip()
+        if not text or text in ("—", "-", "–", "..."):
+            yield ChannelInput("wait")
+        else:
+            yield ChannelInput("onset")
+            yield ChannelInput("final", text)
+
+
+class ConversationSession:
+    def __init__(self, harness: ConversationalHarness, cv: str, play: Player) -> None:
+        self.harness, self.cv = harness, cv
+        self.stream = PresentationStream(harness, cv, play, channel=harness.state(cv).channel)
+
+    async def refresh(self) -> bool:
+        """Render progress or a new attendant response if there is work to collect."""
+        if self.harness.has_background(self.cv):
+            await self.harness.background(self.cv)
+        elif self.harness.waiting_attendant(self.cv):
+            await self.harness.pump(self.cv)
+        else:
+            return False
+        return True
+
+    async def flush(self) -> None:
+        self.stream.start_output()
+        if self.stream.pending is not None:
+            await self.stream.pending
+
+    async def settle(self) -> None:
+        deadline = time.monotonic() + 900
+        while time.monotonic() < deadline:
+            await self.flush()
+            if not await self.refresh():
+                return
+            await asyncio.sleep(0.3)
+
+    async def updates(self) -> None:
+        while True:
+            await asyncio.sleep(0.15)
+            await self.refresh()
+            self.stream.start_output()
+
+    async def run(
+        self, inputs: AsyncIterator[ChannelInput], *, scripted: bool = False, resume: bool = False
+    ) -> None:
+        if resume:
+            await self.harness.pump(self.cv)
+            self.stream.start_output()
+        watcher = None if scripted else asyncio.create_task(self.updates())
+        try:
+            async for value in inputs:
+                if value.kind == "wait":
+                    await self.settle()
+                    continue
+                if scripted and value.kind == "onset":
+                    await self.flush()
+                await self.stream.input(value)
+            if scripted:
+                await self.settle()
+        finally:
+            try:
+                if watcher is not None:
+                    watcher.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await watcher
+            finally:
+                await self.stream.interrupt()

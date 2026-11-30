@@ -142,7 +142,7 @@ def test_s1d_14_another_conversations_code_does_not_authorize_a_pix(st: Any) -> 
     assert len(gw.state()["transferencias"]) == 1
 
 
-def test_s1d_15_restarted_operator_sees_current_terms_and_confirms_again(st: Any) -> None:
+def test_s1d_15_restarted_operator_sees_current_terms_and_confirms_again(st: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     who = actor("ana")
     gw = _controlado(st)
     gw.set_clock("2026-12-02T10:00:00-03:00")
@@ -154,6 +154,25 @@ def test_s1d_15_restarted_operator_sees_current_terms_and_confirms_again(st: Any
     opening = next(e for e in st.trail.events(initial.run_id) if e.type == "confirmation_requested")
     assert Decimal(str(opening.data["show"]["cotacao_pix.total"])) == 110
     gw.set_switch("cotacao:muda", True)
+
+    class Interrupted(Exception):
+        pass
+
+    original = Executor.step_event
+
+    def stop_after_invalidation(self: Executor, kind: str, *args: Any, **kwargs: Any) -> Any:
+        event = original(self, kind, *args, **kwargs)
+        if kind == "confirmation_invalidated":
+            raise Interrupted
+        return event
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Executor, "step_event", stop_after_invalidation)
+        with pytest.raises(Interrupted):
+            run(h.conduct(initial.run_id))
+    receipts = st.trail.events(initial.run_id)
+    assert receipts[-1].type == "confirmation_invalidated"
+    assert len([e for e in receipts if e.type == "confirmation_requested"]) == 1
     reopened_station = open_station(st.home)
     try:
         other = harness(reopened_station)
@@ -191,6 +210,37 @@ def test_s1d_15_consent_is_reopened_when_quote_changes_at_the_write(st: Any, mon
     run(conv.turn(cv, gw.last_code("C-1001")))
     assert len(gw.state()["transferencias"]) == 1
     assert _verify(st, cv).matches
+
+
+def test_process_pix_reconciles_a_lost_debit_after_restart_and_expiry(st: Any) -> None:
+    who = actor("ana")
+    gw = _controlado(st)
+    gw.set_clock("2026-12-02T10:00:00-03:00")
+    h = harness(st)
+    accounts = run(h.candidates("contas.listar_contas", {"cliente_id": "C-1001"}, who, "controlado"))
+    inputs = {"cliente_id": "C-1001", "conta_origem": next(a for a in accounts if a["id"] == "CD-8765"),
+              "destinatario_informado": "Thiago Moreira", "valor": "100.00"}
+    initial = run(h.start(PIX, None, inputs, who))
+    item = initial.pending[0]
+    h.confirm(initial.run_id, item.call_id, who, opening=item.data["aberto"])
+    gw.set_switch("resposta:pix.efetivar", True)
+    waiting = run(h.conduct(initial.run_id))
+    assert waiting.state == "aguardando"
+    assert waiting.pending[0].state == "aguardando_retomada"
+    gw.set_switch("resposta:pix.efetivar", False)
+    gw.set_clock("2026-12-02T10:03:00-03:00")
+    restarted = open_station(st.home)
+    try:
+        resumed = harness(restarted)
+        resumed.retry(initial.run_id, None, who)
+        result = run(resumed.conduct(initial.run_id))
+        assert (result.state, result.outcome) == ("concluida", "concluido")
+        starts = [e for e in restarted.trail.events(initial.run_id)
+                  if e.type == "attempt_started" and e.data["integration"] == "pix.efetivar"]
+        assert len({event.data["key"] for event in starts}) == 1
+        assert len(gw.state()["transferencias"]) == 1
+    finally:
+        restarted.close()
 
 
 def test_s1d_15_resume_between_quote_and_presentation_reads_current_terms(st: Any, monkeypatch: Any) -> None:

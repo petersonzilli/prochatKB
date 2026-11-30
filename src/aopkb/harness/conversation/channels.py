@@ -8,7 +8,7 @@ import tempfile
 import time
 import wave
 from array import array
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import suppress
 from pathlib import Path
 
@@ -31,7 +31,7 @@ class TextChannel:
         finally:
             self.write("\n")
 
-    async def inputs(self) -> AsyncIterator[ChannelInput]:
+    async def inputs(self) -> AsyncGenerator[ChannelInput]:
         while line := await asyncio.to_thread(sys.stdin.readline):
             yield ChannelInput("onset")
             yield ChannelInput("final", line.strip())
@@ -89,7 +89,7 @@ class MacVoice:
                 await _stop(process)
             return output.with_suffix(".txt").read_text().strip()
 
-    async def inputs(self) -> AsyncIterator[ChannelInput]:
+    async def inputs(self) -> AsyncGenerator[ChannelInput]:
         process = await asyncio.create_subprocess_exec(
             "ffmpeg", "-loglevel", "error", "-f", "avfoundation", "-i", self.microphone,
             "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1", stdout=asyncio.subprocess.PIPE,

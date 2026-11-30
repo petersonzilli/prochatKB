@@ -14,16 +14,17 @@ from aopkb.core import history, jsonutil
 from aopkb.core.contracts import Contracts
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest, Functions, Observation, Revision, StepObserver
+from aopkb.core.presentations import RECEIPT_EVENTS
 from aopkb.executor.engine import Decider, Executor
 from aopkb.trail.store import Trail
 
-OPENINGS = ("interrupt_opened", "confirmation_requested", "step_paused", "assistance_requested", "gate_opened",
+OPENINGS = ("interrupt_opened", history.CONFIRMATION_REQUEST, "step_paused", "assistance_requested", "gate_opened",
             "authorization_requested")
 ACTS = ("answer_submitted", "confirmation_given", "confirmation_refused", "retry_requested", "assistance_finished",
         "gate_released", "authorization_granted", "authorization_refused", "plan_revision_requested",
         "gap_diagnosis_requested", "run_abandoned")
 # acts answered by an opening event recorded at another address (the authorization request at the splice point)
-PRESEED = ("local_adjustment", "supervision_changed", "presentation_required", "presentation_receipt")
+PRESEED = ("local_adjustment", "supervision_changed", *RECEIPT_EVENTS)
 
 
 @dataclass
@@ -49,7 +50,7 @@ class ReplayResult:
     @property
     def matches(self) -> bool:
         return self.error is None and not any(s.status == "diverge" for s in self.steps) and (
-            self.outcome_recorded == self.outcome_replayed)
+            self.outcome_recorded == self.outcome_replayed and self.state_recorded == self.state_replayed)
 
     def counts(self) -> dict[str, int]:
         out: dict[str, int] = defaultdict(int)
@@ -358,9 +359,9 @@ def compare(original: list[Event], replayed: list[Event], result: ReplayResult) 
                                             "passo concluído no replay que a trilha não tem"))
     def priced_confirmations(evs: list[Event]) -> dict[tuple[Any, ...], list[str]]:
         confirmations: dict[tuple[Any, ...], list[str]] = defaultdict(list)
-        quoted = {e.address for e in evs if e.type == "confirmation_requested" and e.data.get("quotes")}
+        quoted = {e.address for e in evs if e.type == history.CONFIRMATION_REQUEST and e.data.get("quotes")}
         for e in evs:
-            if e.address in quoted and e.type in ("confirmation_requested", "confirmation_invalidated", "confirmation_closed"):
+            if e.address in quoted and e.type in history.CONFIRMATION_EVENTS:
                 facts = {k: e.data[k] for k in ("aberto", "show", "quotes", "fields", "available", "result") if k in e.data}
                 confirmations[e.address].append(jsonutil.normalized([e.type, facts]))
         return confirmations
@@ -375,12 +376,14 @@ def compare(original: list[Event], replayed: list[Event], result: ReplayResult) 
     for cid, outcome in ocf.items():
         if rcf.get(cid) != outcome:
             result.steps.append(StepCompare(cid or "", "", "", None, "diverge", f"fim da chamada: {outcome} ≠ {rcf.get(cid)}"))
-    from aopkb.core.history import run_state
-    result.state_recorded, result.state_replayed = run_state(original), run_state(replayed)
+    result.state_recorded, result.state_replayed = history.run_state(original), history.run_state(replayed)
     ofin = [e for e in original if e.type == "run_finished"]
     rfin = [e for e in replayed if e.type == "run_finished"]
     result.outcome_recorded = ofin[-1].data.get("outcome") if ofin else None
     result.outcome_replayed = rfin[-1].data.get("outcome") if rfin else None
+    if result.state_recorded != result.state_replayed:
+        result.steps.append(StepCompare("", "", "", None, "diverge",
+                                        f"estado da execução: {result.state_recorded} ≠ {result.state_replayed}"))
 
 
 def _flow_outcome(e: Event) -> Any:

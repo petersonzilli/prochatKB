@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
+from typer.testing import CliRunner
 
+from aopkb.cli.app import app
 from aopkb.harness.conversation import ConversationalHarness
 from aopkb.harness.conversation.presentation import ChannelInput, Position, PresentationStream
 from aopkb.replay.conversation import verify_conversation
@@ -139,4 +142,48 @@ def test_s1d_23_long_task_records_intervals_per_channel(st: Any, channel: str) -
     measured = {e.data["medida"] for e in conv.events(cv)
                 if e.type == "channel_measurement" and e.data["canal"] == channel}
     assert {"primeira_resposta", "intervalo_atualizacoes"} <= measured
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+@pytest.mark.parametrize("mode", ["turnos", "terminal", "voz"])
+def test_cli_session_reaches_the_same_pending_confirmation(
+    st: Any, cli: CliRunner, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    spoken: list[str] = []
+    conv, cv = setup(st, "voz" if mode == "voz" else "chat")
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    args = ["conversa", "continuar", cv]
+    stdin = f"{REQUEST}\n{ACCOUNT}\n/sair\n"
+    if mode == "turnos":
+        path = tmp_path / "turnos.txt"
+        path.write_text(f"{REQUEST}\n—\n{ACCOUNT}\n")
+        args += ["--turnos", str(path)]
+    elif mode == "voz":
+        class Voice:
+            def __init__(self, model: Path, microphone: str) -> None:
+                pass
+
+            async def play(self, text: str, mark: Callable[[Position], None]) -> None:
+                spoken.append(text)
+                mark(0.25)
+
+            async def inputs(self) -> AsyncIterator[ChannelInput]:
+                for text in (REQUEST, ACCOUNT):
+                    yield ChannelInput("onset")
+                    yield ChannelInput("final", text)
+                    await asyncio.sleep(0)
+
+        model = tmp_path / "model.bin"
+        model.touch()
+        monkeypatch.setenv("AOPKB_WHISPER_MODEL", str(model))
+        monkeypatch.setattr("aopkb.harness.conversation.channels.MacVoice", Voice)
+    result = cli.invoke(app, args, input=stdin)
+    assert result.exit_code == 0, result.output
+    assert conv.state(cv).turns == 2
+    assert conv.pending(conv.state(cv)).kind == "confirmacao"
+    if mode == "turnos":
+        assert "banco> Confirma um Pix de R$ 100" in result.output
+    elif mode == "voz":
+        assert any(text.startswith("Confirma um Pix de R$ 100") for text in spoken)
     assert run(verify_conversation(st.trail, cv, st.functions)).matches

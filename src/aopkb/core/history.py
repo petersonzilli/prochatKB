@@ -3,6 +3,7 @@ state and pending items with who must act."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -18,6 +19,32 @@ WAIT_STATES = {
     "pause": "aguardando_retomada",
     "authorize": "aguardando_autorizacao",
 }
+
+CONFIRMATION_REQUEST = "confirmation_requested"
+CONFIRMATION_INVALIDATION = "confirmation_invalidated"
+CONFIRMATION_CLOSE = "confirmation_closed"
+CONFIRMATION_EVENTS = (CONFIRMATION_REQUEST, CONFIRMATION_INVALIDATION, CONFIRMATION_CLOSE)
+
+
+@dataclass
+class Confirmation:
+    opening: Event | None = None
+    invalidated: Event | None = None
+    closed: Event | None = None
+
+
+def confirmation(events: Iterable[Event]) -> Confirmation:
+    """Fold the confirmation events at one address in trail order."""
+    state = Confirmation()
+    for e in events:
+        if e.type == CONFIRMATION_REQUEST:
+            state = Confirmation(opening=e)
+        elif e.type == CONFIRMATION_INVALIDATION and state.opening is not None:
+            state.invalidated = e
+            state.closed = None
+        elif e.type == CONFIRMATION_CLOSE and state.opening is not None and state.invalidated is None:
+            state.closed = e
+    return state
 
 
 @dataclass
@@ -37,8 +64,8 @@ class Pending:
 def _closes(open_type: str) -> tuple[str, ...]:
     return {
         "interrupt_opened": ("answer_accepted", "interrupt_expired", "item_superseded"),
-        "confirmation_requested": ("confirmation_accepted", "confirmation_closed", "confirmation_expired",
-                                   "confirmation_invalidated"),
+        CONFIRMATION_REQUEST: ("confirmation_accepted", CONFIRMATION_CLOSE, "confirmation_expired",
+                               CONFIRMATION_INVALIDATION),
         "gate_opened": ("gate_released",),
         "assistance_requested": ("assistance_finished",),
         "step_paused": ("retry_requested", "item_superseded"),
@@ -46,7 +73,7 @@ def _closes(open_type: str) -> tuple[str, ...]:
     }[open_type]
 
 
-_KIND = {"interrupt_opened": "interrupt", "confirmation_requested": "confirm", "gate_opened": "gate",
+_KIND = {"interrupt_opened": "interrupt", CONFIRMATION_REQUEST: "confirm", "gate_opened": "gate",
          "assistance_requested": "assist", "step_paused": "pause", "authorization_requested": "authorize"}
 
 

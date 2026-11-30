@@ -155,7 +155,7 @@ Replay reapplies an execution's logic over what was recorded (AUD-04).
    - catalog contracts come from the snapshot recorded at `run_started`;
    - deadlines expire when they expired in the trail; replay reads no clock.
 2. Local functions, conditions, choices, derivations and classifications are **recomputed**.
-3. At each step, replay compares recomputed and recorded: written fields, partial marks, branch or case, classification and outcome; at the end, the end of each call and of the run.
+3. At each step, replay compares written fields, partial marks, branching, classification and outcome against the record. It also compares each call's outcome and the run's final state and outcome.
 4. A replayed call matches the recorded call in the same place: same parent, step, iteration and item position.
 5. A run still waiting can be replayed: replay stops at the same point and shows the open step as `em_aberto`.
 

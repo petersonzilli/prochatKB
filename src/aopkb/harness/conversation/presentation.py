@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from aopkb.core.events import Event
+from aopkb.core.presentations import presentation_id, presentations
 
 Position = int | float | None
 Player = Callable[[str, Callable[[Position], None]], Awaitable[None]]
@@ -16,7 +17,7 @@ Player = Callable[[str, Callable[[Position], None]], Awaitable[None]]
 
 @dataclass(frozen=True)
 class ChannelInput:
-    kind: str                     # onset, interim, final, eof
+    kind: str                     # onset, interim, final, wait
     text: str = ""
 
 
@@ -31,12 +32,9 @@ class PresentationStream:
         self.receiving = False
         self.harness.attach_presentations(cv)
         # A process that stopped without a receipt cannot establish what reached the customer.
-        events = harness.events(cv)
-        closed = {e.data["id"] for e in events if e.type in ("presentation_delivered", "presentation_interrupted")}
-        started = {e.data["id"] for e in events if e.type == "presentation_started"}
-        for e in events:
-            if e.type == "turn_rendered" and e.data.get("apresentar") and f"P-{e.event_id}" not in closed:
-                self.close(e, "presentation_interrupted", None, discarded=f"P-{e.event_id}" not in started)
+        state = presentations(harness.events(cv))
+        for e in state.pending():
+            self.close(e, "presentation_interrupted", None, discarded=presentation_id(e) not in state.started)
 
     def metric(self, name: str, seconds: float) -> None:
         self.harness.emit(self.cv, "channel_measurement", {
@@ -44,15 +42,12 @@ class PresentationStream:
         })
 
     def available(self) -> list[Event]:
-        events = self.harness.events(self.cv)
-        closed = {e.data["id"] for e in events if e.type in ("presentation_delivered", "presentation_interrupted")}
-        return [e for e in events if e.type == "turn_rendered" and e.data.get("apresentar")
-                and f"P-{e.event_id}" not in closed]
+        return presentations(self.harness.events(self.cv)).pending()
 
     def close(self, e: Event, kind: str, position: Position, *, discarded: bool = False) -> None:
         target = e.data.get("confirmacao") or {}
         text = e.data["texto"]
-        data = {"id": f"P-{e.event_id}", "canal": self.channel, "parte": position if position is not None else "desconhecido",
+        data = {"id": presentation_id(e), "canal": self.channel, "parte": position if position is not None else "desconhecido",
                 "descartada": discarded, "confirmacao": target}
         if kind == "presentation_delivered":
             data["texto_entregue"] = text
@@ -66,7 +61,7 @@ class PresentationStream:
     async def drain(self) -> None:
         for event in self.available():
             text = event.data["texto"]
-            presentation = f"P-{event.event_id}"
+            presentation = presentation_id(event)
             position: Position = None
 
             def update(value: Position) -> None:

@@ -6,8 +6,8 @@ from __future__ import annotations
 import asyncio
 import os
 import statistics
-import time
-from contextlib import suppress
+from collections.abc import AsyncIterator
+from contextlib import aclosing
 from pathlib import Path
 from typing import Any
 
@@ -18,7 +18,6 @@ from .common import USAGE, ctx, fail, guard, out_json, show_time
 PAPEL = typer.Option(None, "--papel", help="Papel ativo entre os papéis do usuário.")
 JSON = typer.Option(False, "--json", help="Saída em JSON.")
 SEE_ALL = ("operador", "atendente", "auditoria", "canal", "politica")
-WAIT_MARKS = ("—", "-", "–", "...")
 
 
 def _conv(c: Any) -> Any:
@@ -38,10 +37,12 @@ def _mask(value: Any) -> Any:
 
 async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool) -> None:
     from aopkb.harness.conversation.channels import MacVoice, TextChannel
-    from aopkb.harness.conversation.presentation import ChannelInput, PresentationStream
+    from aopkb.harness.conversation.presentation import ChannelInput
+    from aopkb.harness.conversation.session import ConversationSession, file_inputs
 
-    channel_name = conv.state(cv).channel
-    pace = conv.policies(conv.state(cv)).get("apresentacao", "segundos_por_palavra", 0.035)
+    current = conv.state(cv)
+    channel_name = current.channel
+    pace = conv.policies(current).get("apresentacao", "segundos_por_palavra", 0.035)
     channel: MacVoice | TextChannel
     if turnos is None and channel_name == "voz":
         model = Path(os.environ.get("AOPKB_WHISPER_MODEL") or c.st.home / "cache" / "whisper" / "ggml-base.bin")
@@ -50,65 +51,28 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
         channel = MacVoice(model, microphone=os.environ.get("AOPKB_MICROFONE", ":0"))
     else:
         channel = TextChannel(float(pace) if turnos is None else 0.0, lambda text: typer.echo(text, nl=False))
-    stream = PresentationStream(conv, cv, channel.play, channel=channel_name)
+    session = ConversationSession(conv, cv, channel.play)
+    scripted = turnos is not None
 
-    async def settle() -> None:
-        deadline = time.monotonic() + 900
-        while time.monotonic() < deadline:
-            stream.start_output()
-            if stream.pending:
-                await stream.pending
-            if conv.has_background(cv):
-                await conv.background(cv)
-            elif conv.waiting_attendant(cv):
-                await conv.pump(cv)
-            else:
-                return
-            await asyncio.sleep(0.3)
+    async def turns(source: AsyncIterator[ChannelInput]) -> AsyncIterator[ChannelInput]:
+        async for item in source:
+            if item.kind == "final":
+                if scripted:
+                    text = item.text
+                    typer.echo(f"cliente> {'[código de confirmação]' if len(text) == 6 and text.isdigit() else text}")
+                elif item.text in ("/encerrar", "/sair"):
+                    if item.text == "/encerrar":
+                        conv.end(cv, c.actor)
+                        typer.echo(f"{cv} encerrada")
+                    return
+            yield item
 
-    if pump_first:
-        await conv.pump(cv)
-        stream.start_output()
-    if turnos is not None:
-        for raw in turnos.read_text(encoding="utf-8").splitlines():
-            text = raw.strip()
-            if text in WAIT_MARKS or not text:
-                await settle()
-                continue
-            stream.start_output()
-            if stream.pending:
-                await stream.pending
-            typer.echo(f"cliente> {'[código de confirmação]' if len(text) == 6 and text.isdigit() else text}")
-            await stream.input(ChannelInput("onset"))
-            await stream.input(ChannelInput("final", text))
-        await settle()
-        return
-
-    async def updates() -> None:
-        while True:
-            await asyncio.sleep(0.15)
-            if conv.has_background(cv):
-                await conv.background(cv)
-            elif conv.waiting_attendant(cv):
-                await conv.pump(cv)
-            stream.start_output()
-
-    typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"
-               else "Microfone ativo. Use Ctrl-C para deixar a conversa aberta.")
-    watcher = asyncio.create_task(updates())
-    try:
-        async for value in channel.inputs():
-            if value.kind == "final" and value.text in ("/encerrar", "/sair"):
-                if value.text == "/encerrar":
-                    conv.end(cv, c.actor)
-                    typer.echo(f"{cv} encerrada")
-                break
-            await stream.input(value)
-    finally:
-        watcher.cancel()
-        with suppress(asyncio.CancelledError):
-            await watcher
-        await stream.interrupt()
+    if not scripted:
+        typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"
+                   else "Microfone ativo. Use Ctrl-C para deixar a conversa aberta.")
+    source = file_inputs(turnos) if turnos is not None else channel.inputs()
+    async with aclosing(source):
+        await session.run(turns(source), scripted=scripted, resume=pump_first)
 
 
 def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool = False) -> None:

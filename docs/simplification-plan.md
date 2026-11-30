@@ -45,6 +45,8 @@ The [implementation and verification record](#6-artifacts-shared-reads-and-bank-
 
 **Acceptance.** The execution and conversation replays agree with the baseline. Only a current, completely delivered confirmation can authorize its effect. Restart and lost-response cases produce the same outcomes and recorded effects in both harnesses.
 
+The [verification record](#7-confirmation-replay-and-channel-sessions) covers the replay and the two recovery boundaries.
+
 ### 4. Simplify publication and compiler boundaries
 
 - Move catalog publication orchestration from the CLI into the Studio. Reuse the description and ordering of changes between proposal validation and publication. Keep ownership, approvals, authorship per artifact, regression, homologation and recovery from partial publication.
@@ -115,3 +117,13 @@ The conversation, CLI and knowledge adapter use the same reader for approved ans
 The controlled gateway and Simbanco each own their clock, state and final debit check under [architecture rule R12](architecture.md#4-dependency-rules). They share the banking examples through tests. The tests compare the fee and total, the available balance after retrying a lost response, the night-limit reset at 06:00, refusal of superseded or expired quotes, the statement period across a year boundary and the authorized charge history. The controlled clock stays fixed and Simbanco's adjusted clock advances with elapsed time. Each backend still applies its own failure switches and idempotency records. [Bank parity tests](../tests/test_bank_parity.py)
 
 **Validation.** `uv run pytest` passed all 177 tests in 174.01 seconds, including fresh-station publication, replay and the 114-command inventory. A separate fresh station returned the pinned answer and policy listing through the CLI and ran `respostas.candidatas` and `respostas.orientar_cancelamento` in `ao_vivo` mode. Regeneration in a temporary directory reproduced all 14 derived files byte for byte. The project-wide mypy result remains 99 errors in 26 source files.
+
+## 7. Confirmation, replay and channel sessions
+
+The executor reads each confirmation's opening, invalidation and closure at its step address. After restart it uses the replacement recorded with the invalidation. The conversation and executor read the latest delivery receipt for the current opening. The executor checks the receipt as of the recorded act. Replay uses the same presentation events to check delivery order, text and the confirmation linked to the receipt. Run replay reports a divergence when the final state differs, alongside its existing outcome and step comparisons. [Confirmation history](../src/aopkb/core/history.py) · [Presentation history](../src/aopkb/core/presentations.py) · [Replay comparison](../src/aopkb/replay/engine.py)
+
+Interactive text, turn files and voice use one session to resume the conversation, collect progress and attendant responses, and manage output. The channel adapters supply input and playback. Acceptance scenarios exercise interruptions in text and simulated voice, lost delivery on restart, a superseded code, changed and expired quotes, and both harnesses recovering one debit after a lost response by its original key. [Session](../src/aopkb/harness/conversation/session.py) · [Confirmation tests](../tests/acceptance/test_fase_1d_termos.py) · [Presentation tests](../tests/acceptance/test_fase_1d_presentations.py)
+
+In separate temporary stations, the CLI completed a turn-file session, resumed from terminal input and verified the conversation's replay. In `ao_vivo` mode, Codex routed a social turn and the CLI recorded its complete delivery. A separate Simbanco process changed the fee on a procedural Pix. The executor opened a new confirmation, and one simulated debit posted after the fresh act. Both live replays matched. Local macOS synthesis and playback worked with `say` and `afplay`. The delivery 5 headset walkthrough with microphone input is deferred to a later iteration.
+
+`uv run pytest` passed all 183 tests in 186.08 seconds. The 114-command inventory matched and the project-wide mypy result was 99 errors in 26 source files, as in the preceding stage.

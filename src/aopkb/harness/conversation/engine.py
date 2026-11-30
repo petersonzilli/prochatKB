@@ -20,6 +20,7 @@ from aopkb.core.durations import to_seconds
 from aopkb.core.errors import AopkbError, ContractError, Refused
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest
+from aopkb.core.presentations import PRESENTATION_ENDS, confirmation_delivery, presentation_id
 from aopkb.core.types import validate
 from aopkb.harness.process import ProcessHarness
 from aopkb.knowledge.answers import Answers
@@ -486,16 +487,12 @@ class ConversationalHarness:
     def presentations_managed(self, cv: str) -> bool:
         return any(e.type == "presentation_mode" for e in self.events(cv))
 
-    def presentation_receipt(self, cv: str, pending: Pend) -> str | None:
-        for e in reversed(self.events(cv)):
-            target = e.data.get("confirmacao") or {}
-            if (e.type == "turn_rendered" and e.data.get("apresentar") and target.get("execucao") == pending.run
-                    and target.get("aberto") == pending.data.get("aberto")):
-                presentation = f"P-{e.event_id}"
-                delivered = any(item.type == "presentation_delivered" and item.data["id"] == presentation
-                                for item in self.events(cv))
-                return presentation if delivered else None
-        return None
+    def presentation_receipt(self, pending: Pend) -> str | None:
+        opening = pending.data.get("aberto")
+        if not pending.run or not opening:
+            return None
+        receipt, _ = confirmation_delivery(self.st.trail.events(pending.run), opening)
+        return receipt
 
     def speak(self, cv: str, out: list[Say]) -> list[str]:
         texts: list[str] = []
@@ -511,7 +508,7 @@ class ConversationalHarness:
             target = s.extra.get("confirmacao")
             if managed and target and target.get("aberto"):
                 self.st.trail.append(Event("presentation_required", run_id=target["execucao"], conversation_id=cv,
-                                            data={"id": f"P-{rendered.event_id}", "aberto": target["aberto"]}))
+                                            data={"id": presentation_id(rendered), "aberto": target["aberto"]}))
             texts.append(text)
         return texts
 
@@ -636,7 +633,7 @@ class ConversationalHarness:
         pending_view = self.router_view(cs, pend)
         if self.presentations_managed(cv):
             last = next((event for event in reversed(self.events(cv))
-                         if event.type in ("presentation_delivered", "presentation_interrupted")
+                         if event.type in PRESENTATION_ENDS
                          and not event.data.get("descartada")), None)
             if last is not None:
                 pending_view["ultima_apresentacao"] = {"estado": last.type, "parte": last.data.get("parte"),
@@ -1190,7 +1187,7 @@ class ConversationalHarness:
             return []
         if not await self.confirmation_current(cv, pend):
             return []
-        presentation = self.presentation_receipt(cv, pend)
+        presentation = self.presentation_receipt(pend)
         if self.presentations_managed(cv) and not presentation:
             self.emit(cv, "confirmation_ignored", {"motivo": "apresentação incompleta"})
             return []
@@ -1248,7 +1245,7 @@ class ConversationalHarness:
             if current_code.get("desafio") == challenge:
                 self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": opening})
             return []
-        if self.presentations_managed(cv) and presentation != self.presentation_receipt(cv, pend):
+        if self.presentations_managed(cv) and (not presentation or presentation != self.presentation_receipt(pend)):
             self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": opening})
             return []
         obs = await self.invoke(cs, "canal.verificar_codigo", {"cliente_id": cs.customer, "codigo": code, "desafio": challenge},

@@ -38,6 +38,7 @@ from aopkb.core.ports import (
     StepObserver,
     StepView,
 )
+from aopkb.core.presentations import confirmation_delivery
 from aopkb.core.types import TypeRef, Vocabulary, parse_type, validate
 
 MODEL_EFFECTS = ("model", "interpret", "assess", "plan", "diagnose")
@@ -540,7 +541,7 @@ class Executor:
                 self.apply_finished(frame, given)
         fin = self.journal.last(addr, "step_finished")
         if fin is not None:
-            invalidated = self.journal.last(addr, "confirmation_invalidated") if step.kind == "confirm" else None
+            invalidated = self.journal.last(addr, history.CONFIRMATION_INVALIDATION) if step.kind == "confirm" else None
             if invalidated is None or (invalidated.event_id or 0) < (fin.event_id or 0):
                 return self.apply_finished(frame, fin)
         started = self.journal.last(addr, "step_started")
@@ -1950,12 +1951,12 @@ class Executor:
         return available
 
     async def present_confirmation(
-        self, frame: Frame, step: Step, iteration: str, opened: Event | None, phase: str
+        self, frame: Frame, step: Step, iteration: str, status: history.Confirmation, phase: str
     ) -> Event:
         addr = (frame.call_id, step.id, iteration)
-        invalidated = self.journal.last(addr, "confirmation_invalidated")
-        if invalidated is not None and opened is not None and (invalidated.event_id or 0) > (opened.event_id or 0):
-            return self.step_event("confirmation_requested", frame, step, iteration, invalidated.data["replacement"])
+        opened = status.opening
+        if opened is not None and status.invalidated is not None:
+            return self.step_event(history.CONFIRMATION_REQUEST, frame, step, iteration, status.invalidated.data["replacement"])
         opening = history.opening_ref(self.journal.events, opened) if opened is not None else ""
         names = self.shown_quotes(frame, step)
         available = True
@@ -1966,7 +1967,7 @@ class Executor:
         presentation = {
             "show": shown, "authenticate": step.authenticate, "timeout": step.timeout,
             "until": history.deadline(Event("x", at=_now_iso(self.decider.now())), step.timeout),
-            "aberto": f"{frame.call_id}:{step.id}:{iteration}#{len(self.journal.at(addr, 'confirmation_requested')) + 1}",
+            "aberto": f"{frame.call_id}:{step.id}:{iteration}#{len(self.journal.at(addr, history.CONFIRMATION_REQUEST)) + 1}",
             **({"quotes": quotes, "terms_available": available} if names else {}),
         }
         if opened is not None:
@@ -1977,51 +1978,44 @@ class Executor:
                               if (opened.data.get("quotes") or {}).get(name) != quotes[name]]
             if not changed and not changed_quotes and opened.data.get("terms_available", True) == available:
                 return opened
-            self.step_event("confirmation_invalidated", frame, step, iteration,
+            self.step_event(history.CONFIRMATION_INVALIDATION, frame, step, iteration,
                             {"aberto": opening, "fields": changed, "quotes": changed_quotes,
                              "available": available, "replacement": presentation})
-        return self.step_event("confirmation_requested", frame, step, iteration, presentation)
+        return self.step_event(history.CONFIRMATION_REQUEST, frame, step, iteration, presentation)
 
     async def confirm_before_write(self, frame: Frame, iteration: str, quotes: set[str]) -> Flow:
-        openings = [e for e in self.journal.call_events(frame.call_id, "confirmation_requested")
+        openings = [e for e in self.journal.call_events(frame.call_id, history.CONFIRMATION_REQUEST)
                     if e.iteration == iteration and quotes <= (e.data.get("quotes") or {}).keys()]
         if not openings:
             raise _Pause("confirmacao", "a escrita exige a confirmação dos termos da cotação", klass="violacao_de_controle")
         opened = openings[-1]
-        addr = opened.address
-        confirmed = self.journal.last(addr, "confirmation_closed")
-        if confirmed is None or confirmed.data.get("result") != "confirmado" or (
-                confirmed.event_id or 0) <= (opened.event_id or 0):
+        status = history.confirmation(self.journal.at(opened.address, *history.CONFIRMATION_EVENTS))
+        confirmed = status.closed
+        if status.opening is not opened or confirmed is None or confirmed.data.get("result") != "confirmado":
             raise _Pause("confirmacao", "a escrita exige uma confirmação vigente", klass="violacao_de_controle")
         confirmation = frame.bp.step(opened.step_id or "")
-        current = await self.present_confirmation(frame, confirmation, iteration, opened, "write")
+        current = await self.present_confirmation(frame, confirmation, iteration, status, "write")
         if current is not opened:
             return Wait("aguardando_confirmacao")
         return CONTINUE
 
     def presented(self, opening: str, act: Event) -> bool:
         started = self.journal.of_type("run_started")[0]
-        relevant = [e for e in self.journal.of_type("presentation_required", "presentation_receipt")
-                    if e.data.get("aberto") == opening and (e.at or "") <= (act.at or "")]
-        required = [e for e in relevant if e.type == "presentation_required"]
+        received, required = confirmation_delivery(self.journal.events, opening, through=act.at or "")
         if not required:
             return not (started.data.get("admission") or {}).get("apresentacao")
-        latest = required[-1].data["id"]
-        return act.data.get("apresentacao") == latest and any(
-            e.type == "presentation_receipt" and e.data.get("id") == latest for e in relevant)
+        return received is not None and act.data.get("apresentacao") == received
 
     async def do_confirm(self, frame: Frame, step: Step, iteration: str) -> Flow:
         addr = (frame.call_id, step.id, iteration)
-        opened = self.journal.last(addr, "confirmation_requested")
-        closed = self.journal.last(addr, "confirmation_closed")
-        invalidated = self.journal.last(addr, "confirmation_invalidated")
-        if (opened is not None and closed is not None and (closed.event_id or 0) > (opened.event_id or 0)
-                and (invalidated is None or (invalidated.event_id or 0) < (opened.event_id or 0))):
+        status = history.confirmation(self.journal.at(addr, *history.CONFIRMATION_EVENTS))
+        opened, closed = status.opening, status.closed
+        if closed is not None:
             return self.close_confirmation(frame, step, iteration, closed.data["result"])
-        if opened is None or (self.shown_quotes(frame, step) and (
+        if opened is None or status.invalidated is not None or (self.shown_quotes(frame, step) and (
                 self.decider.replaying() or not self.decider.deadline_passed(addr, opened, step.timeout))):
             try:
-                opened = await self.present_confirmation(frame, step, iteration, opened, "pending")
+                opened = await self.present_confirmation(frame, step, iteration, status, "pending")
             except ex.Missing as m:
                 return self.pause(frame, step, iteration, _Pause("entrada_ausente", f"valor ausente: {m.path}",
                                                                  klass="entrada_ausente"))
@@ -2064,12 +2058,12 @@ class Executor:
                     until and act.at and datetime.fromisoformat(act.at) >= datetime.fromisoformat(until))):
                 break
             result = "confirmado" if act.type == "confirmation_given" else "recusado"
-            self.step_event("confirmation_closed", frame, step, iteration,
+            self.step_event(history.CONFIRMATION_CLOSE, frame, step, iteration,
                             {"result": result, "act": act.event_id, "aberto": opening, "show": opened.data["show"]},
                             actor=act.actor)
             return self.close_confirmation(frame, step, iteration, result)
         if expired:
-            self.step_event("confirmation_closed", frame, step, iteration,
+            self.step_event(history.CONFIRMATION_CLOSE, frame, step, iteration,
                             {"result": "expirado", "aberto": opening, "show": opened.data["show"]})
             return self.close_confirmation(frame, step, iteration, "expirado")
         return Wait("aguardando_confirmacao")
