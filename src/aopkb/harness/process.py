@@ -53,7 +53,7 @@ def _label(c: Any) -> str:
 
 
 @dataclass
-class Harness:
+class ProcessHarness:
     station: Any
     observer: StepObserver | None = None
     ask: Callable[[str, list[Any]], Any] | None = None  # interactive choice

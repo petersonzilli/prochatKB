@@ -1,6 +1,6 @@
 # Spec · Conversational harness
 
-The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. Module: `conversation`; commands in [cli.md](cli.md). Requirements: CNV-01 to CNV-13, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
+The conversational harness runs the same published AOPs in a dialogue with customers. It understands intent, resolves inputs from the conversation, suspends and resumes procedures, resolves references, confirms critical parameters, recovers goals, and hands questions it cannot answer to an attendant. The entry point is `aopkb.harness.conversation.ConversationalHarness`. Commands are in [cli.md](cli.md). Requirements: CNV-01 to CNV-13, AOP-09, USR-05, LRN-13, LRN-14, AUD-08.
 
 Sections 1–14 describe the phase 1c CLI baseline. The planned [conversational evolution](#15-conversational-evolution-1d) specifies the additions for CNV-14 to CNV-19.
 

@@ -21,7 +21,7 @@ from aopkb.core.errors import AopkbError, ContractError, Refused
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest
 from aopkb.core.types import validate
-from aopkb.harness.process import Harness
+from aopkb.harness.process import ProcessHarness
 from aopkb.knowledge.aops import AopDoc, AopIndex
 
 from .policy import Answers, Policies, enumerate_options, fill, label, options
@@ -132,10 +132,10 @@ class Pend:
         return list(self.data.get("fields") or [])
 
 
-class Conversations:
+class ConversationalHarness:
     def __init__(self, station: Any, poll_interval: float = 0.5) -> None:
         self.st = station
-        self.ph = Harness(station, poll_interval=poll_interval)
+        self.ph = ProcessHarness(station, poll_interval=poll_interval)
         self.poll = poll_interval
         self.commands: dict[tuple[str, int], int] = {}   # (conversation, turn) → admissions outside a command
         self.current: dict[str, str] = {}                 # conversation → id of the command being applied

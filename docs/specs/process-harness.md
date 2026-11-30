@@ -1,6 +1,6 @@
 # Spec · Process harness
 
-The process harness conducts back-office executions for operators: it resolves inputs, applies the supervision policy, shows state and evidence, and routes every human act to the executor. Module: `harness`; commands in [cli.md](cli.md). Requirements: HUM-01 to HUM-06, AOP-08, AOP-09, EXE-02.
+The process harness conducts back-office executions for operators. It resolves inputs, applies the supervision policy, shows state and evidence, and routes every human act to the executor. The entry point is `aopkb.harness.process.ProcessHarness`. Commands are in [cli.md](cli.md). Requirements: HUM-01 to HUM-06, AOP-08, AOP-09, EXE-02.
 
 ## 1. Responsibilities
 

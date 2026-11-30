@@ -30,9 +30,9 @@ def _controlado(st: Any) -> Any:
 
 
 def _conversations(st: Any) -> Any:
-    from aopkb.conversation.harness import Conversations
+    from aopkb.harness.conversation import ConversationalHarness
 
-    return Conversations(st, poll_interval=0.02)
+    return ConversationalHarness(st, poll_interval=0.02)
 
 
 def _types(conv: Any, cv: str, kind: str) -> list[Any]:
@@ -129,7 +129,7 @@ def test_s1c_01_03_05_07_pix_conversation(st: Any) -> None:
 
 
 def test_s1c_04_06_08_learning_reaches_the_next_customer(st: Any) -> None:
-    from aopkb.conversation.policy import Answers, Policies
+    from aopkb.harness.conversation.policy import Answers, Policies
     from aopkb.learning.candidates import Candidates
     from aopkb.learning.proposals import Proposals
     from aopkb.studio.coordinated import publish, validate
@@ -259,7 +259,7 @@ def test_s1c_07_correction_and_cancellation(st: Any) -> None:
 
 
 def test_s1c_10_rewording_checks_and_fallback(st: Any) -> None:
-    from aopkb.conversation.rewording import Rewriter
+    from aopkb.harness.conversation.rewording import Rewriter
 
     source = ("Um Pix de R$ 200,00 agendado às 06:00 não volta sozinho. O mecanismo especial vale para fraude, não para engano. "
               "Fale pelo app.")
@@ -298,8 +298,8 @@ def test_s1c_10_rewording_checks_and_fallback(st: Any) -> None:
 
 
 def test_s1c_10_literal_answers_and_fixed_confirmations(st: Any) -> None:
-    from aopkb.conversation.harness import Pend
-    from aopkb.conversation.policy import Policies
+    from aopkb.harness.conversation.engine import Pend
+    from aopkb.harness.conversation.policy import Policies
 
     conv = _conversations(st)
     pol = Policies(st.base, "chat")

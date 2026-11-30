@@ -18,8 +18,8 @@ JSON = typer.Option(False, "--json", help="Saída em JSON.")
 
 
 def _subtree(st: Any, run_id: str, call_id: str) -> set[str]:
-    from aopkb.harness.process import Harness
-    return Harness(st).subtree(run_id, call_id)
+    from aopkb.harness.process import ProcessHarness
+    return ProcessHarness(st).subtree(run_id, call_id)
 
 
 def _gap(st: Any, run_id: str, call_id: str, declared: bool = False) -> tuple[list[Any], Any]:
@@ -148,9 +148,9 @@ def register(app: typer.Typer) -> None:
     @guard
     def lacuna_diagnosticar(run_id: str, call_id: str, orientacao: str = typer.Option(None, "--orientacao"),
                             papel: str = PAPEL) -> None:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
         c = ctx(papel, roles=("operador",), act="diagnosticar lacuna")
-        Harness(c.st).diagnose_gap(run_id, call_id, c.actor, orientacao)
+        ProcessHarness(c.st).diagnose_gap(run_id, call_id, c.actor, orientacao)
         _after_act(c, run_id)
 
     @plano.command("ver")
@@ -162,9 +162,9 @@ def register(app: typer.Typer) -> None:
     @plano.command("revisar")
     @guard
     def plano_revisar(run_id: str, call_id: str, pedido: str = typer.Option(..., "--pedido"), papel: str = PAPEL) -> None:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
         c = ctx(papel, roles=("operador", "gerente"), act="pedir revisão de plano")
-        Harness(c.st).request_revision(run_id, call_id, c.actor, pedido)
+        ProcessHarness(c.st).request_revision(run_id, call_id, c.actor, pedido)
         try:
             _after_act(c, run_id)
         except typer.Exit:
@@ -175,18 +175,18 @@ def register(app: typer.Typer) -> None:
     @guard
     def plano_autorizar(run_id: str, call_id: str, justificativa: str = typer.Option(..., "--justificativa"),
                         acordo: str = typer.Option(None, "--acordo"), papel: str = PAPEL) -> None:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
         c = ctx(papel)
-        Harness(c.st).authorize(run_id, call_id, c.actor, justificativa, acordo)
+        ProcessHarness(c.st).authorize(run_id, call_id, c.actor, justificativa, acordo)
         _after_act(c, run_id)
 
     @plano.command("recusar")
     @guard
     def plano_recusar(run_id: str, call_id: str, justificativa: str = typer.Option(..., "--justificativa"),
                       papel: str = PAPEL) -> None:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
         c = ctx(papel)
-        Harness(c.st).authorize(run_id, call_id, c.actor, justificativa, refuse=True)
+        ProcessHarness(c.st).authorize(run_id, call_id, c.actor, justificativa, refuse=True)
         _after_act(c, run_id)
 
     # -- change requests -------------------------------------------------------------------------------------

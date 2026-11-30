@@ -28,7 +28,7 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 - `language` and `compiler`: names, FNF-1 to FNF-4 (exact copies), +B, +O, +C, +T, data classes, shared-mark check, compatibility check, signature with λ 0 and 1.
 - `registry` and `studio`: drafts (direct, staged, from instructions), compile, compare, test runs, publication with commits, dependents, homologation of compatible callers, catalog publication, local adjustments, proposals from interventions and their decision (LRN-02).
 - `adapters`, `gateway`, `browser`, `skills` runner: gateway integrations, browser layers with scripts and secrets, model access (the Codex command-line agent, deterministic), local functions, published skills in the sandbox.
-- `harness`: four supervision presets, gates, follow mode, batch runs, typed input parsing.
+- `harness.process` implements four supervision presets, gates, follow mode, batch runs and typed input parsing.
 - `users`, `station`, `cli`: users and sessions, role checks, station init, state, check, backup, restore, custody.
 - `simbanco` and `cnpjota` with the synthetic complement.
 
@@ -83,7 +83,7 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 
 **Objective.** The same AOPs in a dialogue, with learning from conversations.
 
-**Scope.** `conversation` module; router AOP; dialogue acts; agenda and focus; context store; derivations; rendering with conversation policies and bounded rewording; confirmations; goal recovery; attendant handoff; approved answers; conversational learning domain; channel publication; customer identities in `simbanco`.
+**Scope.** `harness.conversation` module; router AOP; dialogue acts; agenda and focus; context store; derivations; rendering with conversation policies and bounded rewording; confirmations; goal recovery; attendant handoff; approved answers; conversational learning domain; channel publication; customer identities in `simbanco`.
 
 **Acceptance scenarios.**
 

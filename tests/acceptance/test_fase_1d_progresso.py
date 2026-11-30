@@ -25,9 +25,9 @@ HOLD = "segurar:contas.listar_lancamentos"
 
 
 def _conversations(st: Any) -> Any:
-    from aopkb.conversation.harness import Conversations
+    from aopkb.harness.conversation import ConversationalHarness
 
-    return Conversations(st, poll_interval=0.02)
+    return ConversationalHarness(st, poll_interval=0.02)
 
 
 def _routes(st: Any, routes: dict[str, Any]) -> None:

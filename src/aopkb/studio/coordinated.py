@@ -171,7 +171,7 @@ async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
 
 async def counterfactual(station: Any, tst: Any, p: dict[str, Any], src: Any, actor: Actor) -> list[dict[str, Any]]:
     """The origin cases run again with the candidate, in controlled mode, and are compared with the record."""
-    from aopkb.harness.process import Harness
+    from aopkb.harness.process import ProcessHarness
 
     out = []
     for origin in [o for o in p["origens"] if o.get("tipo") == "extensao"]:
@@ -181,7 +181,7 @@ async def counterfactual(station: Any, tst: Any, p: dict[str, Any], src: Any, ac
         inputs = {k: v["v"] for k, v in started.data["inputs"].items()}
         aop, version = started.data["aop"], started.data["version"]
         bp = src.get(aop, version)
-        h = Harness(tst, poll_interval=0.02)
+        h = ProcessHarness(tst, poll_interval=0.02)
         rep = await h.start(aop, version, inputs, actor, mode="controlado", supervision="excecao", test=True, source=src,
                             resolutions=src.resolutions(bp))
         evs = tst.trail.events(rep.run_id)

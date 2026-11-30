@@ -14,7 +14,7 @@ import pytest
 
 from aopkb.core.events import Actor, Event
 from aopkb.gateway.app import create_app
-from aopkb.harness.process import Harness
+from aopkb.harness.process import ProcessHarness
 from aopkb.replay.engine import replay
 from aopkb.station.lifecycle import iniciar, seed_order
 from aopkb.station.station import Station
@@ -64,8 +64,8 @@ def run(coro: Any) -> Any:
     return asyncio.run(coro)
 
 
-def harness(st: Station, **kw: Any) -> Harness:
-    return Harness(st, poll_interval=0.02, **kw)
+def harness(st: Station, **kw: Any) -> ProcessHarness:
+    return ProcessHarness(st, poll_interval=0.02, **kw)
 
 
 def answer(st: Station, run_id: str, call_id: str, who: Actor, values: dict[str, Any]) -> Event:

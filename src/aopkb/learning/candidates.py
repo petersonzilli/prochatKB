@@ -176,7 +176,7 @@ class Candidates:
                 out.append(f"{rel}: dono {owner!r} fora dos domínios ({', '.join(sorted(domains))}); o dono é <dominio>/"
                            + ("politica" if m["tipo"] == "resposta" else "canal"))
             if m["tipo"] == "politica_conversa":
-                from aopkb.conversation.policy import SECTIONS
+                from aopkb.harness.conversation.policy import SECTIONS
 
                 parts = rel.split("/")
                 name = str(data.get("politica") or "")
@@ -372,7 +372,7 @@ class Candidates:
         candidate shows more distinguishing details in the channel policy. A field already served is skipped."""
         if actor.role != "operador":
             raise Refused("gerar um candidato pede o papel operador", "papel")
-        from aopkb.conversation.policy import Policies
+        from aopkb.harness.conversation.policy import Policies
 
         found: dict[tuple[str, str], list[dict[str, Any]]] = {}
         modes: dict[str, str] = {}
@@ -467,9 +467,9 @@ class Candidates:
     async def generate_from_run(self, run_id: str, call_id: str, actor: Actor, check_aop: CheckAop | None = None) -> str:
         if actor.role != "operador":
             raise Refused("gerar um candidato pede o papel operador", "papel")
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
 
-        calls = Harness(self.st).subtree(run_id, call_id)
+        calls = ProcessHarness(self.st).subtree(run_id, call_id)
         events = self.st.trail.events(run_id)
         ext = next((e for e in events if e.type == "extension_applied" and e.call_id in calls and e.data.get("kind") == "extensao"), None)
         if ext is None:

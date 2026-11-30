@@ -61,7 +61,7 @@ assinatura_minima:
   agencia_emergente: {extensoes: [B, C]}
 ```
 
-`registry` refuses a publication below the minimum; `harness` refuses a preset the version's signature does not meet.
+`registry` refuses a publication below the minimum. `harness.process` refuses a preset the version's signature does not meet.
 
 ## 6. Users and sessions
 

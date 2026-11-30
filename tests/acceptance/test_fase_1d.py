@@ -20,9 +20,9 @@ ROUTER = "atendimento.roteamento/rotear"
 
 
 def _conversations(st: Any) -> Any:
-    from aopkb.conversation.harness import Conversations
+    from aopkb.harness.conversation import ConversationalHarness
 
-    return Conversations(st, poll_interval=0.02)
+    return ConversationalHarness(st, poll_interval=0.02)
 
 
 def _pix_runs(st: Any, cv: str) -> list[str]:
@@ -550,7 +550,7 @@ def test_the_router_sees_the_likely_aops_and_the_options_with_their_labels(st: A
 
 
 def test_an_enumerated_question_reaches_the_router_as_labelled_options(st: Any) -> None:
-    from aopkb.conversation.harness import Pend
+    from aopkb.harness.conversation.engine import Pend
 
     conv, cv = _day(st)
     pend = Pend("pergunta", data={"fields": ["uso_do_rascunho"], "question": "O que fez com o rascunho?"})

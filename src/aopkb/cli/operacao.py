@@ -168,9 +168,9 @@ async def conduct_interactive(st: Any, harness: Any, rep: Any, actor: Any, inter
 
 
 def _harness(st: Any, follow: bool = False) -> Any:
-    from aopkb.harness.process import Harness
+    from aopkb.harness.process import ProcessHarness
 
-    return Harness(st, observer=FollowObserver() if follow else None)
+    return ProcessHarness(st, observer=FollowObserver() if follow else None)
 
 
 def _after_act(c: Any, run_id: str, act_event: Any = None, follow: bool = False, as_json: bool = False) -> None:

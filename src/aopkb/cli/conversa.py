@@ -19,9 +19,9 @@ WAIT_MARKS = ("—", "-", "–", "...")
 
 
 def _conv(c: Any) -> Any:
-    from aopkb.conversation.harness import Conversations
+    from aopkb.harness.conversation import ConversationalHarness
 
-    return Conversations(c.st, poll_interval=0.5)
+    return ConversationalHarness(c.st, poll_interval=0.5)
 
 
 def _mask(value: Any) -> Any:
@@ -157,7 +157,7 @@ def register(app: typer.Typer) -> None:
     @conversa.command("listar")
     @guard
     def conversa_listar(com_atendente: bool = typer.Option(False, "--com-atendente"), papel: str = PAPEL, json_: bool = JSON) -> None:
-        from aopkb.conversation.state import compute
+        from aopkb.harness.conversation.state import compute
 
         c = ctx(papel)
         conv = _conv(c)
@@ -270,7 +270,7 @@ def register(app: typer.Typer) -> None:
     @resposta.command("listar")
     @guard
     def resposta_listar(papel: str = PAPEL, json_: bool = JSON) -> None:
-        from aopkb.conversation.policy import Answers
+        from aopkb.harness.conversation.policy import Answers
 
         c = ctx(papel)
         rows = Answers(c.st.base).listing()
@@ -285,7 +285,7 @@ def register(app: typer.Typer) -> None:
     @resposta.command("ver")
     @guard
     def resposta_ver(ref: str, papel: str = PAPEL, json_: bool = JSON) -> None:
-        from aopkb.conversation.policy import Answers
+        from aopkb.harness.conversation.policy import Answers
 
         c = ctx(papel)
         name, _, v = ref.partition(".v")
@@ -305,7 +305,7 @@ def register(app: typer.Typer) -> None:
     @politica.command("listar")
     @guard
     def politica_listar(papel: str = PAPEL) -> None:
-        from aopkb.conversation.policy import _versions
+        from aopkb.harness.conversation.policy import _versions
 
         c = ctx(papel)
         root = c.st.base / "politicas_conversa"
@@ -318,7 +318,7 @@ def register(app: typer.Typer) -> None:
     def politica_ver(ref: str, papel: str = PAPEL) -> None:
         import yaml
 
-        from aopkb.conversation.policy import _versions
+        from aopkb.harness.conversation.policy import _versions
 
         c = ctx(papel)
         channel, _, rest = ref.partition("/")

@@ -77,9 +77,9 @@ class Proposals:
                       solucao: str | None = None, aplica_se_a: str | None = None, mudanca: str | None = None) -> str:
         if actor.role != "operador":
             raise Refused("abrir uma proposta pede o papel operador", "papel")
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
 
-        calls = Harness(self.st).subtree(run_id, call_id)
+        calls = ProcessHarness(self.st).subtree(run_id, call_id)
         events = self.trail.events(run_id)
         cands = [e for e in events if e.type in INTERVENTIONS and e.call_id in calls and (step is None or e.step_id == step)]
         if not cands:

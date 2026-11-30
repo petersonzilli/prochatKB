@@ -206,9 +206,9 @@ class Studio:
         return [(p, yaml.safe_load(p.read_text(encoding="utf-8"))) for p in sorted(folder.glob("*.yaml"))]
 
     async def run_case(self, case: dict[str, Any], source: CandidateSource, bp: Blueprint, actor: Actor) -> CaseResult:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
 
-        h = Harness(self.st, poll_interval=0.05)
+        h = ProcessHarness(self.st, poll_interval=0.05)
         try:
             rep = await h.start(bp.aop, bp.version, dict(case.get("entradas") or {}), actor, mode=case.get("modo", "controlado"),
                                 supervision="excecao", test=True, source=source, resolutions=source.resolutions(bp))
@@ -233,7 +233,7 @@ class Studio:
         return [await self.run_case(c, source, bp, actor) for _, c in self.cases(bp.aop)]
 
     async def test(self, name: str, inputs: dict[str, Any] | None, actor: Actor, case: str | None = None) -> Any:
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
 
         res = self.compile(name)
         if res.blueprint is None:
@@ -248,7 +248,7 @@ class Studio:
                 raise AopkbError(f"chamada não encontrada: {case}")
             inputs = {k: v["v"] for k, v in started[0].data["inputs"].items()}
             mode = self.st.trail.run_row(run_id)["data_mode"]
-        h = Harness(self.st, poll_interval=0.1)
+        h = ProcessHarness(self.st, poll_interval=0.1)
         return await h.start(bp.aop, bp.version, inputs or {}, actor, mode=mode, supervision="excecao", test=True,
                              source=src, resolutions=src.resolutions(bp))
 
@@ -363,9 +363,9 @@ class Studio:
         events = trail.events(run_id)
         if any(e.type in ("run_finished", "run_failed") for e in events):
             raise Refused("a execução já terminou", "estado")
-        from aopkb.harness.process import Harness
+        from aopkb.harness.process import ProcessHarness
 
-        calls = Harness(self.st).subtree(run_id, call_id)
+        calls = ProcessHarness(self.st).subtree(run_id, call_id)
         target_call, step = None, None
         for cid in sorted(calls):
             started = [e for e in events if e.type == "call_started" and e.call_id == cid]

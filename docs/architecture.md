@@ -88,8 +88,8 @@ Input, business conduction and presentation can progress independently while the
 | `executor` | Follows a blueprint to an outcome: constructs, call frames, contracts, value metadata, scope, attempts, limits, conditions, parallel loops, interrupts, confirmations, gates, failure classification, application of effective revisions, resume. | [executor](specs/executor.md) |
 | `agency` | Interpret, Assess, Plan and Diagnose; emergent-agency handling of classified gaps; investigation loop; plan generation and compilation; instance extensions. Never publishes. | [agency](specs/agency.md) |
 | `knowledge` | Search and read over knowledge sources, catalogs, past cases and approved answers, with classification and access filters. | [agency](specs/agency.md) |
-| `harness` | Process harness: supervision policy and gates, batch runs, input resolution from the command line and files, follow mode. | [process-harness](specs/process-harness.md) |
-| `conversation` | Conversational harness: dialogue acts, router, agenda and focus, context store, derivations, rendering with policies, confirmations, goal recovery, attendant handoff. | [conversational-harness](specs/conversational-harness.md) |
+| `harness.process` | `ProcessHarness`: supervision policy and gates, batch runs, input resolution from the command line and files, follow mode. | [process-harness](specs/process-harness.md) |
+| `harness.conversation` | `ConversationalHarness`: dialogue acts, router, agenda and focus, context store, derivations, rendering with policies, confirmations, goal recovery, attendant handoff. | [conversational-harness](specs/conversational-harness.md) |
 | `adapters` | `IntegrationPort` implementations: gateway client, browser (layers), model (command-line agents, deterministic model), local functions, knowledge index, skills runner. | [integrations](specs/integrations.md) |
 | `gateway` | HTTP service for API and file integrations; controlled-mode fixtures and failure switches. | [integrations](specs/integrations.md) |
 | `browser` | The station's Chrome as its own process; access-check detection; secrets and site sign-in. | [integrations](specs/integrations.md) |
@@ -113,7 +113,7 @@ An automated test reads every module's imports; a violation breaks the suite.
 |---|---|
 | **R1** `core` imports nothing from the project. | It is the common base. |
 | **R2** `executor` imports only `core`. | The executor knows only blueprints and ports; it is testable with fake integrations. |
-| **R3** `executor` never imports `language`, `compiler`, `registry`, `studio`, `learning`, `agency`, `conversation` or `harness`. | No authoring or compilation runs inside the executor; deviations arrive as recorded revisions. |
+| **R3** `executor` never imports `language`, `compiler`, `registry`, `studio`, `learning`, `agency` or `harness`. | No authoring or compilation runs inside the executor; deviations arrive as recorded revisions. |
 | **R4** `learning` never imports `registry.publication`, `compiler` or `studio`. | A proposal never changes the base. |
 | **R5** `replay` never imports `adapters`, `gateway` or `agency`. | Replay contacts no system, site or model. |
 | **R6** Only `studio` imports `registry.publication`. | Only the architect publishes, through the studio. |
@@ -126,7 +126,7 @@ An automated test reads every module's imports; a violation breaks the suite.
 | **R13** `users` imports only `core`; only `station`, `cli` and `cockpit` import `users`. | Only what talks to people checks sessions and roles. |
 | **R14** Interfaces never import interfaces; `station` imports neither. | Each interface only translates. |
 | **R15** `agency` imports `core`, `language`, `compiler` and `knowledge`; never `executor`, `registry.publication`, `learning` or `studio`. | Agency proposes and compiles plans; it never runs, publishes or decides. |
-| **R16** `harness` and `conversation` import `core` and `executor`; never `compiler`, `registry.publication`, `studio` or `learning`. | Harnesses conduct executions and record events; they never change artifacts. |
+| **R16** The `harness` package depends on `core`, `executor` and `knowledge`. It never imports `compiler`, `registry.publication`, `studio` or `learning`. | Harnesses conduct executions and record events; they never change artifacts. |
 | **R17** Skill code is never imported into an `aopkb` process; it runs only in the sandbox. | Domain code is isolated from the platform. |
 | **R18** `knowledge` imports only `core`. | Search is a pure service over sources reached through ports. |
 
@@ -142,7 +142,7 @@ Ports live in `core`. They make each module testable in isolation.
 | `BlueprintSource` | Delivers a revision (blueprint + canonical text) for an identifier and version, including ephemeral `inst/...` revisions. | registry + trail revisions, in-memory source, replay source |
 | `Clock` | Time and waits. | real clock, test clock |
 | `StepObserver` | Read-only hook before each step (follow mode). | CLI follower, cockpit follower |
-| `GatePolicy` | Decides whether a gate opens before a step. | supervision policy of `harness` |
+| `GatePolicy` | Decides whether a gate opens before a step. | supervision policy of `harness.process` |
 | `AgencyPort` | Diagnoses a situation and proposes a compiled plan, for declared `diagnosticar`/`planejar` nodes and for classified gaps; returns recorded results. | `agency` |
 | `KnowledgePort` | Searches and reads knowledge sources with access filters. | `knowledge` over local stores and simbanco |
 
