@@ -11,6 +11,7 @@ from typing import Any
 
 import httpx
 import pytest
+from typer.testing import CliRunner
 
 from aopkb.core.events import Actor, Event
 from aopkb.gateway.app import create_app
@@ -58,6 +59,14 @@ def st(template: Path, tmp_path: Path) -> Iterator[Station]:
             failures.append((run["run_id"], res.error, [s.__dict__ for s in res.steps if s.status == "diverge"][:3]))
     station.close()
     assert not failures, f"replay diverge: {failures}"
+
+
+@pytest.fixture
+def cli(st: Station, monkeypatch: pytest.MonkeyPatch) -> CliRunner:
+    monkeypatch.setenv("AOPKB_HOME", str(st.home))
+    # Keep the real CLI session and services, with the fixture's in-process gateway.
+    monkeypatch.setattr("aopkb.cli.common.station", lambda: st)
+    return CliRunner()
 
 
 def run(coro: Any) -> Any:

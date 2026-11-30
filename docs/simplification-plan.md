@@ -23,9 +23,9 @@ Preserve the full functional scope while reducing duplicate decisions and making
 
 1. Inventory commands, subcommands, flags, defaults and machine-readable outputs from the actual registrations and the specs. Include the simulator CLIs.
 2. Add characterization coverage where a planned refactor touches behavior that existing tests leave uncovered. Give particular attention to user recovery, backup and restoration, local adjustment, compatible-version homologation and coordinated publication.
-3. Re-run the controlled suite before editing implementation. The last recorded run had 166 passing tests. Record the test command, revision and any pre-existing failures for the working baseline. Keep the live headset walkthrough tracked against delivery 5.
+3. Re-run the controlled suite before editing implementation. Record the test command, revision and any pre-existing failures for the working baseline. Keep the live headset walkthrough tracked against delivery 5.
 
-**Acceptance.** The inventory provides a before-and-after check for every CLI entry point. Existing acceptance scenarios and the added coverage establish the baseline for subsequent slices.
+**Acceptance.** The inventory provides a before-and-after check for every CLI entry point. Existing acceptance scenarios and the added coverage establish the [baseline for subsequent slices](#5-regression-baseline).
 
 ### 2. Consolidate artifacts and shared reads
 
@@ -34,6 +34,8 @@ Preserve the full functional scope while reducing duplicate decisions and making
 - Compare the controlled backend and Simbanco for the shared banking rules, including balances, limits, quote expiration, fees and date windows. Use these comparisons to decide which rules merit a shared implementation. Preserve independent clocks, failure switches, simulated lost responses and the simulator boundary. A direct dependency between `aopkb` and `simbanco` would violate the current architecture.
 
 **Acceptance.** A fresh station publishes the same procedures. The fixtures, source versions, restrictions and bank behaviors agree with the baseline in each mode, including deliberate differences.
+
+The [implementation and verification record](#6-artifacts-shared-reads-and-bank-parity) identifies the canonical files and the banking rules exercised in both modes.
 
 ### 3. Simplify confirmation, replay and conversation
 
@@ -53,3 +55,63 @@ Preserve the full functional scope while reducing duplicate decisions and making
 ## 4. Validation for every slice
 
 Compare the affected contract against the baseline. Run the affected tests, `uv run pytest` and replay checks, and repeat the relevant live scenarios whenever the change touches a live integration or channel. Record the evidence alongside the change. The demo is one validation path. The CLI inventory, specifications and regression cases cover the functionality beyond it.
+
+## 5. Regression baseline
+
+Production baseline `61e95d182e889f2d972fccb0e6177e1f23092742`. The [registered CLI inventory](../tests/fixtures/cli-contract.json) covers 114 commands across the three entry points, with 100 in `aopkb`, seven in `simbanco` and seven in `cnpjota`. It records positional arguments, options, defaults, multiplicity, help flags and parser-level constraints, including the required exclusive switches on `simbanco falha`. The [contract test](../tests/test_cli_contract.py) reads the registrations before any handler runs. Review parser changes against the inventory with `uv run python -m tests.test_cli_contract | diff -u tests/fixtures/cli-contract.json -`.
+
+### Spec comparison
+
+| Area | Current contract |
+|---|---|
+| [AOPKB CLI](specs/cli.md) | Every command listed for the current phases is registered. `cockpit` is scheduled for phase 3. `conversa iniciar` accepts `--canal chat\|voz` with `chat` as the default. The table lists only `chat`. The parser inventory also records options omitted from the table, including `aop rascunhar --modo` and `responder --acompanhar`. |
+| Station status and catalog validation | `estado` reports the station, published AOPs, executions, pending work, open proposals and custody. The separate change requests and attendant conversations mentioned in the spec are listed by their own commands. `catalogo validar` checks catalog coherence, including script references and source declarations. Its current validation does not load approved answers or conversation policies. |
+| [Simbanco](specs/simulated-services.md#2-simbanco) | The clock, code and failure commands described in the spec are registered. The service commands are `servir`, `no-ar`, `situacao` and `parar`. The default port is 8791. `situacao` emits human-readable text and `no-ar` emits JSON. |
+| [CNPJota](specs/simulated-services.md#34-commands) | The default port is 8790. `conta criar` requires an email at runtime, and `conta listar` requires none. `ingerir` is registered and exits 1 with an unavailable message. The spec describes ingestion and lists `backup` and `restaurar`, which have no registered CNPJota commands. `no-ar` and `situacao` return the same JSON health response. `parar` emits a diagnostic on connection failure and currently exits 0. |
+
+The application exit codes for `aopkb` match the spec from 0 (success) through 5 (execution or verified replay failure). The CLI framework can also return 2 for argument syntax errors. Role selection and handler-level checks remain separate parts of the contract. The baseline exercises the owner and engineering checks on recovery, role and authority refusals in operation, an eligible operator's backup, and the approver check on coordinated publication.
+
+### Machine-readable output
+
+| Command or mode | Output on stdout |
+|---|---|
+| `aopkb estado --json` | Station object with `estacao`, `aops_publicadas`, `execucoes`, `aguardando`, `propostas_abertas` and `custodia`. |
+| `estacao conferir`, `usuario listar`, `aop listar` with `--json` | Arrays of checks, users and published versions, respectively. `estacao conferir` returns 1 when any check reports a missing item. |
+| `aop maturidade --json` | Registry maturity object. |
+| `executar`, `responder`, `execucao ver` with `--json` | Run view with state, calls, pending items and outcome. Single-run execution and response use exits 4 and 5 for waiting and failure. `execucao ver` returns 0 for an existing run in those states. The `executar --lote` branch prints text rows even with `--json`. |
+| `execucao listar`, `execucao pendencias`, `lacuna ver` with `--json` | Arrays of run summaries, pending items and gap events, respectively. |
+| `conversa ver --json` | Conversation object with role-based masking, including context, instances, lines, measurements and findings. |
+| `conversa listar`, `conversa latencias`, `atendimento pendencias`, `resposta listar` with `--json` | Arrays of conversations, measurements grouped by channel and measure, attendant pending items and approved answers, respectively. |
+| `resposta ver`, `proposta ver`, `proposta validar`, `indicadores` with `--json` | Answer, proposal, validation report and indicators objects, respectively. JSON validation returns the report even when `ok` is false. With `--relatorio`, `indicadores` prints the file notification before the JSON object. |
+| `proposta listar --json` | Array of proposals. |
+| `auditar --json` | Run summary object, event array with `--trilha`, revision array with `--revisoes`, or conversation object with `--conversa`. The evidence branch returns file content or a human-readable reference. |
+| `replay --json` | Run object with `execucao`, `confere`, `contagem`, `erro` and `passos`. Conversation mode emits `conversa`, `confere`, `problemas` and `execucoes`. With `--verificar`, a mismatch exits 5. |
+| Other structured forms | `aop ver --blueprint` emits the stored blueprint as YAML. `integracao testar` emits the status line and, when present, the observation output as JSON. |
+| `simbanco no-ar` and `cnpjota no-ar\|situacao` | JSON object from each simulator's `/saude`, including service, PID, port, data folder and service-specific health fields. |
+
+### Characterization coverage
+
+| Behavior | Evidence |
+|---|---|
+| Recovery | S1A-14 covers the folder owner and engineering checks, recovery without a session, attribution in user history, and the required password change. The test supplies the local login name so it can also run without a controlling terminal. |
+| Backup and restoration | S1A-15 exercises CLI backup and restoration, rejected passphrase, exact secret recovery, custody records, clean session state and replay of a restored run. |
+| Local adjustment | S1A-12 exercises `ajustar` success and refusal, JSON pending items after the adjustment, the effective revision on the current call and isolation from the next run. |
+| Compatible versions | S1A-04 covers successful and failed homologation, the pinned caller, CLI reporting and resolution of the retained compatible version. |
+| Coordinated publication | S1B-05/06 exercises CLI validation with JSON, refusal of a non-approver, ordered artifacts, approving authors, homologation and downstream use of the new version. |
+| Simulator CLI contracts | The contract tests verify the parser inventory, real JSON health payloads through in-process HTTP and the current unavailable response for `cnpjota ingerir`. |
+
+### Validation results
+
+- The controlled suite at `61e95d1` passed 166 tests. With this baseline coverage, `uv run pytest` passed all 172 tests in 175.40 seconds, including acceptance replay checks.
+- The new CLI contract test passes Ruff and `uv run mypy --follow-imports=silent tests/test_cli_contract.py`. Full `uv run mypy` reports 99 existing errors in production sources. Ruff reports an existing B017 in S1B-08 for a broad exception assertion.
+- The live headset walkthrough is pending under [phase 1d, delivery 5](roadmap.md#phase-1d--conversational-evolution).
+
+## 6. Artifacts, shared reads and bank parity
+
+The 13 demonstration AOPs matched their station drafts byte for byte. Edit the AOPs in `seed/rascunhos/` and edit the bank data in `seed/simbanco/dados.yaml`. Run `uv run python -m scripts.sync_seed_copies` to refresh the standalone files under `docs/demos/aops/` and `seed/controlado/dados.yaml`. The regression check compares file contents and the complete set of demo filenames. Keeping regular files supports direct downloads and lets each service initialize its own writable data folder. [Copy generation](../scripts/sync_seed_copies.py)
+
+The conversation, CLI and knowledge adapter use the same reader for approved answers. Historical versions remain searchable and available by exact version. The current answer is the highest numeric version, including when version 10 sorts before version 2 by filename. The scoped index reads the eligible sources after checking actor, channel, purpose and destination model classes. The tests exercise all four exclusion reasons alongside an eligible result. [Version selection](../src/aopkb/knowledge/answers.py) · [Scoped retrieval tests](../tests/acceptance/test_fase_1d_cobrancas.py)
+
+The controlled gateway and Simbanco each own their clock, state and final debit check under [architecture rule R12](architecture.md#4-dependency-rules). They share the banking examples through tests. The tests compare the fee and total, the available balance after retrying a lost response, the night-limit reset at 06:00, refusal of superseded or expired quotes, the statement period across a year boundary and the authorized charge history. The controlled clock stays fixed and Simbanco's adjusted clock advances with elapsed time. Each backend still applies its own failure switches and idempotency records. [Bank parity tests](../tests/test_bank_parity.py)
+
+**Validation.** `uv run pytest` passed all 177 tests in 174.01 seconds, including fresh-station publication, replay and the 114-command inventory. A separate fresh station returned the pinned answer and policy listing through the CLI and ran `respostas.candidatas` and `respostas.orientar_cancelamento` in `ao_vivo` mode. Regeneration in a temporary directory reproduced all 14 derived files byte for byte. The project-wide mypy result remains 99 errors in 26 source files.

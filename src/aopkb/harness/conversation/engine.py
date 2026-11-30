@@ -22,9 +22,10 @@ from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest
 from aopkb.core.types import validate
 from aopkb.harness.process import ProcessHarness
+from aopkb.knowledge.answers import Answers
 from aopkb.knowledge.aops import AopDoc, AopIndex
 
-from .policy import Answers, Policies, enumerate_options, fill, label, options
+from .policy import Policies, enumerate_options, fill, label, options
 from .rewording import Rewriter
 from .state import ConvState, Entry, compute
 

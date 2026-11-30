@@ -9,9 +9,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from aopkb.core.types import TypeRef, Vocabulary
+from aopkb.knowledge.answers import Answers as Answers
+from aopkb.knowledge.answers import read_versions
 
 SECTIONS = ("perguntas", "desambiguacao", "confirmacoes", "resultados", "recuperacao", "renderizacao", "parafrase",
             "conversa_social", "atendimento", "confirmacao_forte", "termos", "progresso", "apresentacao")
@@ -19,25 +19,13 @@ RENDER_DEFAULTS = {"perguntas": "literal", "confirmacoes": "modelo_fixo", "respo
                    "social": "literal"}
 
 
-def _versions(folder: Path, key: str) -> dict[str, list[tuple[int, Path, dict[str, Any]]]]:
-    out: dict[str, list[tuple[int, Path, dict[str, Any]]]] = {}
-    for path in sorted(folder.glob("**/*.yaml")):
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if key not in data:
-            continue
-        out.setdefault(str(data[key]), []).append((int(data.get("versao", 1)), path, data))
-    for v in out.values():
-        v.sort(key=lambda x: x[0])
-    return out
-
-
 class Policies:
     """The latest version of each policy of a channel, merged: `<canal>.geral` first, then the others by name."""
 
     def __init__(self, base: Path, channel: str) -> None:
         self.channel = channel
-        own = _versions(base / "politicas_conversa" / channel, "politica")
-        parent = _versions(base / "politicas_conversa" / "chat", "politica") if channel == "voz" and own else {}
+        own = read_versions(base / "politicas_conversa" / channel, "politica")
+        parent = read_versions(base / "politicas_conversa" / "chat", "politica") if channel == "voz" and own else {}
         self.all = parent | own
         names = sorted(self.all, key=lambda n: (n in own, not n.endswith(".geral"), n))
         self.precedence = list(reversed(names))
@@ -61,27 +49,6 @@ class Policies:
             if key in ((self.all[n][-1][2].get(section)) or {}):
                 return f"{n}.v{self.all[n][-1][0]}"
         return None
-
-
-class Answers:
-    """Approved answers (`respostas/`), latest version of each."""
-
-    def __init__(self, base: Path) -> None:
-        self.all = _versions(base / "respostas", "resposta")
-
-    def latest(self, answer_id: str) -> dict[str, Any] | None:
-        versions = self.all.get(answer_id)
-        return dict(versions[-1][2]) if versions else None
-
-    def get(self, answer_id: str, version: int | None = None) -> dict[str, Any] | None:
-        found = None
-        for v, _, data in self.all.get(answer_id, []):
-            if version is None or v == version:
-                found = dict(data)
-        return found
-
-    def listing(self) -> list[dict[str, Any]]:
-        return [dict(v[-1][2], arquivo=str(v[-1][1])) for _, v in sorted(self.all.items())]
 
 
 # --- writing values ------------------------------------------------------------------------------------

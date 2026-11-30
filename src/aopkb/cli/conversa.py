@@ -303,7 +303,7 @@ def register(app: typer.Typer) -> None:
     @resposta.command("listar")
     @guard
     def resposta_listar(papel: str = PAPEL, json_: bool = JSON) -> None:
-        from aopkb.harness.conversation.policy import Answers
+        from aopkb.knowledge.answers import Answers
 
         c = ctx(papel)
         rows = Answers(c.st.base).listing()
@@ -318,7 +318,7 @@ def register(app: typer.Typer) -> None:
     @resposta.command("ver")
     @guard
     def resposta_ver(ref: str, papel: str = PAPEL, json_: bool = JSON) -> None:
-        from aopkb.harness.conversation.policy import Answers
+        from aopkb.knowledge.answers import Answers
 
         c = ctx(papel)
         name, _, v = ref.partition(".v")
@@ -338,12 +338,12 @@ def register(app: typer.Typer) -> None:
     @politica.command("listar")
     @guard
     def politica_listar(papel: str = PAPEL) -> None:
-        from aopkb.harness.conversation.policy import _versions
+        from aopkb.knowledge.answers import read_versions
 
         c = ctx(papel)
         root = c.st.base / "politicas_conversa"
         for channel in sorted(p.name for p in root.iterdir() if p.is_dir()) if root.exists() else []:
-            for name, versions in sorted(_versions(root / channel, "politica").items()):
+            for name, versions in sorted(read_versions(root / channel, "politica").items()):
                 typer.echo(f"{channel}/{name.split('.', 1)[-1]} · {name}.v{versions[-1][0]} · versões {', '.join(str(v[0]) for v in versions)}")
 
     @politica.command("ver")
@@ -351,12 +351,12 @@ def register(app: typer.Typer) -> None:
     def politica_ver(ref: str, papel: str = PAPEL) -> None:
         import yaml
 
-        from aopkb.harness.conversation.policy import _versions
+        from aopkb.knowledge.answers import read_versions
 
         c = ctx(papel)
         channel, _, rest = ref.partition("/")
         name, _, v = rest.partition(".v")
-        versions = _versions(c.st.base / "politicas_conversa" / channel, "politica").get(f"{channel}.{name}")
+        versions = read_versions(c.st.base / "politicas_conversa" / channel, "politica").get(f"{channel}.{name}")
         if not versions:
             fail(f"política não encontrada: {ref}")
         assert versions is not None

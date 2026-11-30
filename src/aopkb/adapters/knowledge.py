@@ -10,15 +10,18 @@ from typing import Any
 import yaml
 
 from aopkb.core.ports import ActionRequest, Observation
+from aopkb.knowledge.answers import Answers, documents
 from aopkb.knowledge.index import Index, Passage
 
 
 def build_index(base: Path, catalog: Any, extra: list[Passage] | None = None, corporate: Path | None = None,
                 *, scoped: set[str] | None = None) -> Index:
     idx = Index()
-    for name, src in catalog.sources.items():
+    sources = {name: src for name, src in catalog.sources.items()
+               if (name in scoped if scoped is not None else not src.get("finalidades"))}
+    for name, src in sources.items():
         local = src.get("local")
-        if not local or (name not in scoped if scoped is not None else bool(src.get("finalidades"))):
+        if not local:
             continue
         for path in sorted((base / local).glob("**/*.md")):
             text = path.read_text(encoding="utf-8")
@@ -33,25 +36,25 @@ def build_index(base: Path, catalog: Any, extra: list[Passage] | None = None, co
                                 canais=list(src.get("canais") or ["processo", "conversa"]),
                                 data=str(meta.get("recuperado_em") or meta.get("vigencia") or "") or None,
                                 origem=src.get("origem")))
-    for path in sorted((base / "respostas").glob("**/*.yaml")):
-        a = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        if scoped is None and a.get("resposta"):
-            idx.add(Passage(id=f"resposta:{a['resposta']}.v{a.get('versao', 1)}", fonte="respostas", tipo="respostas",
-                            titulo=a.get("pergunta_canonica", ""), texto=" ".join([a.get("pergunta_canonica", "")] +
-                                                                                  list(a.get("variacoes") or []) + [a.get("texto", "")]),
-                            autoridade="corporativa", classificacao=a.get("classe", "publico"),
-                            canais=list(a.get("canais") or ["conversa", "processo"]), versao=str(a.get("versao", 1))))
-    for name, spec in (catalog.integrations.items() if scoped is None else []):
-        idx.add(Passage(id=f"catalogo:{name}", fonte="catalogo", tipo="catalogo", titulo=name, camada="B",
-                        texto=f"{name} {spec.efeito} {spec.acesso} recurso {spec.recurso} entradas "
-                              f"{' '.join(spec.entradas)} saidas {' '.join(spec.saidas)} skill {spec.skill or ''}",
-                        autoridade="operacional", classificacao="interno"))
-    if corporate is not None and corporate.exists():
+    if scoped is None:
+        for _, a in documents(base / "respostas", "resposta"):
+            if a.get("resposta"):
+                idx.add(Passage(id=f"resposta:{a['resposta']}.v{a.get('versao', 1)}", fonte="respostas", tipo="respostas",
+                                titulo=a.get("pergunta_canonica", ""), texto=" ".join([a.get("pergunta_canonica", "")] +
+                                                                                      list(a.get("variacoes") or []) + [a.get("texto", "")]),
+                                autoridade="corporativa", classificacao=a.get("classe", "publico"),
+                                canais=list(a.get("canais") or ["conversa", "processo"]), versao=str(a.get("versao", 1))))
+        for name, spec in catalog.integrations.items():
+            idx.add(Passage(id=f"catalogo:{name}", fonte="catalogo", tipo="catalogo", titulo=name, camada="B",
+                            texto=f"{name} {spec.efeito} {spec.acesso} recurso {spec.recurso} entradas "
+                                  f"{' '.join(spec.entradas)} saidas {' '.join(spec.saidas)} skill {spec.skill or ''}",
+                            autoridade="operacional", classificacao="interno"))
+    if sources and corporate is not None and corporate.exists():
         data = yaml.safe_load(corporate.read_text(encoding="utf-8")) or {}
         for d in data.get("conhecimento", []):
             source = d.get("fonte", "conhecimento.procedimentos")
-            spec = catalog.sources.get(source)
-            if spec is None or (source not in scoped if scoped is not None else bool(spec.get("finalidades"))):
+            spec = sources.get(source)
+            if spec is None:
                 continue
             version = d.get("versao")
             identity = f"{source}:{d['id']}"
@@ -81,12 +84,7 @@ class KnowledgePort:
         return self._index
 
     def answers(self) -> list[dict[str, Any]]:
-        latest: dict[str, dict[str, Any]] = {}
-        for path in sorted((self.base / "respostas").glob("**/*.yaml")):
-            a = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            if a.get("resposta") and int(a.get("versao", 1)) >= int(latest.get(a["resposta"], {}).get("versao", 0)):
-                latest[a["resposta"]] = a
-        return list(latest.values())
+        return [data for version, _, data in Answers(self.base).current.values() if data.get("resposta") and version >= 0]
 
     def scoped_search(self, request: ActionRequest) -> Observation:
         integration = request.integration

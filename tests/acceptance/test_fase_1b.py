@@ -8,7 +8,9 @@ from typing import Any
 
 import pytest
 import yaml
+from typer.testing import CliRunner
 
+from aopkb.cli.app import app
 from aopkb.core import history
 from aopkb.core.errors import Refused
 from aopkb.replay.engine import replay
@@ -250,11 +252,10 @@ def _act2_done(st: Any) -> Any:
     return rep
 
 
-def test_s1b_05_06_learning_cycle_and_propagation(st: Any) -> None:
+def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner) -> None:
     from aopkb.learning.candidates import Candidates
     from aopkb.learning.proposals import Proposals, record_change_request_decision
     from aopkb.skills.changes import ChangeRequests
-    from aopkb.studio.coordinated import publish, validate
 
     rep = _act2_done(st)
     eng = actor("eng", "engenharia")
@@ -273,7 +274,11 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any) -> None:
     # nobody decides before validation; the opener and the agent never decide
     with pytest.raises(Refused):
         props.decide(pid, ARQ, "aprovada", "cedo demais", change=2)
-    report = run(validate(st, pid, ARQ))
+    login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    validation = cli.invoke(app, ["proposta", "validar", pid, "--json"])
+    assert validation.exit_code == 0, validation.output
+    report = json.loads(validation.stdout)
     assert report["ok"], report
     cf = report["contrafactual"][0]
     assert cf["resultado"] == "melhorou" and cf["motivo"] == "resolvido sem agência"
@@ -287,15 +292,25 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any) -> None:
     for n in (2, 4, 5):
         props.decide(pid, ARQ, "aprovada", "Tipo, casos e AOP conferidos.", change=n)
     assert props.get(pid)["estado"] == "aprovada"
-    done = run(publish(st, pid, ARQ))
-    assert [d["artefato"] for d in done] == ["skill:cadastros/validar_cnpj", "integracao:cadastros.validar_cnpj",
-                                              "vocabulario:Cnpj", "teste:cadastros.comum/validar_cliente_pj",
-                                              "aop:cadastros.comum/validar_cliente_pj"]
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    before = st.registry.git.head()
+    refusal = cli.invoke(app, ["proposta", "publicar", pid])
+    assert refusal.exit_code == 3 and "quem aprovou" in refusal.stderr
+    assert props.get(pid)["estado"] == "aprovada" and st.registry.git.head() == before
+    login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    publication = cli.invoke(app, ["proposta", "publicar", pid])
+    assert publication.exit_code == 0, publication.output
+    lines = publication.stdout.splitlines()
+    assert [line.strip().split(" · ")[0] for line in lines if " · commit " in line] == [
+        "skill:cadastros/validar_cnpj", "integracao:cadastros.validar_cnpj", "vocabulario:Cnpj",
+        "teste:cadastros.comum/validar_cliente_pj", "aop:cadastros.comum/validar_cliente_pj",
+    ]
     log = st.registry.git.run("log", "--format=%an %s")
     assert "eng integracao" in log and "arq vocabulario" in log
     assert props.get(pid)["estado"] == "publicada"
-    hom = {h["chamador"]: h["ok"] for h in done[-1]["homologacoes"]}
-    assert hom["transacional.capital_giro/conferir_boleta.v1"] is True
+    assert "homologação transacional.capital_giro/conferir_boleta.v1 → v2: ok" in publication.stdout
     # act 4: Transacional validates an alphanumeric CNPJ through the shared sub-AOP v2, without rediscovery
     boleta = json.loads((Path(__file__).resolve().parents[2] / "seed" / "demo" / "boleta_CG-2026-0457.json").read_text())
     rep4 = run(harness(st).start("transacional.capital_giro/conferir_boleta", None, {"boleta": boleta}, ANA))

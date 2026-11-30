@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -82,3 +83,28 @@ def test_scope_and_process_provenance(st: Any) -> None:
     h.answer(rep.run_id, rep.pending[0].call_id, who, {"relato_cobranca": "Sim, lembro do teste em abril."})
     rep = run(h.conduct(rep.run_id))
     assert rep.outcome == "concluido" and rep.outputs["testemunho"]["v"]["origem"] == "relato_cliente"
+
+
+def test_scoped_search_excludes_sources_before_indexing(st: Any) -> None:
+    port = st.knowledge_port()
+    spec = port.catalog.integrations["conhecimento.ofertas_cartao"]
+    allowed = port.catalog.sources["cartoes.ofertas"]
+    restricted = {
+        "outro_papel": ({"papeis": ["gerente"]}, "ator"),
+        "outro_canal": ({"canais": ["conversa"]}, "canal"),
+        "outro_uso": ({"finalidades": ["outro"]}, "finalidade"),
+        "outra_classe": ({"classificacao": "pessoal"}, "classe não aceita pelo modelo destinatário"),
+    }
+    port.catalog.model_resource_for(spec.modelo_destino).classes = ["publico"]
+    # An unrelated malformed answer and denied source would fail if scoped retrieval tried to index them.
+    (st.base / "respostas" / "invalida.yaml").write_text("[")
+    folder = st.base / "privado"
+    folder.mkdir()
+    (folder / "oferta.md").write_text("---\n[\n---\nSpotify")
+    for name, (overrides, _) in restricted.items():
+        port.catalog.sources[name] = dict(allowed, local="privado", **overrides)
+    req = ActionRequest(replace(spec, fontes=[*restricted, "cartoes.ofertas"]), {"consulta": "Spotify"}, 1, "",
+                        "ao_vivo", actor("ana"), channel="processo")
+    result = run(port.invoke(req))
+    assert result.meta["fontes_recusadas"] == {name: reason for name, (_, reason) in restricted.items()}
+    assert [item["id"] for item in result.output["ofertas"]] == ["cartoes.ofertas:DOC-CAR-021.v2"]

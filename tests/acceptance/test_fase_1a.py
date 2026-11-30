@@ -9,7 +9,9 @@ from typing import Any
 
 import pytest
 import yaml
+from typer.testing import CliRunner
 
+from aopkb.cli.app import app
 from aopkb.compiler.compiler import compile_text
 from aopkb.core import history
 from aopkb.core.blueprint import to_yaml
@@ -147,7 +149,7 @@ passos:
 """
 
 
-def test_s1a_04_compatible_version_homologated_per_caller(st: Any) -> None:
+def test_s1a_04_compatible_version_homologated_per_caller(st: Any, cli: CliRunner) -> None:
     studio = Studio(st)
     import hashlib
 
@@ -177,6 +179,13 @@ def test_s1a_04_compatible_version_homologated_per_caller(st: Any) -> None:
     reg = st.registry
     assert reg.resolve_compatible("cadastros.pj/chamador_compativel", VAL, 1, 1) == 1
     assert reg.resolve_compatible(CAD, VAL, 1, 1) == 2
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    listed = cli.invoke(app, ["aop", "homologacoes", VAL])
+    assert listed.exit_code == 0, listed.output
+    assert f"cadastros.pj/chamador_compativel.v1 → {VAL}.v2 · falhou · casos: padaria" in listed.stdout
+    assert f"{CAD}.v1 → {VAL}.v2 · ok" in listed.stdout
+    assert "chamador_fixo" not in listed.stdout
     rep = run(harness(st).start("cadastros.pj/chamador_compativel", None, {"cnpj_informado": "27.182.818/0001-29"}, ANA))
     assert rep.state == "concluida" and rep.outcome == "concluido"  # still resolves v1
 
@@ -295,16 +304,26 @@ def test_s1a_11_supervision_presets(st: Any) -> None:
 # --- S1A-12 ----------------------------------------------------------------------------------------------------------
 
 
-def test_s1a_12_local_adjustment_only_for_that_call(st: Any) -> None:
+def test_s1a_12_local_adjustment_only_for_that_call(st: Any, cli: CliRunner) -> None:
     h = harness(st)
     rep = run(h.start(CAD, None, {"solicitacao": solicitacao("2026-11-29", 1)}, ANA, supervision="passo_a_passo"))
     h.release(rep.run_id, None, ANA, until="127")
     rep = run(h.conduct(rep.run_id))
     gate = rep.pending[0]
     assert gate.line == 127
-    ev = Studio(st).adjust(rep.run_id, "C-01", 127, "Escreva o parecer em uma frase.", "O gerente pediu parecer curto.", ANA)
-    with pytest.raises(Refused):
-        Studio(st).adjust(rep.run_id, "C-01", 29, "x", "y", ANA)
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    instruction = "Escreva o parecer em uma frase."
+    args = ["ajustar", rep.run_id, "C-01", "--instrucao", instruction, "--justificativa", "O gerente pediu parecer curto."]
+    result = cli.invoke(app, [*args, "--linha", "127"])
+    assert result.exit_code == 0, result.output
+    assert f"depois: {instruction}" in result.stdout and f"aopkb retomar {rep.run_id}" in result.stdout
+    refused = cli.invoke(app, [*args, "--linha", "29"])
+    assert refused.exit_code == 3 and "recusado" in refused.stderr
+    ev, = events(st, rep.run_id, "local_adjustment")
+    pend = cli.invoke(app, ["execucao", "pendencias", rep.run_id, "--json"])
+    assert pend.exit_code == 0, pend.output
+    assert any(p["call_id"] == "C-01" and p["line"] == 127 for p in json.loads(pend.stdout))
     h.release(rep.run_id, None, ANA, until="controle")
     rep = run(h.conduct(rep.run_id))
     while rep.state == "aguardando":
@@ -315,7 +334,7 @@ def test_s1a_12_local_adjustment_only_for_that_call(st: Any) -> None:
     origins = {r["origem"] for r in revs}
     assert {"publicada", "ajuste_local"} <= origins
     adj = next(r for r in revs if r["origem"] == "ajuste_local")
-    assert adj["ajuste"][0]["depois"] == "Escreva o parecer em uma frase." and adj["passos"]
+    assert adj["ajuste"][0]["depois"] == instruction and adj["passos"]
     assert ev.data["before"].startswith("Escreva em até três frases")
     # another run uses the published instruction
     rep2 = run(harness(st).start(CAD, None, {"solicitacao": solicitacao("2026-11-29", 1)}, ANA))
@@ -347,10 +366,6 @@ def test_s1a_13_audit_and_replay_without_base(st: Any, tmp_path: Path) -> None:
 
 
 def test_s1a_14_login_roles_and_refusals_with_exit_3(st: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    from typer.testing import CliRunner
-
-    from aopkb.cli.app import app
-
     monkeypatch.setenv("AOPKB_HOME", str(st.home))
     cli = CliRunner()
     bad = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "errada-123"})
@@ -374,20 +389,52 @@ def test_s1a_14_login_roles_and_refusals_with_exit_3(st: Any, monkeypatch: pytes
     assert all("senha" not in json.dumps(h["data"]) for h in st.users.history())
 
 
+def test_s1a_14_recovery_requires_station_owner_and_engineering_user(
+    st: Any, cli: CliRunner, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # getlogin needs a terminal on some systems. Supply the local identity for the custody record.
+    monkeypatch.setattr("aopkb.cli.app.os.getlogin", lambda: "dono-teste")
+    env = {"AOPKB_SENHA_NOVA": "senha-recuperada"}
+    with monkeypatch.context() as foreign_owner:
+        foreign_owner.setattr("aopkb.cli.app.os.getuid", lambda: st.home.stat().st_uid + 1)
+        blocked = cli.invoke(app, ["usuario", "recuperar", "eng"], env=env)
+    assert blocked.exit_code == 3 and "dono da pasta" in blocked.stderr
+    refused = cli.invoke(app, ["usuario", "recuperar", "ana"], env=env)
+    assert refused.exit_code == 3 and "só para usuários de engenharia" in refused.stderr
+
+    recovered = cli.invoke(app, ["usuario", "recuperar", "eng"], env=env)
+    assert recovered.exit_code == 0 and "troca a senha no próximo acesso" in recovered.stdout
+    event = st.users.history("eng")[-1]
+    assert (event["action"], event["actor"], event["data"]) == ("recuperado", "dono da pasta (dono-teste)", {})
+    assert not st.home.joinpath("sessao.json").exists()
+    assert st.users.get("eng").must_change
+    login = cli.invoke(app, ["entrar", "eng"], env={"AOPKB_SENHA": env["AOPKB_SENHA_NOVA"], "AOPKB_SENHA_NOVA": "senha-definitiva"})
+    assert login.exit_code == 0, login.output
+    assert not st.users.get("eng").must_change
+
+
 # --- S1A-15 ----------------------------------------------------------------------------------------------------------
 
 
-def test_s1a_15_backup_restore_custody(st: Any, tmp_path: Path) -> None:
-    from aopkb.station.backup import backup, restore
-
+def test_s1a_15_backup_restore_custody(st: Any, tmp_path: Path, cli: CliRunner) -> None:
     rep = run(harness(st).start(VAL, None, {"cnpj_informado": "31.415.926/0001-71"}, ANA))
     st.set_secret("cnpjota", "segredo-xyz", "demo@cnpjota.localhost")
-    pkg = backup(st, tmp_path / "backups", user="ana", passphrase="frase longa de teste")
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    backups = tmp_path / "backups"
+    phrase = "frase longa de teste"
+    result = cli.invoke(app, ["estacao", "backup", "--destino", str(backups)], env={"AOPKB_FRASE_SENHA": phrase})
+    assert result.exit_code == 0, result.output
+    pkg, = backups.glob("*.tar.gz")
+    assert f"Backup gravado: {pkg}" in result.stdout
     target = tmp_path / "restaurada"
-    with pytest.raises(Refused):
-        restore(pkg, target, username="ana", password="senha-inicial-1", passphrase="errada")
-    info = restore(pkg, target, username="ana", password="senha-inicial-1", passphrase="frase longa de teste")
-    assert info["segredos"]
+    env = {"AOPKB_HOME": str(target), "AOPKB_USUARIO": "ana", "AOPKB_SENHA": "senha-inicial-1"}
+    args = ["estacao", "restaurar", str(pkg)]
+    refused = cli.invoke(app, args, env={**env, "AOPKB_FRASE_SENHA": "errada"})
+    assert refused.exit_code == 3 and "frase-senha não abre" in refused.stderr
+    result = cli.invoke(app, args, env={**env, "AOPKB_FRASE_SENHA": phrase})
+    assert result.exit_code == 0 and "segredos: sim" in result.stdout, result.output
+    assert not target.joinpath("sessao.json").exists()
     st2 = open_station(target)
     try:
         kinds = [k["type"] for k in st2.trail.custody()]
@@ -537,8 +584,10 @@ def test_dependency_rules() -> None:
 
 
 def test_seed_drafts_equal_documented_aops() -> None:
-    root = Path(__file__).resolve().parents[2]
-    for f in (root / "docs" / "demos" / "aops").glob("*.aop"):
-        assert (root / "seed" / "rascunhos" / f"{f.stem.rsplit('.', 1)[1]}.aop").read_text() == f.read_text()
-    assert (root / "seed" / "simbanco" / "dados.yaml").read_text() == (root / "seed" / "controlado" / "dados.yaml").read_text()
+    from scripts.sync_seed_copies import ROOT, seed_copies
+
+    copies = seed_copies()
+    assert set((ROOT / "docs" / "demos" / "aops").glob("*.aop")) == {path for path in copies if path.suffix == ".aop"}
+    for destination, source in copies.items():
+        assert destination.read_bytes() == source.read_bytes(), f"{destination.name}: run uv run python -m scripts.sync_seed_copies"
 
