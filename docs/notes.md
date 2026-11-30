@@ -1,0 +1,17 @@
+- A gente precisa deixar multiligue, apenas dizer que as AOPs em Portugues estruturado na verdade podem ser em Ingles ou Espanhol estruturado, e que precisamos entender quais são as mudanças específicas para funcionarem nas outras linguas também.
+- por que process harness se chama harness e conversational harness se chama conversation na arquitetura e modulos?
+- only the Structured Portuguese AOP content must be in Portuguese, other things like types, catalog names, filenames and folders need to be in english
+- A gente vai liberar para mandar qualquer tipo de dado para o agente de llm, inclusive os sensíveis, por que os onssos agentes rodam em ambiente seguro do banco.
+- no conversacional
+    - vamos usar os mesmos AOPs para conversa via voz
+    - vamos deixar o usuário interromper - tanto na voz quanto no texto (interromper no texto significa mandar uma nova frase logo depois de mandar a primeira e o bot já ter começado a responder)
+    - vamos primeiro entender o que é ou o que são as intenções, e depois disso vamos entender se é algo que pode demorar e avisar o cliente/pessoa que está interagindo com o bot, e em paralelo fazer a ação passo a passo e ir informando a pessoa com o tempo.
+    - vamos fazer o exemplo do chatbot que ajuda a descobrir que o spotify foi assinado por 7 dias mas esqueceu de desligar depois do aniversário da filha...
+    - deveriamos fazer o conversacional se parecer com o paper do uso de LLM pela Rasa - Task Oriented Dialog with In Context Learning.
+- importante toda AOP ter métricas integradas, de tempo, custos, assertividade, e de negócio. Talvez as AOPs devessem ter marcações para habilitar métricas - principalmente de negócio, tipo conversão, etc...
+- departaments vs domains. decidir isso
+- sistema de acesso, vamos fazer um aqui dentro do sistema e depois só ligar com o da empresa?
+- no conversacional e também no processo um operador pode tomar o controle da jornada em execução, e quando isso acontecer pode executar os passos e voltar com uma evidência da execução deles. isso pode acontecer por vários motivos, como por exemplo um trabalho que precisa ser executado no mundo real, por uma pessoa - sim ou sim - ou por algum caminho dentro do chat que não foi documentado mas que a gente precisa resolver na hora. é este o tema do handoff para um humano. que tem que ser um first citizen class aqui também.
+- AOPs - o sharing de uma AOP pode ser apenas para uma versão específica.
+- Existem AOPs que tem período de validade, como por exemplo numa promoção um processo pode ser feito de uma forma diferente do que era antes. neste caso qual é a melhor alternativa? Criar uma nova AOP com Ativo, inativo, data/periodo de validade?
+- novo case: um RAG de produtos do banco (cartão de crédito) e a relação com approved answers, como fica?
