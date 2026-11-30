@@ -252,9 +252,10 @@ def _act2_done(st: Any) -> Any:
     return rep
 
 
-def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner) -> None:
+def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner, monkeypatch: pytest.MonkeyPatch) -> None:
     from aopkb.learning.candidates import Candidates
     from aopkb.learning.proposals import Proposals, record_change_request_decision
+    from aopkb.registry.publication import Publisher
     from aopkb.skills.changes import ChangeRequests
 
     rep = _act2_done(st)
@@ -300,6 +301,41 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner) -> No
     assert props.get(pid)["estado"] == "aprovada" and st.registry.git.head() == before
     login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
     assert login.exit_code == 0, login.output
+
+    class Interrupted(Exception):
+        pass
+
+    commit_files = Publisher.commit_files
+
+    def pause_before_test_commit(self: Publisher, *args: Any, **kwargs: Any) -> str:
+        if kwargs["kind"] == "teste":
+            raise Interrupted
+        return commit_files(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Publisher, "commit_files", pause_before_test_commit)
+        interrupted = cli.invoke(app, ["proposta", "publicar", pid])
+    assert isinstance(interrupted.exception, Interrupted), interrupted.output
+    assert props.get(pid)["estado"] == "aprovada"
+    original_commits = st.registry.git.run("log", "-2", "--format=%H").splitlines()
+    assert st.registry.git.run("ls-files", "--others", "--exclude-standard", "--", "testes")
+
+    record_homologation = Publisher.record_homologation
+
+    def pause_after_homologation(self: Publisher, caller: Any, callee: str, resolved: int, *args: Any, **kwargs: Any) -> None:
+        record_homologation(self, caller, callee, resolved, *args, **kwargs)
+        if callee == "cadastros.comum/validar_cliente_pj" and resolved == 2:
+            raise Interrupted
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Publisher, "record_homologation", pause_after_homologation)
+        interrupted = cli.invoke(app, ["proposta", "publicar", pid])
+    assert isinstance(interrupted.exception, Interrupted), interrupted.output
+    assert props.get(pid)["estado"] == "aprovada"
+    aop_commit = st.registry.git.head()
+    assert st.registry.latest("cadastros.comum/validar_cliente_pj") == 2
+    homologations_before = st.registry.homologations("cadastros.comum/validar_cliente_pj")
+
     publication = cli.invoke(app, ["proposta", "publicar", pid])
     assert publication.exit_code == 0, publication.output
     lines = publication.stdout.splitlines()
@@ -310,6 +346,12 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner) -> No
     log = st.registry.git.run("log", "--format=%an %s")
     assert "eng integracao" in log and "arq vocabulario" in log
     assert props.get(pid)["estado"] == "publicada"
+    assert st.registry.git.head() == aop_commit
+    assert st.registry.git.run("log", "-2", "--skip=2", "--format=%H").splitlines() == original_commits
+    homologations = st.registry.homologations("cadastros.comum/validar_cliente_pj")
+    assert homologations[:len(homologations_before)] == homologations_before
+    recorded = [(h["caller"], h["caller_version"]) for h in homologations if h["commit_ref"] == aop_commit]
+    assert len(recorded) == len(set(recorded))
     assert "homologação transacional.capital_giro/conferir_boleta.v1 → v2: ok" in publication.stdout
     # act 4: Transacional validates an alphanumeric CNPJ through the shared sub-AOP v2, without rediscovery
     boleta = json.loads((Path(__file__).resolve().parents[2] / "seed" / "demo" / "boleta_CG-2026-0457.json").read_text())

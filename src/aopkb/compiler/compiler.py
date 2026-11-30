@@ -17,7 +17,7 @@ import difflib
 import hashlib
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -45,6 +45,8 @@ AGENTIC = {"interpret": "agente.interpretar", "assess": "agente.avaliar", "plan"
            "diagnose": "agente.diagnosticar"}
 MODEL_EFFECTS = ("model", "interpret", "assess", "plan", "diagnose")
 NUMERIC = ("Inteiro", "Decimal", "Dinheiro")
+CallKey = tuple[str, int, bool]
+Callees = Mapping[CallKey, Blueprint]
 
 
 class BlueprintSource(Protocol):
@@ -125,7 +127,6 @@ class Compiler:
         self.errors: list[Problem] = []
         self.findings: list[Problem] = []
         self.lines: list[str] = []
-        self.callees: dict[tuple[str, int, bool], Blueprint] = {}
         # local view of the vocabulary: synthetic types for assessments
         self.vocab = Vocabulary(types=dict(catalog.vocab.types), fields=dict(catalog.vocab.fields))
         self.local_types: dict[str, TypeRef] = {}
@@ -148,27 +149,28 @@ class Compiler:
         self.header_lines = {k: i + 1 for i, line in enumerate(self.lines) for k in [line.split(":", 1)[0]]
                              if line and not line.startswith((" ", "#")) and ":" in line}
         try:
-            self.names(bp)
+            callees = self.names(bp)
             if self.errors:
                 raise _Stop
             self.fnf1(bp)
-            self.fnf2(bp)
+            self.fnf2(bp, callees)
             if self.errors:
                 raise _Stop
-            self.fnf3(bp)
+            self.fnf3(bp, callees)
             self.near_copies(bp)
-            self.fnf4(bp)
-            self.data_classes(bp)
+            self.fnf4(bp, callees)
+            self.data_classes(bp, callees)
             if self.errors:
                 raise _Stop
             ext = []
-            if self.bounded(bp):
+            within_limits, bp.limits_computed = self.bounded(bp, callees)
+            if within_limits:
                 ext.append("B")
-            if self.optimized(bp):
+            if self.optimized(bp, callees):
                 ext.append("O")
             if self.contracted(bp):
                 ext.append("C")
-            if self.transactional(bp):
+            if self.transactional(bp, callees):
                 ext.append("T")
             if self.reachable(bp):
                 ext.append("R")
@@ -177,7 +179,7 @@ class Compiler:
                 "fnf": 4,
                 "fnf3_search": "exact_and_near",
                 "extensions": [e for e in order if e in ext],
-                "ai_level": self.ai_level(bp),
+                "ai_level": self.ai_level(bp, callees),
                 "emergent_ai_level": self.emergent_ai_level(bp),
                 "proven_conditions": [],
             }
@@ -194,7 +196,7 @@ class Compiler:
     # =====================================================================================
     # 3.1 Names
     # =====================================================================================
-    def names(self, bp: Blueprint) -> None:
+    def names(self, bp: Blueprint) -> Callees:
         cat, dom = self.cat, bp.domain
         if bp.aop.startswith("inst/") and self.plan is not None:
             dom = self.plan.domain or dom
@@ -223,8 +225,10 @@ class Compiler:
                              ["Papéis: " + ", ".join(cat.roles) + "."])
         for cap in bp.agency.get("capabilities", []):
             self.capability_exists(cap, self.hline("agencia"), dom, bp)
+        callees: dict[CallKey, Blueprint] = {}
         for s in walk(bp.body):
-            self.names_step(s, bp, dom)
+            self.names_step(s, bp, dom, callees)
+        return callees
 
     def field_unknown(self, name: str, line: int) -> None:
         close = difflib.get_close_matches(name, list(self.vocab.fields), n=1)
@@ -254,7 +258,7 @@ class Compiler:
         self.err("C102", line, f"capacidade não está no catálogo: \"{cap}\"", cap,
                  ["Capacidades são integrações, funções ou AOPs publicadas (dominio.subdominio/nome.vN)."])
 
-    def names_step(self, s: Step, bp: Blueprint, dom: str) -> None:
+    def names_step(self, s: Step, bp: Blueprint, dom: str, callees: dict[CallKey, Blueprint]) -> None:
         cat = self.cat
         for t in s.writes:
             if t not in self.vocab.fields:
@@ -330,7 +334,7 @@ class Compiler:
                 self.err("C103", s.line, f"AOP chamada não existe: {s.aop}.v{s.version}", s.aop,
                          ["Publique a AOP chamada antes, ou confira o identificador e a versão."])
                 return
-            self.callees[(s.aop, s.version, s.compatible)] = callee
+            callees[(s.aop, s.version, s.compatible)] = callee
             if callee.domain != dom and not callee.shared:
                 self.err("C106", s.line, f"{callee.ref} pertence a {callee.domain} e não está compartilhada", s.aop)
             params = {f: self.vocab.fields[f].tipo for f in callee.inputs if f in self.vocab.fields}
@@ -517,12 +521,11 @@ class Compiler:
             return self.literal_ok(src, dst)
         return compatible(src.required, dst.required, self.vocab)
 
-    def fnf2(self, bp: Blueprint) -> None:
-        self._all_steps = list(walk(bp.body))
+    def fnf2(self, bp: Blueprint, callees: Callees) -> None:
         avail = _Avail({f: self.vocab.fields[f].tipo for f in bp.inputs})
         if self.plan and bp.instance:
             pass
-        end = self.block(bp.body, avail, bp, in_foreach=False)
+        end = self.block(bp.body, avail, bp, callees, in_foreach=False)
         if not end.terminated:
             last = bp.body[-1].line if bp.body else 0
             self.err("C205", last, "caminho que não termina em devolver ou encerrar",
@@ -533,12 +536,12 @@ class Compiler:
             self.require_bool(t, self.hline("invariantes"), inv["expr"])
             inv["reads"] = reads
 
-    def block(self, steps: list[Step], avail: _Avail, bp: Blueprint, in_foreach: bool) -> _Avail:
+    def block(self, steps: list[Step], avail: _Avail, bp: Blueprint, callees: Callees, in_foreach: bool) -> _Avail:
         cur = avail.copy()
         for s in steps:
             if cur.terminated:
                 break
-            cur = self.step(s, cur, bp, in_foreach)
+            cur = self.step(s, cur, bp, callees, in_foreach)
         return cur
 
     def add_reads(self, s: Step, roots: list[str]) -> None:
@@ -572,7 +575,7 @@ class Compiler:
                 self.err("C201", s.line, f"o campo \"{target}\" é {ftype} e recebe {out}", target)
             avail.fields[target] = ftype or out
 
-    def step(self, s: Step, avail: _Avail, bp: Blueprint, in_foreach: bool) -> _Avail:
+    def step(self, s: Step, avail: _Avail, bp: Blueprint, callees: Callees, in_foreach: bool) -> _Avail:
         s.reads = []
         cur = avail.copy()
         k = s.kind
@@ -635,7 +638,7 @@ class Compiler:
                     self.require_bool(t, s.line, b.when)
                     b.reads = reads
                     self.add_reads(s, reads)
-                outs.append(self.block(b.body, cur, bp, in_foreach))
+                outs.append(self.block(b.body, cur, bp, callees, in_foreach))
             if not has_else:
                 outs.append(cur.copy())
             return self.merge(outs)
@@ -649,10 +652,10 @@ class Compiler:
                         lit = ("lit", node.kind, node.value) if isinstance(node, ex.Lit) else ("lit", "enum", v)
                         if not isinstance(t, tuple) and not self.literal_ok(lit, t):
                             self.err("C201", s.line, f"o valor {v} do caso não combina com {t}", v)
-                outs.append(self.block(b.body, cur, bp, in_foreach))
+                outs.append(self.block(b.body, cur, bp, callees, in_foreach))
             return self.merge(outs)
         if k == "loop":
-            inner = self.block(s.body, cur, bp, in_foreach)
+            inner = self.block(s.body, cur, bp, callees, in_foreach)
             self.cond(s, s.until, inner)
             return self.after_handling(s.on_exhausted, inner, bp, s, in_foreach)
         if k == "foreach":
@@ -675,7 +678,7 @@ class Compiler:
                     if target in cur.fields or target in s.writes:
                         self.err("C206", w.line, f"o bloco de para cada grava um campo de fora: \"{target}\"", target,
                                  ["Cada iteração tem seu estado: grave campos novos e colete o resultado."])
-            end = self.block(s.body, inner, bp, in_foreach=True)
+            end = self.block(s.body, inner, bp, callees, in_foreach=True)
             if s.collect and not end.terminated and s.collect not in end.fields:
                 self.err("C203", s.line, f"coletar lê um campo que não existe no fim do bloco: \"{s.collect}\"", s.collect)
             if s.collect and s.collect in self.vocab.fields:
@@ -711,7 +714,7 @@ class Compiler:
         if k == "checkpoint":
             return cur
         if k == "call":
-            callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+            callee = callees.get((s.aop or "", s.version or 0, s.compatible))
             if callee is None:
                 return cur
             params = {f: self.vocab.fields[f].tipo for f in callee.inputs if f in self.vocab.fields}
@@ -812,7 +815,7 @@ class Compiler:
     # =====================================================================================
     # 3.4 FNF-3
     # =====================================================================================
-    def fnf3(self, bp: Blueprint) -> None:
+    def fnf3(self, bp: Blueprint, callees: Callees) -> None:
         # cycles
         def reach(b: Blueprint, seen: set[str]) -> bool:
             for c in b.calls:
@@ -828,7 +831,7 @@ class Compiler:
             return False
 
         for c in bp.calls:
-            callee = self.callees.get((c["aop"], c["version"], c["compatible"]))
+            callee = callees.get((c["aop"], c["version"], c["compatible"]))
             if c["aop"] == bp.aop or (callee is not None and reach(callee, set())):
                 line = next((s.line for s in walk(bp.body) if s.kind == "call" and s.aop == c["aop"]), 0)
                 self.err("C301", line, f"ciclo de chamadas: {bp.aop} chega a si mesma por {c['aop']}", c["aop"])
@@ -902,7 +905,7 @@ class Compiler:
     # =====================================================================================
     # 3.5 FNF-4
     # =====================================================================================
-    def resources_used(self, bp: Blueprint) -> dict[str, str]:
+    def resources_used(self, bp: Blueprint, callees: Callees) -> dict[str, str]:
         """resource -> origin AOP ref."""
         used: dict[str, str] = {}
         me = bp.ref
@@ -925,7 +928,7 @@ class Compiler:
                         if integ and integ in self.cat.integrations:
                             add(self.cat.integrations[integ].recurso, me)
             elif s.kind == "call":
-                callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+                callee = callees.get((s.aop or "", s.version or 0, s.compatible))
                 if callee:
                     for r in callee.resources:
                         add(r["name"], callee.ref)
@@ -947,8 +950,8 @@ class Compiler:
         except ValueError:
             return []
 
-    def fnf4(self, bp: Blueprint) -> None:
-        used = self.resources_used(bp)
+    def fnf4(self, bp: Blueprint, callees: Callees) -> None:
+        used = self.resources_used(bp, callees)
         declared = list(bp.declared_resources)
         line = self.hline("recursos")
         for name, origin in used.items():
@@ -988,7 +991,7 @@ class Compiler:
                 classes.append(self.vocab.path_class(list(p.parts)))
         return most_restrictive(classes) if classes else "publico"
 
-    def data_classes(self, bp: Blueprint) -> None:
+    def data_classes(self, bp: Blueprint, callees: Callees) -> None:
         for s in walk(bp.body):
             sent: list[tuple[str, str]] = []  # (what, expr)
             accepted: list[str] | None = None
@@ -1007,7 +1010,7 @@ class Compiler:
                 mres = self.cat.model_resource_for(AGENTIC[s.kind])
                 accepted, receiver = (mres.classes if mres else []), f"recurso de modelo {mres.name if mres else 'modelo'}"
             elif s.kind == "call":
-                callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+                callee = callees.get((s.aop or "", s.version or 0, s.compatible))
                 for name, expr in s.args.items():
                     cls = self.expr_class(expr)
                     fdef = self.vocab.fields.get(name)
@@ -1028,7 +1031,7 @@ class Compiler:
     # =====================================================================================
     # 3.7 +B
     # =====================================================================================
-    def bounded(self, bp: Blueprint) -> bool:
+    def bounded(self, bp: Blueprint, callees: Callees) -> tuple[bool, dict[str, Any]]:
         ok = True
 
         def fail(code: str, line: int, msg: str, hints: list[str] | None = None) -> None:
@@ -1087,7 +1090,7 @@ class Compiler:
                     return math.ceil(n / k_par) * m, h, c * n
                 return n * m, h, c * n
             if k == "call":
-                callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+                callee = callees.get((s.aop or "", s.version or 0, s.compatible))
                 if callee is None:
                     return 0.0, 0.0, 0
                 lc = callee.limits_computed
@@ -1096,7 +1099,7 @@ class Compiler:
             return 0.0, 0.0, 0
 
         m, h, c = cost(bp.body)
-        bp.limits_computed = {"machine_time": fmt(m), "human_wait": fmt(h), "model_calls": c}
+        limits = {"machine_time": fmt(m), "human_wait": fmt(h), "model_calls": c}
         d = bp.limits_declared
         line = self.hline("limites")
         for key, value, pt in (("machine_time", m, "tempo_maquina"), ("human_wait", h, "espera_humana")):
@@ -1108,12 +1111,12 @@ class Compiler:
         if bp.agency.get("emergent") and not bp.agency.get("investigation"):
             fail("C503", self.hline("agencia"), "agência emergente permitida sem orçamento de investigação",
                  ["Declare investigacao: tempo_maquina <duração>, chamadas_de_modelo <N>, acoes <N>."])
-        return ok
+        return ok, limits
 
     # =====================================================================================
     # 3.8 +O
     # =====================================================================================
-    def integrations_in(self, steps: list[Step], seen: set[str] | None = None) -> list[tuple[str, int]]:
+    def integrations_in(self, steps: list[Step], callees: Callees, seen: set[str] | None = None) -> list[tuple[str, int]]:
         """(integration, line) used by steps and by the AOPs they call, transitively."""
         seen = seen or set()
         out: list[tuple[str, int]] = []
@@ -1125,19 +1128,19 @@ class Compiler:
                 if s.kind == "plan":
                     out.extend((cap, s.line) for cap in s.capabilities if cap in self.cat.integrations)
             elif s.kind == "call":
-                callee = self.callees.get((s.aop or "", s.version or 0, s.compatible)) or self.src.get(s.aop or "", s.version or 0)
+                callee = callees.get((s.aop or "", s.version or 0, s.compatible)) or self.src.get(s.aop or "", s.version or 0)
                 if callee and callee.ref not in seen:
                     seen.add(callee.ref)
-                    for name, _ in self.integrations_in(callee.body, seen):
+                    for name, _ in self.integrations_in(callee.body, callees, seen):
                         out.append((name, s.line))
         return out
 
-    def optimized(self, bp: Blueprint) -> bool:
+    def optimized(self, bp: Blueprint, callees: Callees) -> bool:
         loops = [s for s in walk(bp.body) if s.kind == "foreach" and s.requested_parallel]
         ok = bool(loops)
         for s in loops:
             good = True
-            for name, line in self.integrations_in(s.body):
+            for name, line in self.integrations_in(s.body, callees):
                 spec = self.cat.integrations.get(name)
                 if spec is None:
                     continue
@@ -1175,23 +1178,23 @@ class Compiler:
     # =====================================================================================
     # 3.10 +T
     # =====================================================================================
-    def writes_of(self, s: Step) -> bool:
+    def writes_of(self, s: Step, callees: Callees) -> bool:
         if s.kind == "action" and s.op == "invoke":
             return self.cat.integrations[s.integration or ""].writes
         if s.kind == "call":
-            callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+            callee = callees.get((s.aop or "", s.version or 0, s.compatible))
             return bool(callee and any(self.cat.integrations.get(n) and self.cat.integrations[n].writes
-                                       for n, _ in self.integrations_in(callee.body)))
+                                       for n, _ in self.integrations_in(callee.body, callees)))
         return False
 
-    def transactional(self, bp: Blueprint) -> bool:
-        has_write = any(self.writes_of(s) for s in walk(bp.body)) or any(
+    def transactional(self, bp: Blueprint, callees: Callees) -> bool:
+        has_write = any(self.writes_of(s, callees) for s in walk(bp.body)) or any(
             s.kind == "plan" and any(self.cat.integrations.get(c) and self.cat.integrations[c].writes for c in s.capabilities)
             for s in walk(bp.body))
         if not has_write:
             return False
         ok = True
-        for name, line in self.integrations_in(bp.body):
+        for name, line in self.integrations_in(bp.body, callees):
             spec = self.cat.integrations.get(name)
             if spec and spec.writes and spec.idempotencia != "chave":
                 ok = False
@@ -1220,7 +1223,7 @@ class Compiler:
                     continue
                 if s.kind in ("return", "end"):
                     return confirmed, done, True
-                if self.writes_of(s):
+                if self.writes_of(s, callees):
                     spec = self.cat.integrations.get(s.integration or "") if s.kind == "action" else None
                     if done:
                         nonlocal_fail("C803", s.line, "escrita depois de uma ação irreversível no mesmo caminho")
@@ -1352,7 +1355,7 @@ class Compiler:
     # =====================================================================================
     # 3.14 Signature
     # =====================================================================================
-    def ai_level(self, bp: Blueprint) -> Any:
+    def ai_level(self, bp: Blueprint, callees: Callees) -> Any:
         order = [0, 1, 2, "3L", "3E"]
         level = 0
         for s in walk(bp.body):
@@ -1369,7 +1372,7 @@ class Compiler:
             elif s.kind == "diagnose":
                 lv = "3L"
             elif s.kind == "call":
-                callee = self.callees.get((s.aop or "", s.version or 0, s.compatible))
+                callee = callees.get((s.aop or "", s.version or 0, s.compatible))
                 if callee:
                     lv = callee.signature.get("ai_level", 0)
             if order.index(lv) > order.index(level):

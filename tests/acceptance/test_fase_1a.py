@@ -39,6 +39,32 @@ def pending_by_reason(rep: Any, word: str) -> Any:
     return next(p for p in rep.pending if word in p.reason)
 
 
+def test_catalog_publication_commits_only_files_owned_by_the_active_role(st: Any, cli: CliRunner) -> None:
+    vocabulary = "catalogos/contas/campos.yaml"
+    integration = "catalogos/contas/integracoes.yaml"
+    for rel in (vocabulary, integration):
+        with (st.base / rel).open("a", encoding="utf-8") as stream:
+            stream.write("\n# revisão\n")
+    git = st.registry.git
+    git.run("add", "--", integration)
+    command = ["catalogo", "publicar", "--mensagem", "Revisão do catálogo"]
+    before = git.head()
+    login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    refused = cli.invoke(app, command)
+    assert refused.exit_code == 1 and "nenhum arquivo alterado pertence ao papel operador" in refused.stderr
+    assert git.head() == before
+    login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    published = cli.invoke(app, command)
+    assert published.exit_code == 0, published.output
+    assert f"Publicado: {vocabulary}" in published.stdout and integration in published.stdout
+    assert git.run("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == vocabulary
+    assert git.run("diff", "--cached", "--name-only") == integration
+    rows = st.trail.select("SELECT * FROM registro_publicacoes WHERE kind='catalogo'")
+    assert [(row["user"], row["role"], row["ref"]) for row in rows] == [("arq", "arquiteto", vocabulary)]
+
+
 # --- S1A-03 ------------------------------------------------------------------------------------------
 
 
@@ -580,7 +606,7 @@ def test_dependency_rules() -> None:
                 other = {"aopkb", "simbanco", "cnpjota"} - {pkg}
                 assert not any(m.split(".")[0] in other for m in mods), f"{f}: {mods}"
     publication_users = {p.parent.name for p in (src / "aopkb").rglob("*.py") if "registry.publication" in p.read_text()}
-    assert publication_users <= {"studio", "registry", "cli"}               # R6
+    assert publication_users <= {"studio", "registry"}                     # R6
 
 
 def test_seed_drafts_equal_documented_aops() -> None:

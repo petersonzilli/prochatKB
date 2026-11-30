@@ -11,6 +11,7 @@ from __future__ import annotations
 import shutil
 import sqlite3
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,31 @@ from .studio import CandidateSource, Studio
 ORDER = {"skill": 0, "integracao": 1, "roteiro": 1, "vocabulario": 2, "fonte": 2, "guardrail": 2, "supervisao": 2,
          "resposta": 2, "politica_conversa": 2, "teste": 3, "aop": 4}
 FILE_KINDS = ("teste", "resposta", "politica_conversa")  # changes that add whole files
+
+
+@dataclass(frozen=True)
+class Change:
+    kind: str
+    artifact: str
+    data: dict[str, Any]
+    files: dict[str, str]
+    draft: str | None
+
+    def write_files(self, base: Path) -> None:
+        for rel, text in self.files.items():
+            path = base / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+
+def ordered_changes(changes: list[dict[str, Any]]) -> list[Change]:
+    result = []
+    for data in sorted(changes, key=lambda change: ORDER.get(change["tipo"], 9)):
+        kind = data["tipo"]
+        files = {data["arquivo"]: data["novo"]} if "arquivo" in data else data["arquivos"] if kind in FILE_KINDS else {}
+        draft = data["aop"].rsplit("/", 1)[1] if kind == "aop" else None
+        result.append(Change(kind, data["artefato"], data, files, draft))
+    return result
 
 
 def _copy_station(src: Any, dest: Path) -> None:
@@ -54,47 +80,52 @@ def catalog_with(station: Any, changes: list[dict[str, Any]]) -> Any:
     with tempfile.TemporaryDirectory(prefix="aopkb-catalogo-") as tmp:
         root = Path(tmp) / "catalogos"
         shutil.copytree(station.base / "catalogos", root)
-        for m in changes:
-            if "arquivo" in m and str(m["arquivo"]).startswith("catalogos/"):
-                (Path(tmp) / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
+        for change in ordered_changes(changes):
+            for rel, text in change.files.items():
+                if rel.startswith("catalogos/"):
+                    path = Path(tmp) / rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(text, encoding="utf-8")
         return load(root)
 
-def _apply(st: Any, changes: list[dict[str, Any]], skill_branches: dict[str, str]) -> list[Any]:
-    """Applies the change set to a station folder. Returns the candidate blueprints' drafts."""
+
+def _write_draft(st: Any, change: Change, draft: str) -> None:
+    (st.drafts / f"{draft}.aop").write_text(change.data["texto"], encoding="utf-8")
+
+
+def _apply(st: Any, changes: list[Change], skill_branches: dict[str, dict[str, Any]]) -> list[str]:
+    """Apply the change set to the validation station and return its draft names."""
     drafts = []
-    for m in sorted(changes, key=lambda c: ORDER.get(c["tipo"], 9)):
-        if m["tipo"] == "skill":
+    for change in changes:
+        if change.kind == "skill":
             from aopkb.skills.changes import tag_branch_copy
-            d = skill_branches[m["mudanca_id"]]
-            tag_branch_copy(st.home / "skills", d["ramo"], f"{d['skill']}@{d['versao']}")
-        elif "arquivo" in m:
-            (st.base / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
-        elif m["tipo"] in FILE_KINDS:
-            for rel, content in m["arquivos"].items():
-                path = st.base / rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-        elif m["tipo"] == "aop":
-            name = m["aop"].rsplit("/", 1)[1]
-            (st.drafts / f"{name}.aop").write_text(m["texto"], encoding="utf-8")
-            drafts.append(name)
+
+            branch = skill_branches[change.data["mudanca_id"]]
+            tag_branch_copy(st.home / "skills", branch["ramo"], f"{branch['skill']}@{branch['versao']}")
+        elif change.files:
+            change.write_files(st.base)
+        elif change.draft is not None:
+            _write_draft(st, change, change.draft)
+            drafts.append(change.draft)
     return drafts
 
 
-def _file_problems(st: Any, changes: list[dict[str, Any]], cat: Any) -> list[str]:
+def _file_problems(changes: list[Change], cat: Any) -> list[str]:
     """Approved answers cite existing sources and contain their mandatory passages; a conversation policy renders
     confirmations only with modelo_fixo (catalogs §13)."""
     import yaml
 
     out = []
-    for m in changes:
-        for rel, content in (m.get("arquivos") or {}).items() if m["tipo"] in ("resposta", "politica_conversa") else []:
+    for change in changes:
+        if change.kind not in ("resposta", "politica_conversa"):
+            continue
+        for rel, content in change.files.items():
             try:
                 data = yaml.safe_load(content) or {}
             except yaml.YAMLError as exc:
                 out.append(f"{rel}: YAML inválido: {exc}")
                 continue
-            if m["tipo"] == "resposta":
+            if change.kind == "resposta":
                 text = " ".join(str(data.get("texto") or "").split())
                 for t in data.get("trechos_literais") or []:
                     if " ".join(str(t).split()) not in text:
@@ -112,27 +143,33 @@ def _file_problems(st: Any, changes: list[dict[str, Any]], cat: Any) -> list[str
 
 
 async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
+    proposal = Proposals(station).get(pid)
+    return await _validate(station, proposal, ordered_changes(proposal["mudancas"]), actor)
+
+
+async def _validate(station: Any, p: dict[str, Any], changes: list[Change], actor: Actor) -> dict[str, Any]:
     from aopkb.gateway.app import create_app
     from aopkb.skills.changes import ChangeRequests
     from aopkb.station.station import Station
 
     props = Proposals(station)
-    p = props.get(pid)
+    pid = p["proposta_id"]
     crs = ChangeRequests(station.trail, station.skills, station.sandbox)
-    branches = {m["mudanca_id"]: crs.get(m["mudanca_id"]) for m in p["mudancas"] if m["tipo"] == "skill"}
+    skill_ids = [change.data["mudanca_id"] for change in changes if change.kind == "skill"]
+    branches = {cid: crs.get(cid) for cid in skill_ids}
     report: dict[str, Any] = {"compilacao": [], "catalogo": [], "skills": [], "regressao": [], "contrafactual": [], "ok": True}
     with tempfile.TemporaryDirectory(prefix="aopkb-validacao-") as tmp:
         home = Path(tmp) / "estacao"
         _copy_station(station, home)
         tst = Station(home, gateway_transport=httpx.ASGITransport(app=create_app(home)), browser="http", failure_delay=0)
         try:
-            drafts = _apply(tst, p["mudancas"], branches)
+            drafts = _apply(tst, changes, branches)
             cat = tst.catalog()
             problems = validate_catalog(cat, functions_in_code=tst.functions.names(), skill_exists=tst.skills.exists)
-            report["catalogo"] = problems + _file_problems(tst, p["mudancas"], cat)
+            report["catalogo"] = problems + _file_problems(changes, cat)
             for cid, d in branches.items():
-                res = await tst.sandbox.test(f"{d['skill']}@{d['versao']}")
-                report["skills"].append({"pedido": cid, "ok": res.ok, "testes": res.tests})
+                result = await tst.sandbox.test(f"{d['skill']}@{d['versao']}")
+                report["skills"].append({"pedido": cid, "ok": result.ok, "testes": result.tests})
             studio = Studio(tst)
             candidates = []
             for name in drafts:
@@ -143,12 +180,13 @@ async def validate(station: Any, pid: str, actor: Actor) -> dict[str, Any]:
                 if res.blueprint is not None:
                     candidates.append(res.blueprint)
             src = CandidateSource(tst.registry, tst.trail, candidates)
-            for bp in tst.registry.all_latest():
-                if any(c.aop == bp.aop for c in candidates):
+            published = tst.registry.all_latest()
+            for published_bp in published:
+                if any(c.aop == published_bp.aop for c in candidates):
                     continue
-                res = compile_text(print_text(bp)[0], cat, src, published=[b for b in tst.registry.all_latest() if b.aop != bp.aop],
+                res = compile_text(print_text(published_bp)[0], cat, src, published=[b for b in published if b.aop != published_bp.aop],
                                    distinct=tst.registry.distinct_codes())
-                report["compilacao"].append({"aop": bp.ref, "ok": res.blueprint is not None, "erros": res.render()})
+                report["compilacao"].append({"aop": published_bp.ref, "ok": res.blueprint is not None, "erros": res.render()})
             impacted = {a.rsplit(".v", 1)[0] for imp in p["impacto"].values() for a in imp.get("aops", [])}
             impacted |= {c.aop for c in candidates}
             for aop in sorted(impacted):
@@ -209,53 +247,69 @@ def _summary(r: dict[str, Any]) -> dict[str, Any]:
 async def publish(station: Any, pid: str, actor: Actor) -> list[dict[str, Any]]:
     """Coordinated publication: joint validation, then one commit per artifact in dependency order,
     each by the owner who approved it."""
+    pub = Publisher(station.registry)
+    with pub.locked():
+        return await _publish(station, pid, actor, pub)
+
+
+async def _publish(station: Any, pid: str, actor: Actor, pub: Publisher) -> list[dict[str, Any]]:
     props = Proposals(station)
     p = props.get(pid)
-    approvers = {(m["decisao"] or {}).get("por", {}).get("user") for m in p["mudancas"]}
+    changes = ordered_changes(p["mudancas"])
+    approvers = {(change.data["decisao"] or {}).get("por", {}).get("user") for change in changes}
     if actor.user not in approvers:
         raise Refused("publica a proposta quem aprovou alguma de suas mudanças", "papel")
     if p["estado"] != "aprovada":
         raise AopkbError(f"{pid} está {p['estado']}; publica-se uma proposta aprovada")
-    report = await validate(station, pid, actor)
+    report = await _validate(station, p, changes, actor)
     if not report["ok"]:
         raise AopkbError(f"a validação conjunta falhou; nada foi publicado: {_summary(report)}")
-    pub = Publisher(station.registry)
-    done = []
-    for m in sorted(p["mudancas"], key=lambda c: ORDER.get(c["tipo"], 9)):
-        who = (m["decisao"] or {}).get("por") or {}
+    current = props.get(pid)
+    if current["estado"] != "aprovada" or current["mudancas"] != p["mudancas"]:
+        raise AopkbError(f"{pid} mudou durante a validação; confirme o conjunto aprovado e tente novamente")
+    studio = Studio(station)
+    done: list[dict[str, Any]] = []
+    for change in changes:
+        who = (change.data["decisao"] or {}).get("por") or {}
         owner = Actor("usuario", user=who.get("user"), role=who.get("role"))
-        if m["tipo"] == "skill":
-            tag = next((e["data"].get("tag") for e in _cr(station, m["mudanca_id"])["historico"] if e["data"].get("tag")), None)
+        if change.kind == "skill":
+            cid = change.data["mudanca_id"]
+            tag = next((e["data"]["tag"] for e in _cr(station, cid)["historico"] if e["data"].get("tag")), None)
             if tag is None:
-                raise AopkbError(f"o pedido {m['mudanca_id']} não foi aprovado e etiquetado")
-            done.append({"artefato": m["artefato"], "versao": tag, "commit": station.skills.git.run("rev-list", "-n", "1", tag)})
-        elif "arquivo" in m:
-            if (station.base / m["arquivo"]).read_text(encoding="utf-8") == m["novo"]:
-                done.append({"artefato": m["artefato"], "commit": station.registry.git.last_commit_of(m["arquivo"]),
-                             "por": owner.user, "ja_publicado": True})   # a retry after a partial publication
-                continue
-            (station.base / m["arquivo"]).write_text(m["novo"], encoding="utf-8")
-            commit = pub.commit_files([m["arquivo"]], f"{m['tipo']}: {m['artefato']}", user=owner.user or "",
-                                      role=owner.role or "", kind=m["tipo"], ref=m["artefato"], proposals=[pid])
-            done.append({"artefato": m["artefato"], "commit": commit, "por": owner.user})
-        elif m["tipo"] in FILE_KINDS:
-            for rel, content in m["arquivos"].items():
-                path = station.base / rel
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(content, encoding="utf-8")
-            commit = pub.commit_files(list(m["arquivos"]), f"{m['tipo']}: {m['artefato']}", user=owner.user or "",
-                                      role=owner.role or "", kind=m["tipo"], ref=m["artefato"], proposals=[pid])
-            done.append({"artefato": m["artefato"], "commit": commit, "por": owner.user})
-        elif m["tipo"] == "aop":
-            name = m["aop"].rsplit("/", 1)[1]
-            (station.drafts / f"{name}.aop").write_text(m["texto"], encoding="utf-8")
-            res = await Studio(station).publish(name, owner, proposals=[pid], via_proposal=True)
-            done.append({"artefato": m["artefato"], "versao": res.blueprint.ref, "commit": res.commit, "por": owner.user,
+                raise AopkbError(f"o pedido {cid} não foi aprovado e etiquetado")
+            commit = station.skills.git.run("rev-list", "-n", "1", tag)
+            done.append({"artefato": change.artifact, "versao": tag, "commit": commit})
+        elif change.files:
+            done.append(_publish_files(station, pub, change, owner, pid))
+        elif change.draft is not None:
+            _write_draft(station, change, change.draft)
+            res = await studio.publish(change.draft, owner, proposals=[pid], via_proposal=True)
+            done.append({"artefato": change.artifact, "versao": res.blueprint.ref, "commit": res.commit, "por": owner.user,
                          "homologacoes": res.homologations})
-    for d in done:
-        props._event(pid, "publicacao", actor, {"versao": d.get("versao") or d["artefato"], "commit": d.get("commit") or ""})
+    for artifact in done:
+        published = {"versao": artifact.get("versao") or artifact["artefato"], "commit": artifact.get("commit") or ""}
+        if published not in p["publicacoes"]:
+            props._event(pid, "publicacao", actor, published)
     props._event(pid, "estado", actor, {"para": "publicada"})
     return done
+
+
+def _publish_files(station: Any, pub: Publisher, change: Change, owner: Actor, pid: str) -> dict[str, Any]:
+    user, role = owner.user or "", owner.role or ""
+    message = f"{change.kind}: {change.artifact}"
+    full = pub.file_message(message, user, role, [pid])
+    commit = pub.find_commit(change.files, full, user)
+    if commit is not None:
+        # The Git commit can outlive an interrupted write to the publication index.
+        pub.record_publication(change.kind, change.artifact, commit, user, role, [pid], full)
+        return {"artefato": change.artifact, "commit": commit, "por": owner.user, "ja_publicado": True}
+    change.write_files(station.base)
+    if "arquivo" in change.data and pub.includes_files(pub.git.head(), change.files):
+        prior = pub.git.last_commit_of(change.data["arquivo"])
+        return {"artefato": change.artifact, "commit": prior, "por": owner.user, "ja_publicado": True}
+    commit = pub.commit_files(list(change.files), message, user=user, role=role, kind=change.kind,
+                              ref=change.artifact, proposals=[pid])
+    return {"artefato": change.artifact, "commit": commit, "por": owner.user}
 
 
 def _cr(station: Any, cid: str) -> dict[str, Any]:

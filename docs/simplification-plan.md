@@ -54,6 +54,8 @@ The [verification record](#7-confirmation-replay-and-channel-sessions) covers th
 
 **Acceptance.** Direct and coordinated publication retain the same permissions, ordering, authorship and results. The compiler's reference cases still produce the same diagnostics and canonical blueprints. The service boundaries support the upcoming Domains work while leaving its scope and delivery order in the roadmap.
 
+The [verification record](#8-publication-and-compiler-boundaries) covers ownership, partial publication and compiler output.
+
 ## 4. Validation for every slice
 
 Compare the affected contract against the baseline. Run the affected tests, `uv run pytest` and replay checks, and repeat the relevant live scenarios whenever the change touches a live integration or channel. Record the evidence alongside the change. The demo is one validation path. The CLI inventory, specifications and regression cases cover the functionality beyond it.
@@ -127,3 +129,15 @@ Interactive text, turn files and voice use one session to resume the conversatio
 In separate temporary stations, the CLI completed a turn-file session, resumed from terminal input and verified the conversation's replay. In `ao_vivo` mode, Codex routed a social turn and the CLI recorded its complete delivery. A separate Simbanco process changed the fee on a procedural Pix. The executor opened a new confirmation, and one simulated debit posted after the fresh act. Both live replays matched. Local macOS synthesis and playback worked with `say` and `afplay`. The delivery 5 headset walkthrough with microphone input is deferred to a later iteration.
 
 `uv run pytest` passed all 183 tests in 186.08 seconds. The 114-command inventory matched and the project-wide mypy result was 99 errors in 26 source files, as in the preceding stage.
+
+## 8. Publication and compiler boundaries
+
+The Studio validates and publishes catalog changes for the active role. It returns the commit and the lists of published files and files owned by other roles. The CLI formats those results. The direct publication test verifies authorship and checks that a file staged by another role stays staged. [Studio publication](../src/aopkb/studio/studio.py) · [Direct publication test](../tests/acceptance/test_fase_1a.py)
+
+Proposal validation and coordinated publication use the same ordered change descriptions. Publication can resume from Git commits identified by author, proposal and contents. The AOP version and homologations already recorded for its commit are reused. The acceptance scenario interrupts publication before the test artifact's commit and again during homologation. It checks commit identity, authorship, artifact order, homologation and use of the new AOP version by its caller. [Coordinated publication](../src/aopkb/studio/coordinated.py) · [Proposal acceptance test](../tests/acceptance/test_fase_1b.py)
+
+Independent checks in temporary stations interrupted a file publication and an AOP publication after the Git commit and before the registry write. Both resumed with the original commit. A second publisher was refused while the station's publication lock was held. [Registry publication](../src/aopkb/registry/publication.py)
+
+Name resolution returns the called AOPs for the dependent compiler passes, and the bounds pass returns the computed limits. A byte-for-byte comparison with `ca481b5` matched the 13 canonical blueprints from a fresh demo station and the rendered diagnostics and outputs for 45 compiler reference cases. [Compiler](../src/aopkb/compiler/compiler.py)
+
+`uv run pytest` passed all 184 tests in 181.73 seconds, including acceptance replay and the 114-command inventory. Project-wide mypy reported 85 errors in 24 files.

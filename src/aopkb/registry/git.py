@@ -15,7 +15,7 @@ class Git:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def run(self, *args: str, author: tuple[str, str] | None = None, check: bool = True) -> str:
+    def run(self, *args: str, author: tuple[str, str] | None = None, check: bool = True, strip: bool = True) -> str:
         env = dict(os.environ)
         name, email = author or ("aopkb", "aopkb@estacao.local")
         env.update({"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_COMMITTER_NAME": name,
@@ -23,7 +23,7 @@ class Git:
         proc = subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, text=True, env=env)
         if check and proc.returncode != 0:
             raise GitError(f"git {' '.join(args)}: {proc.stderr.strip() or proc.stdout.strip()}")
-        return proc.stdout.strip()
+        return proc.stdout.strip() if strip else proc.stdout
 
     def exists(self) -> bool:
         return (self.root / ".git").exists()
@@ -40,10 +40,13 @@ class Git:
             self.run("add", "--", *paths)
         else:
             self.run("add", "-A")
-        status = self.run("diff", "--cached", "--name-only")
+        status = self.run("diff", "--cached", "--name-only", "--", *paths)
         if not status:
             raise GitError("nada a publicar: os arquivos não mudaram")
-        self.run("commit", "-q", "-m", message, author=author)
+        if paths:
+            self.run("commit", "-q", "-m", message, "--only", "--", *paths, author=author)
+        else:
+            self.run("commit", "-q", "-m", message, author=author)
         return self.head()
 
     def head(self) -> str:

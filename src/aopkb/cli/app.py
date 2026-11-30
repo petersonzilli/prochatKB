@@ -627,35 +627,12 @@ def catalogo_validar(papel: str = PAPEL) -> None:
 def catalogo_publicar(mensagem: str = typer.Option(..., "--mensagem"), proposta: list[str] = typer.Option([], "--proposta"),
                       papel: str = PAPEL) -> None:
     """Publica os arquivos de catálogo que o papel ativo possui, depois da validação e da regressão de impacto."""
-    from aopkb.catalog.loader import validate
-    from aopkb.registry.git import Git
-    from aopkb.registry.publication import Publisher
-    from aopkb.studio.studio import CandidateSource
-
     c = ctx(papel)
-    cat = c.st.catalog()
-    problems = validate(cat, functions_in_code=c.st.functions.names(), skill_exists=c.st.skills.exists)
-    if problems:
-        fail("catálogo inconsistente:\n" + "\n".join(f"- {p}" for p in problems))
-    owned = set(cat.files_owned_by(c.actor.role or ""))  # type: ignore[union-attr]
-    git = Git(c.st.base)
-    listed = git.run("diff", "--name-only", "HEAD", "--", "catalogos") + "\n" + \
-        git.run("ls-files", "--others", "--exclude-standard", "--", "catalogos")
-    paths = sorted({p.strip() for p in listed.split("\n") if p.strip()})
-    mine = [p for p in paths if p.removeprefix("catalogos/") in owned]
-    others = [p for p in paths if p not in mine]
-    if not mine:
-        fail(f"nenhum arquivo alterado pertence ao papel {c.actor.role}" + (f"; alterados: {', '.join(others)}" if others else ""))  # type: ignore[union-attr]
-    studio = _studio(c)
-    for bp in c.st.registry.all_latest():
-        for r in asyncio.run(studio.run_cases(bp, CandidateSource(c.st.registry, c.st.trail), c.actor)):
-            if not r.ok:
-                fail(f"regressão falhou em {bp.ref} · {r.case}: {r.detail}")
-    commit = Publisher(c.st.registry).commit_files(mine, f"catalogo: {mensagem}", user=c.actor.user or "",  # type: ignore[union-attr]
-                                                   role=c.actor.role or "", kind="catalogo", ref=", ".join(mine), proposals=proposta)  # type: ignore[union-attr]
-    typer.echo(f"Publicado: {', '.join(mine)} · commit {commit[:10]}")
-    if others:
-        typer.echo(f"  não publicados (outro dono): {', '.join(others)}")
+    result = asyncio.run(_studio(c).publish_catalog(mensagem, c.actor, proposals=proposta))
+    typer.echo(f"Publicado: {', '.join(result.files)} · commit {result.commit[:10]}")
+    if result.other_files:
+        typer.echo(f"  não publicados (outro dono): {', '.join(result.other_files)}")
+
 
 
 @integracao.command("testar")
