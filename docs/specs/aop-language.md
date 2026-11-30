@@ -252,7 +252,9 @@ devolver <campo>, <campo>
 encerrar como <desfecho>
 ```
 
-`devolver` ends the call with `concluido`. `encerrar como` ends it with another declared outcome, which rises to the caller. Inside `para cada`, it ends only that iteration and the list records the outcome in the item's place.
+`checkpoint` records the call's state under a name. `devolver` ends the call with `concluido`. `encerrar como` ends it with another declared outcome, which rises to the caller. Inside `para cada`, it ends only that iteration and the list records the outcome in the item's place.
+
+**[1d] Milestones (CNV-17).** A checkpoint is also a business milestone: a channel policy that names it in `progresso` reports it to the customer when the run records it ([catalogs.md](catalogs.md) §10). Name checkpoints for what the customer would recognize as done (`periodo_definido`, `transacoes_carregadas`), and place them where that is true.
 
 **[1d] Reusable results (CNV-15).** Declare the fields another task or requester needs. Returned values keep their types and provenance, including the observation time and validity where applicable. The conversational harness records an authorized result as a reference to a particular execution and result field. For example, a balance carries the identity of the account and the time of observation.
 

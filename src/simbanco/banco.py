@@ -16,7 +16,8 @@ from typing import Any
 
 import yaml
 
-SYSTEMS = ("cadastro", "listas", "gerentes", "comunicacao", "operacoes", "contas", "pix", "dict", "conhecimento", "canal")
+SYSTEMS = ("cadastro", "listas", "gerentes", "comunicacao", "operacoes", "contas", "pix", "dict", "conhecimento", "canal",
+           "extrato")
 CODE_TTL = timedelta(minutes=5)
 NAMED_QUERIES = ("clientes_por_cnpj", "solicitacoes_por_cnpj", "solicitacoes_por_data")
 
@@ -188,6 +189,26 @@ class Banco:
             return None
         return [{"id": k["id"], "cliente_id": cid, "tipo": k["tipo"], "final": k["final"], "apelido": k["apelido"]}
                 for k in c.get("contas", [])]
+
+    def periodo_extrato(self, months: int) -> dict[str, Any]:
+        """The last `months` months by the bank's clock, counting the current one."""
+        now = self.now()
+        months = max(1, min(int(months), 24))
+        y, m = now.year, now.month
+        keys = []
+        for _ in range(months):
+            keys.append(f"{y:04d}-{m:02d}")
+            y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+        keys.reverse()
+        return {"de": f"{keys[0]}-01", "ate": now.date().isoformat(), "meses": keys}
+
+    def lancamentos(self, cid: str, mes: str, merchant: str, instrument: str) -> dict[str, Any]:
+        """One month of the statement up to today, filtered by merchant and instrument (`todos` keeps every one)."""
+        today = self.now().date().isoformat()
+        rows = [dict(p) for p in (self.data.get("extrato") or {}).get(cid, []) if str(p["data"]).startswith(mes)
+                and str(p["data"]) <= today and norm(p["estabelecimento"]) == norm(merchant)
+                and (instrument == "todos" or p["instrumento"] == instrument)]
+        return {"mes": mes, "lancamentos": sorted(rows, key=lambda p: str(p["data"]))}
 
     def contatos(self, cid: str, termo: str) -> list[dict[str, Any]]:
         t = norm(termo)

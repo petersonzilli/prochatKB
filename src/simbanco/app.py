@@ -90,6 +90,19 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         return down("contas") or JSONResponse({"saldo": {"conta_id": cid, "disponivel": float(b.saldo(cid)),
                                                          "observado_em": b.now().isoformat()}, "observado_em": b.now().isoformat()})
 
+    async def periodo_extrato(request: Request) -> Response:
+        d = await body(request)
+        return down("extrato") or JSONResponse({"periodo_extrato": b.periodo_extrato(int(d["ultimos_meses"])),
+                                                "observado_em": b.now().isoformat()})
+
+    async def lancamentos(request: Request) -> Response:
+        d = await body(request)
+        await asyncio.sleep(float(b.data.get("extrato_atraso") or 0))   # each month takes a while (CNV-17 demo)
+        if b.failing(f"extrato:{d['mes']}"):
+            return JSONResponse({"motivo": f"extrato de {d['mes']} indisponível"}, status_code=503)
+        return down("extrato") or JSONResponse({"lote_mes": b.lancamentos(d["cliente_id"], d["mes"], d["estabelecimento"],
+                                                                          d["instrumento"])})
+
     async def contatos(request: Request) -> Response:
         q = request.query_params
         return down("dict") or JSONResponse({"candidatos": b.contatos(q.get("cliente_id", ""), q.get("termo", ""))})
@@ -135,7 +148,7 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
             b.set_clock(d.get("agora"))
             return JSONResponse({"relogio": b.now().isoformat(), "fixo": bool(d.get("agora"))})
         if act == "falha":
-            if d.get("sistema") not in SYSTEMS:
+            if str(d.get("sistema")).split(":", 1)[0] not in SYSTEMS:   # extrato:2026-08 fails one month
                 return JSONResponse({"motivo": f"sistema desconhecido; sistemas: {', '.join(SYSTEMS)}"}, status_code=400)
             b.set_failure(d["sistema"], bool(d.get("ligar")))
             return JSONResponse({"falhas": b.state()["falhas"]})
@@ -163,6 +176,8 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         Route("/comunicacao/notificacoes", notificacoes, methods=["POST"]), Route("/comunicacao/caixa", caixa),
         Route("/operacoes/{numero}", operacao),
         Route("/contas/clientes/{cliente}/contas", contas), Route("/contas/saldo", saldo, methods=["POST"]),
+        Route("/contas/extrato/periodo", periodo_extrato, methods=["POST"]),
+        Route("/contas/extrato/lancamentos", lancamentos, methods=["POST"]),
         Route("/dict/contatos", contatos),
         Route("/pix/limite", limite, methods=["POST"]), Route("/pix/limite-agendado", limite_agendado, methods=["POST"]),
         Route("/pix/transferencias", transferencias, methods=["POST"]),

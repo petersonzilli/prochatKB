@@ -1,0 +1,37 @@
+aop: contas.gastos/consultar_gastos
+versao: 1
+nome: Consultar gastos
+descricao: Soma quanto o cliente gastou com um estabelecimento nos últimos meses, pelo extrato do cartão de crédito e da conta; é a pergunta de quanto gastou com algo num período.
+canais: processo, conversa
+entradas: cliente_id, estabelecimento, ultimos_meses, instrumento
+saidas: resumo_gastos
+desfechos: mes_indisponivel (recusa)
+recursos: simbanco.contas
+limites:
+  tempo_maquina: 10min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  # O período vem do relógio do banco: do primeiro dia do mês mais antigo até hoje.
+  periodo_extrato = executar contas.definir_periodo_extrato:
+    com: ultimos_meses = ultimos_meses
+    tentativas: 2
+    prazo: 10s
+
+  checkpoint "periodo_definido"
+
+  # Um mês que não carrega fica de fora do total, e a resposta diz qual.
+  lotes = para cada mes em periodo_extrato.meses, no maximo 24 itens, em paralelo ate 3:
+    lote_mes = executar contas.listar_lancamentos:
+      com: cliente_id = cliente_id, mes = mes, estabelecimento = estabelecimento, instrumento = instrumento
+      tentativas: 2
+      prazo: 20s
+      ao_esgotar: encerrar como mes_indisponivel
+    coletar lote_mes
+
+  checkpoint "transacoes_carregadas"
+
+  resumo_gastos = calcular somar_gastos com lotes = lotes, periodo_extrato = periodo_extrato, estabelecimento = estabelecimento, instrumento = instrumento
+
+  devolver resumo_gastos

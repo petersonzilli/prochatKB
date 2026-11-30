@@ -42,6 +42,28 @@ def masked_cnpj(c: str) -> str:
     return f"{c[:2]}.{c[2:5]}.{c[5:8]}/{c[8:12]}-{c[12:]}" if len(c) == 14 else c
 
 
+def statement_period(now: datetime, months: int) -> dict[str, Any]:
+    """The last `months` months by the bank's clock, counting the current one: from the first day of the oldest
+    month to today."""
+    months = max(1, min(int(months), 24))
+    y, m = now.year, now.month
+    keys = []
+    for _ in range(months):
+        keys.append(f"{y:04d}-{m:02d}")
+        y, m = (y - 1, 12) if m == 1 else (y, m - 1)
+    keys.reverse()
+    return {"de": f"{keys[0]}-01", "ate": now.date().isoformat(), "meses": keys}
+
+
+def month_postings(postings: list[dict[str, Any]], mes: str, now: datetime, merchant: str, instrument: str) -> dict[str, Any]:
+    """One month of the statement up to today, filtered by merchant and by instrument (`todos` keeps every one)."""
+    today = now.date().isoformat()
+    out = [dict(p) for p in postings if str(p["data"]).startswith(mes) and str(p["data"]) <= today
+           and norm_text(p["estabelecimento"]) == norm_text(merchant)
+           and (instrument == "todos" or p["instrumento"] == instrument)]
+    return {"mes": mes, "lancamentos": sorted(out, key=lambda p: str(p["data"]))}
+
+
 class Controlado:
     """The controlled backend: one instance per gateway process."""
 
@@ -263,6 +285,17 @@ class Controlado:
         conta_id = inputs["conta"]["id"]
         return ok({"saldo": {"conta_id": conta_id, "disponivel": float(self.saldo(conta_id)),
                              "observado_em": self.now().isoformat()}}, observed_at=self.now().isoformat())
+
+    def h_contas__definir_periodo_extrato(self, inputs: dict[str, Any], key: str) -> Reply:
+        return ok({"periodo_extrato": statement_period(self.now(), int(inputs["ultimos_meses"]))},
+                  observed_at=self.now().isoformat())
+
+    def h_contas__listar_lancamentos(self, inputs: dict[str, Any], key: str) -> Reply:
+        mes = str(inputs["mes"])
+        if self.switches().get(f"extrato:{mes}"):      # one month of the statement fails (CNV-17: what was obtained)
+            return Reply("indisponivel", status=503, reason=f"extrato de {mes} indisponível")
+        postings = (self.data.get("extrato") or {}).get(inputs["cliente_id"]) or []
+        return ok({"lote_mes": month_postings(postings, mes, self.now(), inputs["estabelecimento"], inputs["instrumento"])})
 
     def h_contatos__buscar_destinatarios(self, inputs: dict[str, Any], key: str) -> Reply:
         cli = self.cliente(inputs["cliente_id"])

@@ -7,6 +7,7 @@ routing, focus, context entries, derivations, goal recovery, handoff and renderi
 
 from __future__ import annotations
 
+import asyncio
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -139,6 +140,10 @@ class Conversations:
         self.commands: dict[tuple[str, int], int] = {}   # (conversation, turn) → admissions outside a command
         self.current: dict[str, str] = {}                 # conversation → id of the command being applied
         self.now = lambda: datetime.now(UTC)              # the conversation's clock, for the validity of entries
+        self.bg: dict[str, asyncio.Task[Any]] = {}       # run → its conduction in the background (§15.4)
+        self.bg_mark: dict[str, int] = {}                # run → its last event when that conduction ended
+        self.bg_seen: dict[str, bool] = {}               # run → the end of its last conduction was presented
+        self.locks: dict[str, asyncio.Lock] = {}         # conversation → one decision at a time
 
     # =================================================================================================
     # records
@@ -186,9 +191,16 @@ class Conversations:
     # =================================================================================================
     # a turn
     # =================================================================================================
+    def lock(self, cv: str) -> asyncio.Lock:
+        return self.locks.setdefault(cv, asyncio.Lock())
+
     async def turn(self, cv: str, text: str, turn_id: str | None = None) -> list[str]:
         """One customer turn. `turn_id` is the channel's identity of the message: a turn delivered again with the same
         identity resumes what was recorded for it and is never interpreted twice (S1D-05)."""
+        async with self.lock(cv):
+            return await self._turn(cv, text, turn_id)
+
+    async def _turn(self, cv: str, text: str, turn_id: str | None = None) -> list[str]:
         cs = self.state(cv)
         if cs.status == "encerrada":
             raise Refused(f"{cv} está encerrada", "estado")
@@ -345,7 +357,122 @@ class Conversations:
 
     async def pump(self, cv: str) -> list[str]:
         """Picks up acts recorded elsewhere (an attendant's answer) and renders what changed."""
-        return self.speak(cv, await self.advance(cv, quiet_wait=True))
+        async with self.lock(cv):
+            return self.speak(cv, await self.advance(cv, quiet_wait=True))
+
+    # -- long tasks in the background (§15.4) ----------------------------------------------------------
+    def progress_cfg(self, cs: ConvState, run: str) -> dict[str, Any] | None:
+        """The channel's progress policy for the run's AOP: a task it names is acknowledged and runs in the
+        background."""
+        row = self.st.trail.run_row(run) or {}
+        cfg = self.policies(cs).get("progresso", str(row.get("aop") or ""))
+        return dict(cfg) if isinstance(cfg, dict) else None
+
+    def running(self, run: str) -> bool:
+        task = self.bg.get(run)
+        return task is not None and not task.done()
+
+    def needs_conduct(self, run: str) -> bool:
+        """Never conducted, or something was recorded for it since its last conduction ended (an answer)."""
+        return run not in self.bg_mark or self.st.trail.last_event_id(run) > self.bg_mark[run]
+
+    def spawn(self, run: str) -> None:
+        async def conduct() -> None:
+            try:
+                await self.ph.conduct(run)
+            finally:
+                self.bg_mark[run] = self.st.trail.last_event_id(run)
+        self.bg_seen[run] = False
+        self.bg[run] = asyncio.create_task(conduct())
+
+    def has_background(self, cv: str) -> bool:
+        """A task of the conversation runs in the background, or ended and was not presented yet."""
+        runs = set(self.state(cv).stack)
+        return any(r in runs and (self.running(r) or not self.bg_seen.get(r, True)) for r in self.bg)
+
+    def acknowledge(self, cv: str, cs: ConvState, run: str, cfg: dict[str, Any]) -> list[Say]:
+        """Once per task, before its result: the understood goal and what happens next."""
+        if any(e.type == "task_acknowledged" and e.data.get("execucao") == run for e in self.events(cv)):
+            return []
+        template = cfg.get("confirmacao")
+        if not template:
+            return []
+        text = self.fill_values(str(template), self.given_inputs(run))
+        self.emit(cv, "task_acknowledged", {"execucao": run, "aop": (self.st.trail.run_row(run) or {}).get("aop"),
+                                            "texto": text})
+        return [Say(text, fonte={"progresso": "confirmacao"})]
+
+    def milestones(self, cv: str, cs: ConvState, run: str, cfg: dict[str, Any]) -> list[Say]:
+        """The run's recorded checkpoints that the policy names, each reported once with its source event."""
+        marks = cfg.get("marcos") or {}
+        done = {e.data.get("evento") for e in self.events(cv) if e.type == "progress_reported"}
+        out = []
+        base = self.given_inputs(run)
+        for e in self.st.trail.events(run):
+            if e.type != "checkpoint" or e.event_id in done or e.data.get("name") not in marks:
+                continue
+            values = {**base, **{k: v["v"] for k, v in (e.data.get("state") or {}).items() if isinstance(v, dict) and "v" in v}}
+            text = self.fill_values(str(marks[e.data["name"]]), values)
+            self.emit(cv, "progress_reported", {"execucao": run, "marco": e.data["name"], "evento": e.event_id, "texto": text})
+            out.append(Say(text, fonte={"progresso": e.data["name"]}))
+        return out
+
+    def loop_progress(self, run: str) -> tuple[int, int] | None:
+        """Items finished and items in total of the loop the run is in, from its recorded calls."""
+        events = self.st.trail.events(run)
+        finished = {e.call_id for e in events if e.type == "call_finished"}
+        loops: dict[tuple[Any, Any], list[str]] = {}
+        for e in events:
+            if e.type == "call_started" and e.data.get("item") is not None:
+                loops.setdefault((e.data.get("parent_call"), e.data.get("step_id")), []).append(str(e.call_id))
+        for calls in reversed(list(loops.values())):
+            done = sum(1 for c in calls if c in finished)
+            if done < len(calls):
+                return done, len(calls)
+        return None
+
+    def status(self, cv: str, cs: ConvState, pol: Policies, run: str | None) -> list[Say]:
+        """\"E aí?\": the state of the task asked about, from its record. A task that waits for the customer
+        presents what it waits for again; a task in progress says how far it got."""
+        if run is None or run not in cs.stack:
+            text = self.text(pol, "conversa_social", "sem_tarefa")
+            self.emit(cv, "status_reported", {"execucao": None, "estado": "nenhuma", "texto": text})
+            return [Say(text, fonte={"estado": "nenhuma"})]
+        state = history.run_state(self.st.trail.events(run), conducting=self.running(run))
+        if state != "em_andamento":
+            self.emit(cv, "status_reported", {"execucao": run, "estado": state})
+            return []    # what it waits for is presented again
+        cfg = self.progress_cfg(cs, run) or {}
+        before = self.milestones(cv, cs, run, cfg) if cfg else []   # what was recorded first is said first
+        progress = self.loop_progress(run)
+        if progress is not None and cfg.get("andamento"):
+            text = self.fill_values(str(cfg["andamento"]), {"feitos": progress[0], "total": progress[1]})
+        else:
+            text = self.text(pol, "conversa_social", "em_andamento")
+        self.emit(cv, "status_reported", {"execucao": run, "estado": state, "texto": text,
+                                          **({"feitos": progress[0], "total": progress[1]} if progress else {})})
+        return before + [Say(text, fonte={"estado": state})]
+
+    async def background(self, cv: str) -> list[str]:
+        """What the background tasks produced since the last look: new milestones and, for a task whose conduction
+        ended, its result or what it waits for. The channel calls it while a task runs."""
+        async with self.lock(cv):
+            cs = self.state(cv)
+            out: list[Say] = []
+            for run in list(cs.stack):
+                cfg = self.progress_cfg(cs, run)
+                if cfg is None or run not in self.bg:
+                    continue
+                out += self.milestones(cv, cs, run, cfg)
+                if self.running(run) or self.bg_seen.get(run, True):
+                    continue
+                self.bg_seen[run] = True
+                if run == cs.focus:
+                    out += await self.advance(cv)
+                elif history.run_state(self.st.trail.events(run)) in DONE:
+                    out += await self.finish(cv, cs, run)     # off focus: the result, and the focus stays
+                cs = self.state(cv)
+            return self.speak(cv, out)
 
     def speak(self, cv: str, out: list[Say]) -> list[str]:
         texts: list[str] = []
@@ -412,11 +539,14 @@ class Conversations:
         if pend.kind == "pergunta":
             enums = {f: list(vocab.types[r.name].values) for f in pend.fields if f in vocab.fields
                      and (r := vocab.fields[f].tipo).name in vocab.types and vocab.types[r.name].kind == "enum"}
-            opts = {f: [{"n": i, "rotulo": _human(v), "valor": v} for i, v in enumerate(vs, 1)] for f, vs in enums.items()}
+            opts = {f: [{"n": i, "rotulo": self.value_label(f, v), "valor": v} for i, v in enumerate(vs, 1)]
+                    for f, vs in enums.items()}
             return {"tipo": "pergunta", "aop": pend.aop, "campos": typ, "pergunta": pend.data.get("question"),
                     "mostrar": pend.data.get("show") or {}, **({"opcoes": opts} if opts else {})}
         if pend.kind in ("confirmacao", "codigo"):
             return {"tipo": pend.kind, "aop": pend.aop, "mostrar": pend.data.get("show") or {}}
+        if pend.kind == "nenhuma" and pend.run and self.running(pend.run):
+            return {"tipo": "andamento", "aop": pend.aop, "execucao": pend.run}
         if pend.kind == "esclarecimento" and pend.data.get("tipo") == "referencia":
             by_id = {e.id: e for e in cs.context}
             return {"tipo": "esclarecimento", "de": "referencia", "campo": pend.data.get("campo"), "opcoes": [
@@ -526,6 +656,10 @@ class Conversations:
                 return await self.confirm(cv, cs, pend, ato == "recusa", pol)
             if ato == "informacao":
                 return await self.start_instance(cv, cs, ANSWERS_AOP, {"pergunta": text}, "informacao")
+            if ato == "estado":
+                return self.status(cv, cs, pol, target or cs.focus)
+            if ato == "repeticao":
+                return []      # what is pending is presented again, under its own deadline
             if ato == "cancelamento":
                 return await self.cancel(cv, cs, pend, pol)
         except AmbiguousRef as exc:
@@ -720,6 +854,23 @@ class Conversations:
         bp = self.st.registry.get(aop, self.st.registry.latest(aop))
         values = [dict(v, campo=self.input_name(bp, v.get("campo"))) for v in rot.get("valores") or []]
         waiting = [r for r in cs.stack if self.st.trail.run_row(r)["aop"] == aop]
+        if waiting and self.progress_cfg(cs, waiting[-1]) is not None:
+            # the same request again: the open task's state; with another value, its revision (§15.4)
+            run = waiting[-1]
+            given = self.given_inputs(run)
+            changed = []
+            for v in values:
+                if v.get("campo") in bp.inputs and v["campo"] != "cliente_id":
+                    got = await self.value(cv, cs, v, None)
+                    if jsonutil.normalized(got) != jsonutil.normalized(given.get(v["campo"])):
+                        changed.append(v)
+            if not changed:
+                return self.status(cv, cs, pol, run)
+            if run != cs.focus:
+                cs.stack.remove(run)
+                cs.stack.append(run)
+                self.emit(cv, "focus_changed", {"execucao": run, "acao": "retomada", "motivo": "revisao"})
+            return await self.correct(cv, cs, {"valores": changed}, pol)
         if waiting:
             # the customer goes back to an instance of the same AOP: it resumes and takes the values
             run = waiting[-1]
@@ -822,9 +973,21 @@ class Conversations:
             return self.match(str(v["texto"]), candidates, show)
         if v.get("numero") is not None:
             return Decimal(str(v["numero"]))
+        enum = self.enum_type(v.get("campo"))
+        if v.get("texto") is not None and enum is not None:   # an enumeration value, by its name or its label
+            said = _plain(str(v["texto"]))
+            found = [x for x in enum.values if said in (_plain(x), _plain(enum.label(x)))]
+            if len(found) == 1:
+                return found[0]
         if v.get("texto") is not None:
             return _when(str(v["texto"])) or v["texto"]
         raise ValueProblem(f"sem valor para {v.get('campo')}")
+
+    def enum_type(self, field_name: str | None) -> Any:
+        vocab = self.st.catalog().vocab
+        f = vocab.fields.get(field_name or "")
+        tdef = vocab.types.get(f.tipo.name) if f is not None else None
+        return tdef if tdef is not None and tdef.kind == "enum" else None
 
     def companions(self, cv: str, cs: ConvState, path: str, missing: list[str], held: dict[str, Any]) -> None:
         """A value taken from a context entry brings the entry's companions: a field still missing takes the value of
@@ -1085,7 +1248,17 @@ class Conversations:
                     continue
                 break
             if history.run_state(self.st.trail.events(run)) not in DONE:
-                await self.ph.conduct(run)
+                cfg = self.progress_cfg(cs, run)
+                if cfg is None:
+                    await self.ph.conduct(run)
+                else:   # a long task: acknowledged once, conducted in the background while the channel stays open
+                    out += self.acknowledge(cv, cs, run, cfg)
+                    if self.running(run):
+                        break
+                    if self.needs_conduct(run):
+                        self.spawn(run)
+                        break
+                    self.bg_seen[run] = True    # its conduction ended: presented here, not again in the background
             if history.run_state(self.st.trail.events(run)) in DONE:
                 out += await self.finish(cv, cs, run)
                 continue
@@ -1154,8 +1327,8 @@ class Conversations:
                     return [], True
             if pend.kind == "pergunta" and not (pol.get("perguntas", f)) and pend.data.get("question"):
                 shown = pend.data.get("show") or {}
-                facts = "; ".join(f"{_human(k)}: {self.fmt_path(k, v)}" for k, v in shown.items())
-                opts = f" {options([_human(str(c)) if isinstance(c, str) else label(c) for c in cands])}?" if cands else ""
+                facts = "; ".join(f"{self.path_label(k)}: {self.fmt_path(k, v)}" for k, v in shown.items())
+                opts = f" {options([self.value_label(f, c) if isinstance(c, str) else label(c) for c in cands])}?" if cands else ""
                 return [Say(f"{pend.data['question']}" + (f" ({facts})" if facts else "") + opts,
                             fonte={"aop": pend.aop, "pergunta": True})], False
             return [await self.question(cv, cs, pol, f, cands, pend)], False
@@ -1216,7 +1389,28 @@ class Conversations:
 
         vocab = self.st.catalog().vocab
         ref = vocab.path_type(path.split(".")) if path.split(".")[0] in vocab.fields else None
-        return fmt(value, ref, None)
+        return fmt(value, ref, None, vocab)
+
+    def path_label(self, path: str) -> str:
+        """How the customer reads a field path: the member's label in its record type, else its name as words."""
+        vocab = self.st.catalog().vocab
+        head, *rest = path.split(".")
+        if rest and head in vocab.fields:
+            try:
+                parent = vocab.path_type([head, *rest[:-1]])
+            except (KeyError, ValueError):
+                parent = None
+            tdef = vocab.types.get(parent.name) if parent is not None else None
+            if tdef is not None and rest[-1] in tdef.rotulos:
+                return tdef.rotulos[rest[-1]]
+        return _human(path)
+
+    def value_label(self, field_name: str, value: str) -> str:
+        """An enumeration value as the customer reads it: its label in the catalog, else its name as words."""
+        vocab = self.st.catalog().vocab
+        f = vocab.fields.get(field_name)
+        tdef = vocab.types.get(f.tipo.name) if f is not None else None
+        return tdef.label(value) if tdef is not None and tdef.kind == "enum" else _human(value)
 
     # -- an instance ends -------------------------------------------------------------------------------
     def final_state(self, run: str) -> dict[str, Any]:
@@ -1261,7 +1455,7 @@ class Conversations:
             if klass == "recusa" and not self.customer_ended(events):
                 out += await self.recover(cv, cs, pol, run, aop, outcome, values)
         rest = [r for r in cs.stack if r != run]
-        if rest and not self.state(cv).recovery:
+        if rest and run == cs.focus and not self.state(cv).recovery:
             self.emit(cv, "focus_changed", {"execucao": rest[-1], "acao": "retomada"})
         return out
 
@@ -1319,9 +1513,9 @@ class Conversations:
         return [Say(self.fill_values(str(template), values), "literal", source)]
 
     def resolves(self, template: str, values: dict[str, Any]) -> bool:
-        from .policy import SLOT
+        from .policy import OPTIONAL, SLOT
 
-        for m in SLOT.finditer(template):
+        for m in SLOT.finditer(OPTIONAL.sub("", template)):   # an optional segment never blocks its template
             head, *rest = m.group(1).split(".")
             v: Any = values.get(head)
             for part in rest:

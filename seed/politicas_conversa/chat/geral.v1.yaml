@@ -23,6 +23,10 @@ conversa_social:
   usar_unica: "Vou usar a {opcao}."
   espera: "Um instante: essa operação precisa de uma pessoa da equipe."
   valor_invalido: "Não consegui usar esse valor: {motivo}."
+  pausa: "Sem pressa, fico aguardando."
+  em_andamento: "Ainda estou cuidando disso."
+  sem_tarefa: "Não há nenhum pedido em andamento agora."
+  revisado: "Certo, vou refazer a consulta com essa mudança."
 atendimento:
   aguarde: "Vou confirmar essa informação com um especialista, um instante."
 confirmacao_forte:

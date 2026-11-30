@@ -1,0 +1,3 @@
+somar_gastos:
+  entradas: {lotes: "Lista[LoteMes]", periodo_extrato: PeriodoExtrato, estabelecimento: Texto, instrumento: Instrumento}
+  saidas: {resumo_gastos: ResumoGastos}

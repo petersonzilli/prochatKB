@@ -1,0 +1,14 @@
+politica: chat.contas
+versao: 1
+dono: atendimento/canal
+descricao: Gastos no chat; a confirmação do pedido, os marcos de progresso e o resultado da consulta.
+resultados:
+  contas.gastos/consultar_gastos:
+    concluido: "Você gastou {resumo_gastos.total} com {resumo_gastos.estabelecimento} de {resumo_gastos.de|data} a {resumo_gastos.ate|data}, em {resumo_gastos.quantidade} lançamentos ({resumo_gastos.instrumento}).[ Não consegui carregar {resumo_gastos.meses_sem_dados|mes}: o total não inclui esse período.]"
+progresso:
+  contas.gastos/consultar_gastos:
+    confirmacao: "Certo: vou somar seus gastos com {estabelecimento} nos últimos {ultimos_meses} meses ({instrumento}). Pode continuar falando comigo enquanto isso."
+    marcos:
+      periodo_definido: "Estou buscando as transações de {periodo_extrato.de|data} a {periodo_extrato.ate|data}."
+      transacoes_carregadas: "Já carreguei as transações do período; agora estou somando."
+    andamento: "Ainda estou buscando suas transações: {feitos} de {total} meses carregados."

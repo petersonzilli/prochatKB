@@ -81,7 +81,7 @@ class ReplayTrail(Trail):
                 key = base + (occurrences[base],)
                 last_open_in_call[e.call_id] = key
                 last_open_at[(e.call_id, e.step_id, e.iteration)] = key
-            elif e.type in ACTS:
+            elif e.type in ACTS and not (e.type == "run_abandoned" and e.data.get("ponto_seguro")):
                 key = last_open_at.get((e.call_id, e.step_id, e.iteration)) if e.step_id else None
                 key = key or last_open_in_call.get(e.call_id)
                 if key is None and e.call_id is None:
@@ -218,9 +218,21 @@ class ReplayDecider(Decider):
                         if e.type == "interrupt_expired" or (e.type == "confirmation_closed" and e.data.get("result") == "expirado")}
         self.refreshed = {(e.call_id, e.step_id, e.iteration, e.data.get("field")) for e in original if e.type == "value_refreshed"}
         self.gates = {(e.call_id, e.step_id, e.iteration) for e in original if e.type == "gate_opened"}
+        # an abandonment of a running run stops it before the first step the original did not start
+        self.stopped = next((e for e in reversed(original) if e.type == "run_abandoned" and e.data.get("ponto_seguro")), None)
+        self.started = {(e.call_id, e.step_id, e.iteration) for e in original if e.type == "step_started"}
+        self.released = False
 
     def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
         return tuple(addr) in self.gates
+
+    def abandonment(self, ex: Any, addr: tuple[Any, ...]) -> Event | None:
+        if self.stopped is None or tuple(addr) in self.started:
+            return None
+        if not self.released:
+            ex.trail.append(_copy(self.stopped))
+            self.released = True
+        return self.stopped
 
     def deadline_passed(self, addr: tuple[Any, ...], opened: Event, timeout: str | None) -> bool:
         return tuple(addr) in self.expired

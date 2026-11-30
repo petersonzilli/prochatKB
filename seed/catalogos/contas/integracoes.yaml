@@ -22,3 +22,25 @@ contas.consultar_saldo:
   concorrencia: 4
   resultado_incerto: repetir
   compartilhado: sim
+contas.definir_periodo_extrato:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.contas
+  entradas: {ultimos_meses: Inteiro}
+  saidas: {periodo_extrato: PeriodoExtrato}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
+contas.listar_lancamentos:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.contas
+  entradas: {cliente_id: Texto, mes: Texto, estabelecimento: Texto, instrumento: Instrumento}
+  saidas: {lote_mes: LoteMes}
+  tentativas: 2
+  prazo: 20s
+  concorrencia: 4
+  resultado_incerto: repetir

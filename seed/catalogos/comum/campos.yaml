@@ -24,7 +24,7 @@ tipos:
       proximos_passos: Lista[Texto]
       conclusivo: Logico
   AtoDialogo:
-    enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, informacao, social]
+    enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, informacao, estado, repeticao, social]
   Comando:
     registro:
       ato: AtoDialogo
@@ -38,7 +38,7 @@ tipos:
       social: MensagemSocial?
       comandos: Lista[Comando]
   MensagemSocial:
-    enum: [saudacao, agradecimento, despedida]
+    enum: [saudacao, agradecimento, despedida, pausa]
   ValorExtraido:
     registro:
       campo: Texto

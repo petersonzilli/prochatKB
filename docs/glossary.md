@@ -97,7 +97,7 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Value metadata** | Origin, observation time, validity and partial mark carried by every value in a call's state. | `ValueMeta` |
 | **Value state** | Resolved, missing, invalid, ambiguous or stale. Only resolved values are read by steps. | `estado do valor` |
 | **Partial** | Mark on a value derived from an interrupted collection. | `parcial` |
-| **Checkpoint** | A point where the full call state is recorded. | `checkpoint` |
+| **Checkpoint** | A point where the full call state is recorded; a channel may report it as a milestone. | `checkpoint` |
 | **Resume** | Continue the same execution from the saved point after a pause or a restart. | `retomar` |
 | **Conduction** | The exclusive right to advance an execution; one command at a time. | `conducao` |
 | **Data mode** | `ao_vivo` (simulated bank services and CNPJota) or `controlado` (fixtures, failure switches, deterministic model). | `modo` |
@@ -140,13 +140,16 @@ The single vocabulary of the project. Documents, code, tests and application mes
 |---|---|---|
 | **Conversation** | A dialogue between a customer identity and the conversational harness, with its instances. | `CV-0001` |
 | **Turn** | One message of the customer or of the harness. | `turno` |
-| **Dialogue act** | The classification of a turn: answer to the pending question, new intent, correction, cancellation, confirmation, information request, small talk. | `ato` |
+| **Dialogue act** | The classification of a turn: answer to the pending question, new intent, correction, cancellation, confirmation, information request, status request, repetition request, small talk. | `ato` |
 | **Candidate AOPs** | The published AOPs most likely for a customer message, retrieved by the harness from their names and descriptions and sent to the router. | `aops_candidatas` |
 | **Router** | The AOP that maps a turn to an ordered sequence of typed commands, choosing among the candidate AOPs retrieved for the message. | `atendimento.roteamento/rotear` |
 | **Agenda and focus** | The conversation's set of instances; the focus stack decides which one resumes (last in, first out by default). | `agenda` |
 | **Context store** | Typed outputs of completed instances, with origin, time and validity, that later turns may reference. | `contexto` |
 | **Derivation** | Typed operation over a context entry (fraction, percentage, sum, difference) produced by Interpret and computed deterministically. | `derivacao` |
 | **Bounded rewording** | Rephrasing an approved answer, a result, an error or a social message to fit the conversation, keeping the meaning, exact facts, slots and mandatory passages; checked before delivery, or the source goes out as written. | `parafrase` |
+| **Long task** | A task the channel policy names in `progresso`: acknowledged at once, conducted in the background while the conversation stays open, with its milestones reported from recorded checkpoints. | `progresso` |
+| **Milestone** | A checkpoint a channel policy reports to the customer, recorded with the event that supports it. | `marcos`, `progress_reported` |
+| **Safe point** | The moment before a running run's next step, where an abandonment stops it. | `ponto_seguro` |
 | **Goal recovery** | The harness offering published alternatives when an AOP ends without achieving the customer's goal. | `recuperacao de objetivo` |
 | **Attendant handoff** | Passing a question or a conversation to a human attendant. | `atendimento humano` |
 | **Channel publication** | The set of AOPs and answers a channel may use. | `canais` |

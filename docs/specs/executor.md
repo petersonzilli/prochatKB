@@ -38,6 +38,10 @@ The execution service offers two operations. **Admission** validates the run con
 
 For the conversational harness, admission is recoverable by conversation, turn and command identity. The harness links the admitted run to its agenda before the first step. A restart between admission and agenda linkage recovers that run instead of admitting another one. An already admitted command keeps its selected version and actor. The trail distinguishes an admitted run that has yet to advance from a conducting run. The usual procedural and Studio start operations compose admission and conduction so their callers still receive the first wait or outcome from a start.
 
+An input the requester does not give takes its field's `padrao` at admission, recorded with origin `padrao` ([catalogs.md](catalogs.md) §2); the harness never asks for it.
+
+**Abandonment at a safe point.** A requester may abandon a run that attempted no write while it waits or while it runs. An abandonment of a waiting run answers its open item. An abandonment of a running run is recorded with `ponto_seguro`: the conductor checks for it before starting each step, including the steps of parallel iterations, and stops there; a step already started finishes, and the run then closes as `abandonada`. Replay stops the run at the same point, before the first step the original did not start.
+
 ## 4. Construct semantics
 
 | Construct | What the executor does |

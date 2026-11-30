@@ -29,6 +29,8 @@ SIMBANCO = {
     "operacoes.consultar_operacao": ("GET", "/{numero}", "path"),
     "contas.listar_contas": ("GET", "/clientes/{cliente_id}/contas", "path"),
     "contas.consultar_saldo": ("POST", "/saldo", "json"),
+    "contas.definir_periodo_extrato": ("POST", "/extrato/periodo", "json"),
+    "contas.listar_lancamentos": ("POST", "/extrato/lancamentos", "json"),
     "contatos.buscar_destinatarios": ("GET", "/contatos", "query"),
     "pix.consultar_limite": ("POST", "/limite", "json"),
     "pix.consultar_limite_agendado": ("POST", "/limite-agendado", "json"),

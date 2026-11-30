@@ -86,3 +86,45 @@ conhecimento:
     texto: >
       Um Pix enviado por engano não é estornado automaticamente. O cliente pode pedir a devolução ao recebedor.
       O mecanismo especial de devolução vale para fraude ou falha operacional, não para engano de quem enviou.
+
+# Extrato: lançamentos por cliente (CNV-17). O período vem do relógio do banco; cada mês leva extrato_atraso segundos.
+extrato_atraso: 10
+extrato:
+  C-1001:
+    - {data: "2025-11-05", estabelecimento: Uber, valor: 23.40, instrumento: cartao_credito}
+    - {data: "2025-11-19", estabelecimento: Uber, valor: 16.70, instrumento: conta}
+    - {data: "2025-11-11", estabelecimento: iFood, valor: 43.40, instrumento: cartao_credito}
+    - {data: "2025-12-05", estabelecimento: Uber, valor: 31.90, instrumento: cartao_credito}
+    - {data: "2025-12-11", estabelecimento: iFood, valor: 51.90, instrumento: cartao_credito}
+    - {data: "2026-01-05", estabelecimento: Uber, valor: 18.75, instrumento: cartao_credito}
+    - {data: "2026-01-19", estabelecimento: Uber, valor: 14.38, instrumento: conta}
+    - {data: "2026-01-11", estabelecimento: iFood, valor: 38.75, instrumento: cartao_credito}
+    - {data: "2026-02-05", estabelecimento: Uber, valor: 42.10, instrumento: cartao_credito}
+    - {data: "2026-02-11", estabelecimento: iFood, valor: 62.10, instrumento: cartao_credito}
+    - {data: "2026-03-05", estabelecimento: Uber, valor: 27.30, instrumento: cartao_credito}
+    - {data: "2026-03-19", estabelecimento: Uber, valor: 18.65, instrumento: conta}
+    - {data: "2026-03-11", estabelecimento: iFood, valor: 47.30, instrumento: cartao_credito}
+    - {data: "2026-04-05", estabelecimento: Uber, valor: 35.60, instrumento: cartao_credito}
+    - {data: "2026-04-11", estabelecimento: iFood, valor: 55.60, instrumento: cartao_credito}
+    - {data: "2026-05-05", estabelecimento: Uber, valor: 19.90, instrumento: cartao_credito}
+    - {data: "2026-05-19", estabelecimento: Uber, valor: 14.95, instrumento: conta}
+    - {data: "2026-05-11", estabelecimento: iFood, valor: 39.90, instrumento: cartao_credito}
+    - {data: "2026-06-05", estabelecimento: Uber, valor: 24.80, instrumento: cartao_credito}
+    - {data: "2026-06-11", estabelecimento: iFood, valor: 44.80, instrumento: cartao_credito}
+    - {data: "2026-07-05", estabelecimento: Uber, valor: 38.20, instrumento: cartao_credito}
+    - {data: "2026-07-19", estabelecimento: Uber, valor: 24.10, instrumento: conta}
+    - {data: "2026-07-11", estabelecimento: iFood, valor: 58.20, instrumento: cartao_credito}
+    - {data: "2026-08-05", estabelecimento: Uber, valor: 21.50, instrumento: cartao_credito}
+    - {data: "2026-08-11", estabelecimento: iFood, valor: 41.50, instrumento: cartao_credito}
+    - {data: "2026-09-05", estabelecimento: Uber, valor: 29.70, instrumento: cartao_credito}
+    - {data: "2026-09-19", estabelecimento: Uber, valor: 19.85, instrumento: conta}
+    - {data: "2026-09-11", estabelecimento: iFood, valor: 49.70, instrumento: cartao_credito}
+    - {data: "2026-10-05", estabelecimento: Uber, valor: 33.40, instrumento: cartao_credito}
+    - {data: "2026-10-11", estabelecimento: iFood, valor: 53.40, instrumento: cartao_credito}
+    - {data: "2026-11-05", estabelecimento: Uber, valor: 26.10, instrumento: cartao_credito}
+    - {data: "2026-11-19", estabelecimento: Uber, valor: 18.05, instrumento: conta}
+    - {data: "2026-11-11", estabelecimento: iFood, valor: 46.10, instrumento: cartao_credito}
+    - {data: "2026-12-05", estabelecimento: Uber, valor: 17.80, instrumento: cartao_credito}
+    - {data: "2026-12-11", estabelecimento: iFood, valor: 37.80, instrumento: cartao_credito}
+  C-1002:
+    - {data: "2026-10-08", estabelecimento: Uber, valor: 15.00, instrumento: cartao_credito}

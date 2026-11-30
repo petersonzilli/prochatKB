@@ -61,6 +61,10 @@ class TypeDef:
     classe: str | None = None
     significado: str | None = None
     validade: str | None = None
+    rotulos: dict[str, str] = field(default_factory=dict)   # enum value → how the customer reads it
+
+    def label(self, value: str) -> str:
+        return self.rotulos.get(value) or value.replace("_", " ")
 
 
 @dataclass
@@ -80,6 +84,7 @@ class FieldDef:
     validade: str | None = None
     resolucao: Resolution | None = None
     shared: bool = False
+    padrao: Any = None          # the value a run takes when it starts without this input
 
 
 @dataclass

@@ -38,50 +38,82 @@ def _say(lines: list[str]) -> None:
         typer.echo(f"banco> {line}")
 
 
-def _wait_attendant(conv: Any, cv: str, timeout: float = 900.0) -> None:
-    """Waits while an attendant has the conversation, showing what reaches the customer."""
-    if not conv.waiting_attendant(cv):
+async def _wait(conv: Any, cv: str, timeout: float = 900.0) -> None:
+    """Waits while an attendant has the conversation or a task runs in the background, showing what reaches the
+    customer."""
+    if not (conv.waiting_attendant(cv) or conv.has_background(cv)):
         return
-    typer.echo("  (aguardando o atendente; Ctrl-C volta ao cliente)")
+    if conv.waiting_attendant(cv):
+        typer.echo("  (aguardando o atendente; Ctrl-C volta ao cliente)")
     end = time.monotonic() + timeout
     try:
         while time.monotonic() < end:
-            time.sleep(1.0)
-            lines = asyncio.run(conv.pump(cv))
-            _say(lines)
-            if not conv.waiting_attendant(cv):
+            await asyncio.sleep(0.3)
+            if conv.waiting_attendant(cv):
+                _say(await conv.pump(cv))
+            else:
+                _say(await conv.background(cv))
+            if not (conv.waiting_attendant(cv) or conv.has_background(cv)):
                 return
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):
         typer.echo("")
 
 
-def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None) -> None:
+async def _watch(conv: Any, cv: str) -> None:
+    """While the customer types, what the background tasks produce reaches the terminal (§15.4)."""
+    while True:
+        await asyncio.sleep(0.3)
+        if conv.has_background(cv):
+            lines = await conv.background(cv)
+            if lines:
+                typer.echo("")
+                _say(lines)
+                typer.echo("cliente> ", nl=False)
+
+
+async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None) -> None:
     if turnos is not None:
         for raw in turnos.read_text(encoding="utf-8").splitlines():
             text = raw.strip()
             if text in WAIT_MARKS or not text:
-                _wait_attendant(conv, cv)
+                await _wait(conv, cv)
                 continue
             typer.echo(f"cliente> {text}")
-            _say(asyncio.run(conv.turn(cv, text)))
+            _say(await conv.turn(cv, text))
+            _say(await conv.background(cv))
+        await _wait(conv, cv)          # a task still running ends before the command does
         return
     typer.echo("Digite as mensagens do cliente. /sair deixa a conversa aberta; /encerrar a encerra.")
-    while True:
-        try:
-            text = input("cliente> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            typer.echo("")
-            break
-        if not text:
-            continue
-        if text == "/sair":
-            break
-        if text == "/encerrar":
-            conv.end(cv, c.actor)
-            typer.echo(f"{cv} encerrada")
-            break
-        _say(asyncio.run(conv.turn(cv, text)))
-        _wait_attendant(conv, cv)
+    watcher = asyncio.create_task(_watch(conv, cv))
+    try:
+        while True:
+            try:
+                text = (await asyncio.to_thread(input, "cliente> ")).strip()
+            except (EOFError, KeyboardInterrupt):
+                typer.echo("")
+                break
+            if not text:
+                continue
+            if text == "/sair":
+                break
+            if text == "/encerrar":
+                conv.end(cv, c.actor)
+                typer.echo(f"{cv} encerrada")
+                break
+            _say(await conv.turn(cv, text))
+            if conv.waiting_attendant(cv):
+                await _wait(conv, cv)
+    finally:
+        watcher.cancel()
+
+
+def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool = False) -> None:
+    """The whole dialogue runs in one event loop, so a task conducted in the background lives across turns."""
+    async def main() -> None:
+        if pump_first:
+            _say(await conv.pump(cv))
+        await _dialogue_async(c, conv, cv, turnos)
+    asyncio.run(main())
 
 
 def register(app: typer.Typer) -> None:
@@ -97,7 +129,7 @@ def register(app: typer.Typer) -> None:
     @conversa.command("iniciar")
     @guard
     def conversa_iniciar(cliente: str = typer.Option(..., "--cliente"), canal: str = typer.Option("chat", "--canal"),
-                         turnos: Path = typer.Option(None, "--turnos", help="Um turno do cliente por linha; '—' espera o atendente."),
+                         turnos: Path = typer.Option(None, "--turnos", help="Um turno do cliente por linha; '—' espera o atendente ou a tarefa em andamento."),
                          modo: str = typer.Option("ao_vivo", "--modo", help="ao_vivo (padrão) ou controlado."),
                          papel: str = PAPEL) -> None:
         """Abre uma conversa como o canal, para a identidade de um cliente, e conduz o diálogo no terminal."""
@@ -111,7 +143,7 @@ def register(app: typer.Typer) -> None:
 
     @conversa.command("continuar")
     @guard
-    def conversa_continuar(cv: str, turnos: Path = typer.Option(None, "--turnos", help="Um turno do cliente por linha; '—' espera o atendente."),
+    def conversa_continuar(cv: str, turnos: Path = typer.Option(None, "--turnos", help="Um turno do cliente por linha; '—' espera o atendente ou a tarefa em andamento."),
                            papel: str = PAPEL) -> None:
         """Retoma no terminal uma conversa aberta: entrega o que chegou (a resposta de um atendente) e segue o diálogo."""
         c = ctx(papel)
@@ -120,8 +152,7 @@ def register(app: typer.Typer) -> None:
         if cs.status == "encerrada":
             fail(f"{cv} está encerrada")
         typer.echo(f"Conversa {cv} · cliente {cs.customer} · canal {cs.channel} · modo {cs.mode}")
-        _say(asyncio.run(conv.pump(cv)))
-        _dialogue(c, conv, cv, turnos)
+        _dialogue(c, conv, cv, turnos, pump_first=True)
 
     @conversa.command("listar")
     @guard

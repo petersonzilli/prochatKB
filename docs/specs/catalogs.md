@@ -44,6 +44,9 @@ tipos:
       descricao: Texto
   Checklist:
     enum: [ltda, empresario_individual, sociedade_anonima, manual]
+  Instrumento:
+    enum: [todos, cartao_credito, conta]
+    rotulos: {todos: cartão de crédito e conta, cartao_credito: cartão de crédito, conta: conta}
   Socio:
     registro:
       nome: Texto
@@ -86,11 +89,19 @@ campos:
     resolucao:
       candidatos: contas.listar_contas   # integração que lista as opções do cliente
       unica: usar                        # com uma só opção, usa sem perguntar
+  instrumento:
+    tipo: Instrumento
+    significado: Por onde os gastos foram pagos; sem filtro, todos.
+    origem: entrada da execução
+    classe: interno
+    padrao: todos                        # uma execução iniciada sem esta entrada usa este valor
 ```
 
 - **Basic types:** `Texto`, `Inteiro`, `Decimal`, `Dinheiro`, `Data`, `DataHora`, `Duracao`, `Logico`, `Qualquer`.
 - **Composites:** `enum`, `registro`, `Lista[T]`; `T?` marks a value that may be missing. A `texto` type adds a `formato` (regular expression after normalization) and a `normalizar` rule (`sem_pontuacao`, `maiusculas`, `aparar`).
-- **Field keys:** `tipo`, `significado`, `origem` and `classe` are mandatory; `validade`, `resolucao` and `compartilhado` are optional.
+- **Field keys:** `tipo`, `significado`, `origem` and `classe` are mandatory; `validade`, `resolucao`, `padrao` and `compartilhado` are optional.
+- **Labels:** an `enum` or `registro` type may declare `rotulos`, how the customer reads each value or member (`cartao_credito: cartão de crédito`, `nome_exibicao: nome`). Dialogues, result templates and the router's view of a pending question use them; a value or member without a label is written as its name in words. Validation refuses a label for a value or member the type does not have.
+- **Default:** `padrao` is the value a run takes when it starts without that input, in either harness; the run records the input with origin `padrao`. Validation refuses a default outside the field's type. A field with a default is never asked.
 - **Data classes:** `publico`, `interno`, `confidencial`, `pessoal`, `sigilo_bancario`, from least to most restrictive. Every field declares its class. A type may declare `classe` too (`Cnpj: publico`, `Socio: pessoal`): a member path whose type declares a class carries that class; otherwise it carries its field's class ([compiler.md](compiler.md) §3.6).
 - **Validity:** how long a value stays current after it was observed. A read after the validity is a stale read (see [executor.md](executor.md)).
 - **Resolution:** how a harness finds candidates for a missing input: an integration that lists options, and what to do with a single candidate (`usar` or `confirmar`). The listing integration receives the run's `cliente_id` input when present, otherwise the requester's customer identity.
@@ -369,11 +380,23 @@ parafrase:
 conversa_social: {saudacao: "Oi! Tudo bem por aqui."}
 ```
 
-Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` lists the candidates), `desambiguacao` (the attributes each option shows), `confirmacoes` (per AOP), `resultados` (per AOP and outcome; slots read the instance's final values, with filters `hora`, `data`, `data_hora`, `moeda`), `recuperacao` (per AOP and outcome: the offer and the circumvention answer), `renderizacao`, `parafrase`, and the channel's own texts in `conversa_social`, `atendimento` and `confirmacao_forte`. A channel's policies merge, `<canal>.geral` first; each policy is versioned, and a new version replaces the old one for new turns.
+Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` lists the candidates), `desambiguacao` (the attributes each option shows), `confirmacoes` (per AOP), `resultados` (per AOP and outcome; slots read the instance's final values, with filters `hora`, `data`, `data_hora`, `moeda` and `mes`, which writes `2026-08` as `agosto de 2026`; a segment in brackets, `[ Não consegui carregar {resumo_gastos.meses_sem_dados|mes}.]`, appears only when each of its slots has a value), `recuperacao` (per AOP and outcome: the offer and the circumvention answer), `progresso` (per AOP, below), `renderizacao`, `parafrase`, and the channel's own texts in `conversa_social`, `atendimento` and `confirmacao_forte`. A channel's policies merge, `<canal>.geral` first; each policy is versioned, and a new version replaces the old one for new turns.
 
 `renderizacao` takes `literal`, `modelo` (questions), `parafrase` (answers, results and errors, social messages) and `modelo_fixo`, the only value confirmations accept. `parafrase` bounds every rewording of the channel. Policies are rendering and strategy only. They never change an AOP's contract, controls or confirmation requirements.
 
 **[1d] Presentation and progress (CNV-16, CNV-17, CNV-18).** Channel policies govern how the harness acknowledges a long task, which recorded business milestones it can report, and how it presents interrupted output and fresh confirmations. Text and voice may use different presentation strategies. A fixed confirmation for a priced operation includes the fee and total from the AOP's current presentation. Both channels present all required terms before accepting confirmation.
+
+```yaml
+progresso:
+  contas.gastos/consultar_gastos:
+    confirmacao: "Certo: vou somar seus gastos com {estabelecimento} nos últimos {ultimos_meses} meses ({instrumento}). Pode continuar falando comigo enquanto isso."
+    marcos:
+      periodo_definido: "Estou buscando as transações de {periodo_extrato.de|data} a {periodo_extrato.ate|data}."
+      transacoes_carregadas: "Já carreguei as transações do período; agora estou somando."
+    andamento: "Ainda estou buscando suas transações: {feitos} de {total} meses carregados."
+```
+
+An AOP named in `progresso` is a long task for the channel ([conversational-harness.md](conversational-harness.md) §15.4). `confirmacao` acknowledges it once, from its inputs, before its first step runs. `marcos` maps the AOP's checkpoint names to the text reported when the run records that checkpoint; slots read the inputs and the state recorded with the checkpoint. `andamento` answers a status request while the run is in a loop, with `{feitos}` and `{total}` counted from the loop's recorded calls; otherwise the status is `conversa_social.em_andamento`. A checkpoint the policy does not name is never reported.
 
 ## 11. Domains and roles
 

@@ -14,7 +14,7 @@ import yaml
 from aopkb.core.types import TypeRef, Vocabulary
 
 SECTIONS = ("perguntas", "desambiguacao", "confirmacoes", "resultados", "recuperacao", "renderizacao", "parafrase",
-            "conversa_social", "atendimento", "confirmacao_forte")
+            "conversa_social", "atendimento", "confirmacao_forte", "progresso")
 RENDER_DEFAULTS = {"perguntas": "literal", "confirmacoes": "modelo_fixo", "respostas": "literal", "resultados": "literal",
                    "social": "literal"}
 
@@ -145,9 +145,14 @@ def enumerate_options(labels: list[str]) -> str:
     return "; ".join(f"{i}) {x}" for i, x in enumerate(labels, 1))
 
 
-def fmt(value: Any, ref: TypeRef | None, filt: str | None) -> str:
+def fmt(value: Any, ref: TypeRef | None, filt: str | None, vocab: Vocabulary | None = None) -> str:
     if value is None:
         return ""
+    if filt == "mes" and isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}", value):
+        return f"{MONTHS[int(value[5:]) - 1]} de {value[:4]}"
+    tdef = vocab.types.get(ref.name) if vocab is not None and ref is not None else None
+    if tdef is not None and tdef.kind == "enum" and isinstance(value, str):
+        return tdef.label(value)
     if filt in ("hora", "data", "data_hora"):
         when = _when(value)
         if isinstance(when, datetime):
@@ -170,13 +175,16 @@ def fmt(value: Any, ref: TypeRef | None, filt: str | None) -> str:
     if isinstance(value, dict):
         return label(value)
     if isinstance(value, list):
-        return options([label(v) for v in value]).replace(" ou ", " e ")
+        item = ref.arg if ref is not None and ref.name == "Lista" else None
+        parts = [label(v) if isinstance(v, dict) else fmt(v, item, filt, vocab) for v in value]
+        return options(parts).replace(" ou ", " e ")
     if isinstance(value, Decimal | float):
         return f"{Decimal(str(value)):.2f}".replace(".", ",")
     return str(value)
 
 
 SLOT = re.compile(r"\{([\w.]+)(?:\|(\w+))?\}")
+OPTIONAL = re.compile(r"\[([^\[\]]*\{[^\[\]]*)\]")
 
 
 def slots(template: str) -> list[str]:
@@ -195,5 +203,17 @@ def fill(template: str, resolve: Any, vocab: Vocabulary | None = None, extra: di
         except KeyError:
             return m.group(0)
         ref = vocab.path_type(path.split(".")) if vocab is not None and path.split(".")[0] in vocab.fields else None
-        return fmt(value, ref, filt)
-    return SLOT.sub(rep, template)
+        return fmt(value, ref, filt, vocab)
+
+    def optional(m: re.Match[str]) -> str:   # `[ ... {slot} ...]` appears only when each of its slots has a value
+        for s in SLOT.finditer(m.group(1)):
+            if extra and s.group(1) in extra:
+                continue
+            try:
+                value = resolve(s.group(1))
+            except KeyError:
+                return ""
+            if value in (None, "", [], {}):
+                return ""
+        return m.group(1)
+    return SLOT.sub(rep, OPTIONAL.sub(optional, template))

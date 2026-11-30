@@ -111,7 +111,8 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 | Delivery | Requirements | Scenarios | Status |
 |---|---|---|---|
 | 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | done: S1D-01 to S1D-06 pass in controlled mode (`uv run pytest`); roteiro §7 to §12 pass live with Codex |
-| Later deliveries | CNV-16 to CNV-19 | from SCV-05 to SCV-10 | not selected |
+| 2 · Acknowledgement and progress | CNV-17 | S1D-07 to S1D-11 (from SCV-06 and SCV-09) | done: S1D-07 to S1D-11 pass in controlled mode (`uv run pytest`); roteiro §13 passes live with Codex |
+| Later deliveries | CNV-16, CNV-18, CNV-19 | from SCV-05, SCV-07, SCV-08 and SCV-10 | not selected |
 
 **Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. The router chooses among the candidate AOPs retrieved for each message and sees the values and labels the customer sees ([conversational-harness.md](specs/conversational-harness.md) §3.1). Text CLI only.
 
@@ -123,6 +124,16 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 | S1D-04 | Balances of two accounts consulted during a Pix, then “manda metade”: the harness tells the entries apart by account and origin, asks when ambiguous, derives from the chosen current entry and refreshes or asks when it has expired. In another branch, “cancela só a consulta” while the lookup is pending cancels that side task at a safe point and restores the Pix with its pending question. | CNV-03, CNV-04, CNV-14, CNV-15 |
 | S1D-05 | The station is stopped between admission and agenda linkage, and between a side task's completion and the return to the original task; agenda, pending items and context are rebuilt from the trail; redelivering the same turn admits no second run and repeats no effect; an uncertain write is reconciled by its original attempt; replay of the turn decisions and of every linked run matches. | AUD-08, CNV-14, CNV-15 |
 | S1D-06 | Procedural parity: CLI starts, batches, supervision and Studio test runs keep returning the first wait or outcome; an operator act that names a call with several pending items asks which one; with equivalent typed inputs both harnesses reach the same outcome under the same controls; S1C-01 to S1C-10 still pass. | AOP-09, CNV-14 |
+
+**Delivery 2 · Acknowledgement and progress.** A task the channel policy names as long is acknowledged at once, conducted in the background while the conversation stays open, and reports milestones only from recorded checkpoints; status, repeated requests and revisions address the open task, and a revision stops it at a safe point ([conversational-harness.md](specs/conversational-harness.md) §15.4). Catalog fields gain defaults and types gain labels. Text CLI only.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1D-07 | “Quanto gastei com Uber nos últimos 12 meses?” is acknowledged with the understood goal before any month loads; the period resolves against the bank's clock; the lookup runs in the background; “E aí?” and the same request again report the open task's progress without a second run; each reported milestone names its checkpoint event; the total matches the fixture's postings. | CNV-14, CNV-17 |
+| S1D-08 | “Só no cartão de crédito” while the query runs revises it: the running run is abandoned at its next safe point, the revised query is acknowledged, and only its total is presented; replay stops the abandoned run at the same point. | CNV-15, CNV-17 |
+| S1D-09 | A month whose statement does not load is named in the answer and left out of the total. | CNV-17 |
+| S1D-10 | With a Pix confirmation pending, “Repete os dados”, “Um momento” and “E aí?” present the same confirmation under its existing deadline; none of them confirms. | CNV-07, CNV-17 |
+| S1D-11 | Procedural parity: the process harness runs the expense query with the same period and total, taking the instrument's default. | AOP-09, CNV-17 |
 
 **Open product decisions.** Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.
 

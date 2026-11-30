@@ -10,6 +10,7 @@ tipos:
       chave_mascarada: Texto
       instituicao: Texto
       ultima_transferencia: Data?
+    rotulos: {nome_exibicao: nome, chave_mascarada: chave, instituicao: instituição, ultima_transferencia: última transferência}
     classe: pessoal
   LimitePix:
     registro:
@@ -18,6 +19,7 @@ tipos:
       limite_periodo: Dinheiro
       disponivel_agora: Dinheiro
       proximo_periodo_inicio: DataHora
+    rotulos: {limite_periodo: limite do período, disponivel_agora: disponível agora, proximo_periodo_inicio: início do próximo período}
   ComprovantePix:
     registro:
       id: Texto

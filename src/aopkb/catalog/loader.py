@@ -16,7 +16,7 @@ import yaml
 
 from aopkb.core.contracts import WRITE_UNCERTAIN, Contracts, FunctionSpec, GuardrailSpec, IntegrationSpec
 from aopkb.core.durations import is_duration
-from aopkb.core.errors import AopkbError
+from aopkb.core.errors import AopkbError, ContractError
 from aopkb.core.types import (
     BASIC,
     CLASSES,
@@ -28,6 +28,7 @@ from aopkb.core.types import (
     Vocabulary,
     parse_type,
 )
+from aopkb.core.types import validate as check_value
 
 VIAS = ("gateway", "navegador", "modelo", "local", "skill", "conhecimento")
 EFFECTS = ("none", "api", "browser", "desktop", "file", "model", "retrieve", "interpret", "assess", "plan", "diagnose")
@@ -265,11 +266,13 @@ def _load_vocab(data: dict[str, Any], domain: str, rel: str, vocab: Vocabulary,
                                         classe=classe, significado=d.get("significado"), validade=d.get("validade"))
         elif "enum" in d:
             vocab.types[name] = TypeDef(name, "enum", domain, values=[str(v) for v in d["enum"]], shared=shared,
-                                        classe=classe, significado=d.get("significado"))
+                                        classe=classe, significado=d.get("significado"),
+                                        rotulos={str(k): str(v) for k, v in (d.get("rotulos") or {}).items()})
         elif "registro" in d:
             vocab.types[name] = TypeDef(name, "registro", domain, members=_types(d["registro"], rel, name, problems),
                                         shared=shared, classe=classe, significado=d.get("significado"),
-                                        validade=d.get("validade"))
+                                        validade=d.get("validade"),
+                                        rotulos={str(k): str(v) for k, v in (d.get("rotulos") or {}).items()})
         else:
             problems.append(f"{rel}: tipo {name} sem texto, enum ou registro")
     for name, d in (data.get("campos") or {}).items():
@@ -289,7 +292,7 @@ def _load_vocab(data: dict[str, Any], domain: str, rel: str, vocab: Vocabulary,
         vocab.fields[name] = FieldDef(
             name=name, tipo=tipo, significado=d["significado"], origem=d["origem"], classe=d["classe"], domain=domain,
             validade=d.get("validade"), shared=_yes(d.get("compartilhado")),
-            resolucao=Resolution(res["candidatos"], res.get("unica", "usar")) if res else None)
+            resolucao=Resolution(res["candidatos"], res.get("unica", "usar")) if res else None, padrao=d.get("padrao"))
 
 
 def _integration(name: str, d: dict[str, Any], domain: str, rel: str, problems: list[str]) -> IntegrationSpec | None:
@@ -346,6 +349,9 @@ def validate(cat: Catalog, *, functions_in_code: set[str] | None = None,
                     p.append(f"tipo {name}: formato inválido: {exc}")
         if t.classe and t.classe not in CLASSES:
             p.append(f"tipo {name}: classe desconhecida {t.classe}")
+        unknown = sorted(set(t.rotulos) - set(t.values if t.kind == "enum" else t.members))
+        if unknown:
+            p.append(f"tipo {name}: rótulos do que o tipo não tem: {', '.join(unknown)}")
     for name, f in vocab.fields.items():
         type_ok(f.tipo, f"campo {name}", f.domain)
         if f.classe not in CLASSES:
@@ -354,6 +360,11 @@ def validate(cat: Catalog, *, functions_in_code: set[str] | None = None,
             p.append(f"campo {name}: validade fora do formato {f.validade}")
         if f.resolucao and f.resolucao.candidatos not in cat.integrations:
             p.append(f"campo {name}: integração de resolução desconhecida {f.resolucao.candidatos}")
+        if f.padrao is not None:
+            try:
+                check_value(f.padrao, f.tipo, vocab, name)
+            except ContractError as exc:
+                p.append(f"campo {name}: padrão fora do tipo: {exc}")
     for name, i in cat.integrations.items():
         where = f"integração {name}"
         if i.via not in VIAS:

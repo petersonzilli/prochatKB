@@ -191,6 +191,11 @@ class Decider:
     def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
         return False
 
+    def abandonment(self, ex: Any, addr: tuple[Any, ...]) -> Event | None:
+        """The requester's abandonment that stops the run before the step at `addr` starts (a safe point)."""
+        rows = ex.trail.events_where("run_id=? AND type='run_abandoned'", (ex.run_id,))
+        return rows[-1] if rows else None
+
 
 def _now_iso(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat(timespec="milliseconds")
@@ -288,6 +293,11 @@ class Executor:
                 return prior
         rev = self.source.revision_for(aop, version)
         bp = rev.blueprint
+        defaults = {n: f.padrao for n in bp.inputs if n not in inputs
+                    and (f := self.vocab.fields.get(n)) is not None and f.padrao is not None}
+        if defaults:   # an input the requester did not give takes its field's default, recorded as such
+            inputs = {**inputs, **defaults}
+            input_meta = {**(input_meta or {}), **{n: {"origin": {"kind": "padrao"}} for n in defaults}}
         deferred = [d for d in bp.inputs if d in set(deferred or []) and d not in inputs]
         values = self.validate_inputs(bp, inputs, deferred)
         run_id = self.trail.new_run({"aop": aop, "version": version, "inputs": values, "actor": actor.to_obj(),
@@ -382,7 +392,7 @@ class Executor:
             fresh = self.refresh()
             new_acts = [e for e in fresh if e.type in _ACT_TYPES]
             del mark
-            if not new_acts:
+            if not new_acts and not self.journal.of_type("run_abandoned"):
                 return self.report()
 
     def refresh(self) -> list[Event]:
@@ -511,6 +521,9 @@ class Executor:
         if fin is not None:
             return self.apply_finished(frame, fin)
         started = self.journal.last(addr, "step_started")
+        if started is None and self.decider.abandonment(self, addr) is not None:
+            self.refresh()          # a running run stops before its next step; conduction closes it as abandoned
+            return Wait("abandonada")
         if started is None and deferred is not None:
             need = [i for i in frame.bp.inputs if i in self.deferred and i not in frame.state and i in step.reads]
             if need:

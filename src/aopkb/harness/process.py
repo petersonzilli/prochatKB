@@ -118,6 +118,8 @@ class Harness:
             if name in inputs:
                 continue
             fdef = vocab.fields.get(name)
+            if fdef is not None and fdef.padrao is not None:
+                continue      # the run takes the field's default at admission (executor §3.1)
             cands: list[Any] = []
             if fdef and fdef.resolucao:
                 cands = await self.candidates(fdef.resolucao.candidatos, inputs, actor, mode)
@@ -307,7 +309,9 @@ class Harness:
             raise self.refuse(run_id, actor, "abandonar", "a execução já começou a escrever; não pode ser abandonada")
         items = [e for e, _ in history.open_items(events)]
         item = items[0] if items else None
-        return self.record(run_id, "run_abandoned", actor, item, {"motivo": "o solicitante desistiu"})
+        # without an open item the run is running (or only admitted): it stops before its next step
+        return self.record(run_id, "run_abandoned", actor, item, {"motivo": "o solicitante desistiu",
+                                                                 **({} if item else {"ponto_seguro": True})})
 
     def release(self, run_id: str, call_id: str | None, actor: Actor, until: str | None = None) -> list[Event]:
         items = self.open_items(run_id, call_id, "gate")

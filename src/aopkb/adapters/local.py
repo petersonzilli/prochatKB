@@ -257,6 +257,38 @@ def aplicar_derivacao(operacao: str, base: Any, parametro: Any = None) -> dict[s
     return {"resultado": r.quantize(Decimal("0.01"))}
 
 
+
+# --- Contas ----------------------------------------------------------------------------------------
+
+
+def _fold(text: str) -> str:
+    import unicodedata
+
+    return unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower().strip()
+
+
+@function("somar_gastos")
+def somar_gastos(lotes: list[dict[str, Any]], periodo_extrato: dict[str, Any], estabelecimento: str,
+                 instrumento: str) -> dict[str, Any]:
+    """The total spent at one merchant over the period, from the months that loaded; a month whose lookup ended
+    otherwise is named among the months without data, so the answer says what was obtained (CNV-17)."""
+    loaded = {lote["mes"]: lote for lote in lotes if "desfecho" not in lote}
+    total, count = Decimal(0), 0
+    for lote in loaded.values():
+        for x in lote.get("lancamentos") or []:
+            if _fold(x["estabelecimento"]) != _fold(estabelecimento):
+                continue
+            if instrumento != "todos" and x["instrumento"] != instrumento:
+                continue
+            total += Decimal(str(x["valor"]))
+            count += 1
+    months = list(periodo_extrato.get("meses") or [])
+    return {"resumo_gastos": {"estabelecimento": estabelecimento, "instrumento": instrumento,
+                              "de": periodo_extrato["de"], "ate": periodo_extrato["ate"],
+                              "total": total.quantize(Decimal("0.01")), "quantidade": count,
+                              "meses_carregados": len([m for m in months if m in loaded]),
+                              "meses_sem_dados": [m for m in months if m not in loaded]}}
+
 # --- Bounded rewording (conversational harness §7.1) ---------------------------------------------
 
 _FACT = re.compile(r"R\$\s?\d[\d.]*,\d{2}|\b\d{1,2}:\d{2}\b|\b\d{2}/\d{2}/\d{4}\b|\b\d+(?:[.,]\d+)*\s?%|\b\d+(?:[.,]\d+)*\b"

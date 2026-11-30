@@ -41,6 +41,28 @@ regras:
     como: Roteamento
     quando: {assunto: "Ok, valeu!"}
     responde: {valor: {social: agradecimento, comandos: [{ato: social}]}}
+  # Gastos em segundo plano (roteiro §13, CNV-17)
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Quanto gastei com Uber nos últimos 12 meses?"}
+    responde: {valor: {comandos: [{ato: nova_intencao, aop: contas.gastos/consultar_gastos,
+                       valores: [{campo: estabelecimento, texto: Uber}, {campo: ultimos_meses, numero: 12}]}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "E aí?"}
+    responde: {valor: {comandos: [{ato: estado}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Só no cartão de crédito."}
+    responde: {valor: {comandos: [{ato: correcao, valores: [{campo: instrumento, texto: "cartão de crédito"}]}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Repete os dados."}
+    responde: {valor: {comandos: [{ato: repeticao}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Um momento."}
+    responde: {valor: {social: pausa, comandos: [{ato: social}]}}
   - integracao: agente.interpretar
     como: Roteamento
     quando: {assunto: "Confirmo."}

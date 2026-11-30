@@ -104,6 +104,8 @@ def create_app(home: Path) -> Starlette:
         key = body.get("chave", "")
         timeout = float(body.get("prazo") or 30)
         if mode == "controlado":
+            while st.controlado.switches().get(f"segurar:{name}"):   # a test holds the answer while the channel talks
+                await asyncio.sleep(0.02)
             reply = st.controlado.handle(name, spec.recurso, spec.writes, json.loads(json.dumps(inputs, default=_enc)), key)
         else:
             try:

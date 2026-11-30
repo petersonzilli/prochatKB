@@ -479,6 +479,50 @@ uv run aopkb replay --conversa CV-0001 --verificar
 
 Expect: turns, routing, focus changes, derivation, goal recovery, handoff and confirmations in order; every command admitted at most one run, linked to the agenda; every instance replays and matches. (S1C-09, S1D-05)
 
-## 13. Reset
+## 13. Expenses · a long query while the conversation stays open
+
+The bank's clock stays as set in §7. Publish the expense query (already published in a station made with `estacao demo --publicar`):
+
+```bash
+como arq && uv run aopkb aop publicar consultar_gastos
+```
+
+```bash
+como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
+```
+
+Each month of the statement takes 10 s in simbanco, three at a time, so the query runs for about 40 seconds: type turns 2 and 3 as soon as the acknowledgment appears. Milestones and the result reach the terminal while you type.
+
+| # | Customer types | Expect |
+|---|---|---|
+| 1 | `Quanto gastei com Uber nos últimos 12 meses?` | At once: “Certo: vou somar seus gastos com Uber nos últimos 12 meses (cartão de crédito e conta). Pode continuar falando comigo enquanto isso.” Then “Estou buscando as transações de 01/01/2026 a 02/12/2026.” (S1D-07) |
+| 2 | `E aí?` | “Ainda estou buscando suas transações: N de 12 meses carregados.”, from the recorded calls; no second query. (S1D-07) |
+| 3 | `Só no cartão de crédito.` | The revised query is acknowledged “(cartão de crédito)”; the first one stops at its next safe point and its result never appears. Then “Já carreguei as transações do período; agora estou somando.” and “Você gastou R$ 317,35 com Uber de 01/01/2026 a 02/12/2026, em 11 lançamentos (cartão de crédito).” (S1D-08) |
+
+A month that does not load, in a new conversation:
+
+```bash
+uv run simbanco falha extrato:2026-08 --ligar
+```
+
+```bash
+uv run aopkb conversa iniciar --cliente C-1001 --canal chat
+```
+
+Type `Quanto gastei com Uber nos últimos 12 meses?` and wait. Expect: “Você gastou R$ 405,83 com Uber de 01/01/2026 a 02/12/2026, em 16 lançamentos (cartão de crédito e conta). Não consegui carregar agosto de 2026: o total não inclui esse período.” (S1D-09)
+
+```bash
+uv run simbanco falha extrato:2026-08 --desligar
+```
+
+Process harness parity, as `ana`:
+
+```bash
+uv run aopkb executar contas.gastos/consultar_gastos --entrada cliente_id=C-1001 --entrada estabelecimento=Uber --entrada ultimos_meses=12 --modo ao_vivo
+```
+
+Expect: `concluido` with R$ 427,33 over the same period; `instrumento` taken from its default, `todos`. (S1D-11)
+
+## 14. Reset
 
 To run again, stop the services, remove `$AOPKB_HOME`, `~/.simbanco` and `~/.cnpjota`, and start from §0. To rehearse only the Pix conversation (§8 onward), `uv run aopkb estacao demo <pasta> --publicar` creates the station with every seed AOP already published: point `AOPKB_HOME` at it, start simbanco and set its clock as in §7.

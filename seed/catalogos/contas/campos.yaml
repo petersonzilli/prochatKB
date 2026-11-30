@@ -20,6 +20,36 @@ tipos:
       vale_a_partir_de: DataHora
     compartilhado: sim
 
+  Instrumento:
+    enum: [todos, cartao_credito, conta]
+    rotulos: {todos: cartão de crédito e conta, cartao_credito: cartão de crédito, conta: conta}
+    significado: Por onde o gasto foi pago; todos reúne o cartão de crédito e a conta.
+  PeriodoExtrato:
+    registro:
+      de: Data
+      ate: Data
+      meses: Lista[Texto]
+  Lancamento:
+    registro:
+      data: Data
+      estabelecimento: Texto
+      valor: Dinheiro
+      instrumento: Instrumento
+  LoteMes:
+    registro:
+      mes: Texto
+      lancamentos: Lista[Lancamento]
+  ResumoGastos:
+    registro:
+      estabelecimento: Texto
+      instrumento: Instrumento
+      de: Data
+      ate: Data
+      total: Dinheiro
+      quantidade: Inteiro
+      meses_carregados: Inteiro
+      meses_sem_dados: Lista[Texto]
+
 campos:
   cliente_id:
     tipo: Texto
@@ -69,3 +99,44 @@ campos:
     origem: pix.solicitar_ajuste_limite
     classe: sigilo_bancario
     compartilhado: sim
+  estabelecimento:
+    tipo: Texto
+    significado: Estabelecimento dos gastos, como o cliente o nomeia (Uber, iFood).
+    origem: entrada da execução
+    classe: interno
+  ultimos_meses:
+    tipo: Inteiro
+    significado: Quantos meses até o atual entram na consulta (12 são os últimos 12 meses, contando o atual).
+    origem: entrada da execução
+    classe: interno
+  instrumento:
+    tipo: Instrumento
+    significado: Por onde os gastos foram pagos; sem filtro, todos.
+    origem: entrada da execução
+    classe: interno
+    padrao: todos
+  periodo_extrato:
+    tipo: PeriodoExtrato
+    significado: Período da consulta pelo relógio do banco, do primeiro dia do mês mais antigo até hoje, com seus meses.
+    origem: contas.definir_periodo_extrato
+    classe: interno
+  mes:
+    tipo: Texto
+    significado: Mês do extrato, no formato AAAA-MM.
+    origem: item do período
+    classe: interno
+  lote_mes:
+    tipo: LoteMes
+    significado: Lançamentos de um mês do extrato, já filtrados pelo estabelecimento e pelo instrumento.
+    origem: contas.listar_lancamentos
+    classe: sigilo_bancario
+  lotes:
+    tipo: Lista[LoteMes]
+    significado: Lançamentos de cada mês do período; um mês que não carregou fica com o desfecho no lugar.
+    origem: passo do laço
+    classe: sigilo_bancario
+  resumo_gastos:
+    tipo: ResumoGastos
+    significado: Total gasto no estabelecimento no período, com quantos meses carregaram e quais ficaram sem dados.
+    origem: somar_gastos
+    classe: sigilo_bancario

@@ -42,7 +42,7 @@ def pending_by_reason(rep: Any, word: str) -> Any:
 
 def test_s1a_03_seed_published_as_commits_and_round_trip(st: Any) -> None:
     rows = st.registry.rows()
-    assert len(rows) == 11
+    assert len(rows) == 12
     log = st.registry.git.run("log", "--format=%s")
     assert all(f"publica {r['aop']}.v{r['version']}" in log for r in rows)
     for r in rows:

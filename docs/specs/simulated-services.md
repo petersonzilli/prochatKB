@@ -21,7 +21,7 @@ A Starlette service (default port 8791) with one path prefix per system. All dat
 | Gerentes | `/gerentes` | Find the commercial manager responsible for a customer. | Notes beat |
 | Comunicação | `/comunicacao` | Send an internal notification or an internal document to a bank user; refuses external addresses; every message goes to an outbox the demo can show. | Cadastros AOPs, notes beat |
 | Operações de crédito | `/operacoes` | Read a credit operation by number; list received working-capital tickets. | Transacional AOPs |
-| Clientes e contas | `/contas` | Customer identities (for the chat channel), list a customer's accounts, read a balance with its observation time. | Pix AOPs, conversation |
+| Clientes e contas | `/contas` | Customer identities (for the chat channel), list a customer's accounts, read a balance with its observation time; the statement: the period of the last N months by the bank's clock, and one month's postings filtered by merchant and instrument. | Pix AOPs, expenses, conversation |
 | Pix | `/pix` | Read the limit in force for an account, amount and time; execute a transfer (write, irreversible); schedule a transfer; read a transfer by idempotency key (verification of uncertain results); request a limit change. | Pix AOPs |
 | DICT e contatos | `/dict` | List a customer's saved recipients matching a term (a full name or key matches only that contact); resolve a Pix key to a masked name and institution. | Pix AOPs |
 | Canal digital | `/canal` | Issue a one-time code of the strong confirmation to the customer's simulated app; verify a code (single use, valid for 5 minutes). | Conversation |
@@ -36,6 +36,7 @@ A Starlette service (default port 8791) with one path prefix per system. All dat
 - **Restrictive lists** return a partial match for one fictitious partner name in the seed, to exercise operator review.
 - **Uncertain results.** A failure switch (`simbanco falha <sistema> --ligar`) makes a system accept a write and drop the response, to exercise `conferir` and `repetir_com_chave`.
 - **SQL.** The read-only endpoint accepts only named queries over the views, with parameters, a row limit and a time limit.
+- **Statement (CNV-17).** The period of the last N months counts the current month by the bank's clock, from the first day of the oldest month to today. A month's postings stop at today and are filtered by merchant and by instrument (`todos`, `cartao_credito`, `conta`). Each month takes `extrato_atraso` seconds (10 in the seed, longer than a live router turn), so a demonstration can talk while the query runs. `simbanco falha extrato:2026-08 --ligar` fails one month, to exercise an answer that states what was obtained. In controlled mode, the gateway switch `extrato:<mês>` fails a month and `segurar:<integração>` holds an integration's answers until it is turned off, so tests act while a task is in progress.
 
 ### 2.2 Seed
 
@@ -49,7 +50,7 @@ These synthetic cases extend the existing fixtures when their [demonstration sce
 |---|---|
 | **Pix quote and renewed confirmation** (CNV-18) | Provide a quote tied to the operation and the simulated clock. Return typed fee, total debit and expiry. Reject an expired or changed quote before writing and support a controlled case where terms change while the customer is deciding. Verification returns the result of the original attempted write by its idempotency key. |
 | **Recurring charge investigation** (CNV-15, CNV-19) | Provide bounded, read-only transaction history for the authenticated customer with identifiable postings and enough provenance to establish what period was inspected. Include synthetic Spotify postings and an authorized document that may support a trial hypothesis for a specified offer. Include a fixture with insufficient history or evidence. A separate service contract would be needed for any action that stops future charges or opens a dispute. |
-| **Annual Uber spending** (CNV-16, CNV-17) | Provide read-only historical transactions over the requested period with deterministic pagination or delays. The fixture supports acknowledging the request before completion, observing progress from completed work, and changing the filter while the task is still pending. Totals derive from the matching postings. |
+| **Annual Uber spending** (CNV-16, CNV-17) | Built for CNV-17: the statement in §2.1, with Uber and iFood postings for C-1001 from November 2025 to December 2026 on the credit card and the account. Totals derive from the matching postings. Voice (CNV-16) reuses it. |
 
 Controlled channel scenarios simulate text delivery boundaries or audio playback positions so interruption and resumption can be tested with the same typed service responses. The bank simulator exposes data and effects through its service contracts. Channel adapters supply input and presentation events.
 
