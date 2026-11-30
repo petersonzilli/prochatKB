@@ -1,0 +1,101 @@
+aop: contas.cobrancas/investigar_cobranca
+versao: 1
+nome: Investigar cobrança
+descricao: Investiga cobrança recorrente desconhecida de um estabelecimento no cartão, como uma assinatura Spotify que o cliente afirma nunca ter contratado.
+canais: processo, conversa
+entradas: cliente_id, estabelecimento, relato_inicial
+saidas: nenhuma
+saidas_condicionais: achados, testemunho, orientacao_cancelamento
+desfechos: encaminhado (encaminhado), evidencias_insuficientes (encaminhado)
+recursos: simbanco.contas, conhecimento, modelo
+alcadas:
+  revisar_cobranca: atendente
+limites:
+  tempo_maquina: 8min
+  espera_humana: 35min
+  chamadas_de_modelo: 4
+
+passos:
+  periodo_extrato = executar contas.definir_periodo_extrato:
+    com: ultimos_meses = 3
+    prazo: 10s
+
+  janela_inicial = executar contas.buscar_cobrancas:
+    com: cliente_id = cliente_id, estabelecimento = estabelecimento, de = periodo_extrato.de, ate = periodo_extrato.ate
+    prazo: 10s
+
+  checkpoint "cobrancas_encontradas"
+
+  historico_cobrancas = executar contas.buscar_cobrancas:
+    com: cliente_id = cliente_id, estabelecimento = estabelecimento, de = "2026-01-01", ate = periodo_extrato.ate
+    prazo: 10s
+
+  ofertas = buscar conhecimento.ofertas_cartao:
+    com: consulta = estabelecimento
+    prazo: 10s
+
+  achados = calcular montar_achados_cobranca com historico = historico_cobrancas, ofertas = ofertas
+
+  checkpoint "fontes_consultadas"
+
+  se vazio(historico_cobrancas.cobrancas) ou vazio(ofertas):
+    solicitar a atendente:
+      pergunta: "O histórico e as fontes autorizadas não explicam esta cobrança. Revise os achados e o relato inicial."
+      mostrar: relato_inicial, historico_cobrancas.de, historico_cobrancas.ate, achados
+      campos: resposta_investigacao
+      alcada: revisar_cobranca
+      prazo: 10min
+      ao_expirar: encerrar como evidencias_insuficientes
+    encerrar como evidencias_insuficientes
+
+  hipotese_cobranca = avaliar achados:
+    objetivo: "Avalie apenas os achados. Escolha teste_plausivel se uma oferta documenta 30 dias de teste e os lançamentos sustentam a hipótese. Em evidencias, use em sha256 o valor de referencia de pelo menos uma transação e do documento. Use insuficiente se as duas origens não sustentarem a hipótese."
+    criterios: cartoes.ofertas
+    decisoes: teste_plausivel, insuficiente
+    tentativas: 2
+    prazo: 1min
+
+  hipotese_sustentada = calcular validar_hipotese_cobranca com decisao = (hipotese_cobranca.decisao == teste_plausivel), evidencias = hipotese_cobranca.evidencias, achados = achados
+
+  se nao hipotese_sustentada:
+    solicitar a atendente:
+      pergunta: "A hipótese não pôde ser sustentada pelos achados. Revise o histórico e o relato inicial."
+      mostrar: relato_inicial, achados
+      campos: resposta_investigacao
+      alcada: revisar_cobranca
+      prazo: 10min
+      ao_expirar: encerrar como evidencias_insuficientes
+    encerrar como evidencias_insuficientes
+
+  data_teste = calcular estimar_inicio_teste com primeira = historico_cobrancas.primeira
+
+  solicitar a solicitante:
+    pergunta: "A oferta sugere um possível teste grátis. Você lembra de ativar ou experimentar a assinatura perto dessa data?"
+    mostrar: data_teste
+    campos: relato_cobranca
+    prazo: 5min
+    ao_expirar: seguir com relato_cobranca = "Não houve resposta."
+
+  testemunho = calcular registrar_relato_cobranca com relato = relato_cobranca
+
+  reconhecimento = interpretar relato_cobranca:
+    objetivo: "Classifique o relato sobre a assinatura em reconhece, nao_reconhece ou incerto. Recordar um teste ou uma assinatura equivale a reconhecer. Sem resposta ou sem lembrança suficiente, use incerto."
+    como: ReconhecimentoCobranca
+    tentativas: 2
+    prazo: 1min
+
+  se reconhecimento == reconhece:
+    orientacao_cancelamento = buscar respostas.orientar_cancelamento:
+      com: data = periodo_extrato.ate
+      prazo: 10s
+    devolver achados, testemunho, orientacao_cancelamento
+
+  solicitar a atendente:
+    pergunta: "O cliente não reconheceu a cobrança com segurança. Revise os achados e o testemunho para avaliar a contestação."
+    mostrar: relato_inicial, achados, testemunho
+    campos: resposta_investigacao
+    alcada: revisar_cobranca
+    prazo: 10min
+    ao_expirar: encerrar como encaminhado
+
+  encerrar como encaminhado

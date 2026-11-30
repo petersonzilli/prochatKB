@@ -189,6 +189,8 @@ pix.efetivar:
 
 **[1d] Priced operations (CNV-18).** A quote contract identifies the operation and its inputs, returns typed material terms including fee and total, and specifies its validity. The write contract uses the authorized quote and checks it for the same operation and terms before producing the effect. The result distinguishes an expired or changed quote from a successful write. Uncertain writes use the integration's recorded idempotency key and verification route.
 
+`pix.cotar` returns `CotacaoPix` and `pix.efetivar` takes it as `cotacao`. The receipt carries the amount transferred, fee and total debit.
+
 ### Agentic integrations (`comum/integracoes.yaml`)
 
 `agente.interpretar`, `agente.avaliar`, `agente.planejar` and `agente.diagnosticar` have `via: modelo`, effects `interpret`, `assess`, `plan`, `diagnose`, resource `modelo`, read access, and contracts filled per step by the compiler (`como`, `decisoes`, `devolve`). Generation integrations of domains (for example `modelo.redigir_parecer_cadastral`) have effect `model` and declare their typed output.
@@ -386,6 +388,8 @@ Sections: `perguntas` (one per field, in the order the harness asks; `{opcoes}` 
 
 **[1d] Presentation and progress (CNV-16, CNV-17, CNV-18).** Channel policies govern how the harness acknowledges a long task, which recorded business milestones it can report, and how it presents interrupted output and fresh confirmations. Text and voice may use different presentation strategies. A fixed confirmation for a priced operation includes the fee and total from the AOP's current presentation. Both channels present all required terms before accepting confirmation.
 
+`termos.<aop>` gives the field holding the quote and fixed answers for a quote with and without a fee. An optional segment in a confirmation can use `|se_positivo` to include the fee and total only when the fee is positive.
+
 ```yaml
 progresso:
   contas.gastos/consultar_gastos:
@@ -409,3 +413,6 @@ A script describes how to perform a business action on a site: the steps `abrir`
 ## 13. Validation
 
 `aopkb catalogo validar` (and every station start) checks: referenced types exist; every field has type, meaning, origin and class; every integration points to existing types, resources, scripts and skill versions; every write declares idempotency; every function and verifier exists in code; every source has an integration or a local snapshot; every answer cites existing sources and contains each of its mandatory passages; confirmations render only as `modelo_fixo`; every cross-domain reference targets a shared item; identifiers are unique per kind across folders. An inconsistent catalog is never published.
+
+
+For scoped retrieval, the integration declares `fontes`, `finalidade` and `modelo_destino`. The source declares its permitted `canais`, `papeis`, `finalidades` and `classificacao`. The voice policy inherits the published chat policies and overrides the short prompts it needs. `apresentacao.segundos_por_palavra` sets the terminal pace.

@@ -50,6 +50,17 @@ tipos:
       meses_carregados: Inteiro
       meses_sem_dados: Lista[Texto]
 
+  Cobranca:
+    registro: {id: Texto, data: Data, estabelecimento: Texto, valor: Dinheiro, instrumento: Instrumento}
+  JanelaCobrancas:
+    registro: {de: Data, ate: Data, cobrancas: "Lista[Cobranca]", quantidade: Inteiro, primeira: "Data?"}
+  PassagemOferta:
+    registro: {id: Texto, trecho: Texto, fonte: Texto, versao: Texto, vigencia: Data}
+  Achado:
+    registro: {origem: Texto, referencia: Texto, descricao: Texto, versao: "Texto?"}
+  ReconhecimentoCobranca:
+    enum: [reconhece, nao_reconhece, incerto]
+
 campos:
   cliente_id:
     tipo: Texto
@@ -140,3 +151,68 @@ campos:
     significado: Total gasto no estabelecimento no período, com quantos meses carregaram e quais ficaram sem dados.
     origem: somar_gastos
     classe: sigilo_bancario
+  relato_inicial:
+    tipo: Texto
+    significado: Relato inicial do cliente sobre cobrança.
+    origem: solicitante
+    classe: pessoal
+  janela_inicial:
+    tipo: JanelaCobrancas
+    significado: Cobranças no período recente.
+    origem: passo
+    classe: sigilo_bancario
+  historico_cobrancas:
+    tipo: JanelaCobrancas
+    significado: Cobranças no histórico autorizado.
+    origem: passo
+    classe: sigilo_bancario
+  ofertas:
+    tipo: Lista[PassagemOferta]
+    significado: Passagens de ofertas do cartão.
+    origem: passo
+    classe: publico
+  achados:
+    tipo: Lista[Achado]
+    significado: Achados da investigação e suas referências.
+    origem: passo
+    classe: sigilo_bancario
+  hipotese_cobranca:
+    tipo: Avaliacao
+    significado: Avaliação da hipótese com suas evidências.
+    origem: passo
+    classe: sigilo_bancario
+  hipotese_sustentada:
+    tipo: Logico
+    significado: Hipótese que cita transação e documento recuperados.
+    origem: passo
+    classe: interno
+  data_teste:
+    tipo: Data
+    significado: Data aproximada do possível início do teste.
+    origem: passo
+    classe: publico
+  relato_cobranca:
+    tipo: Texto
+    significado: Relato do cliente sobre o possível início da assinatura.
+    origem: solicitante
+    classe: pessoal
+  reconhecimento:
+    tipo: ReconhecimentoCobranca
+    significado: Reconhecimento do cliente sobre a assinatura.
+    origem: passo
+    classe: pessoal
+  testemunho:
+    tipo: Achado
+    significado: Relato identificado como testemunho.
+    origem: passo
+    classe: pessoal
+  orientacao_cancelamento:
+    tipo: Texto
+    significado: Texto da orientação aprovada sobre cancelamento.
+    origem: passo
+    classe: publico
+  resposta_investigacao:
+    tipo: Texto
+    significado: Resposta do atendente sobre a investigação da cobrança.
+    origem: passo
+    classe: pessoal

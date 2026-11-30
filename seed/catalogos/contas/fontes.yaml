@@ -1,0 +1,11 @@
+cartoes.ofertas:
+  descricao: Ofertas de assinatura para titulares de cartão.
+  tipo: documentos
+  integracao: conhecimento.ofertas_cartao
+  classificacao: publico
+  autoridade: corporativa
+  camada: B
+  canais: [processo, conversa]
+  papeis: [operador, arquiteto, atendente]
+  finalidades: [investigar_cobranca]
+  uso: criterios

@@ -85,7 +85,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb execucao ver <run>` | State, version, calls, current steps with lines, results, partial marks, pending items with who and until when. |
 | `aopkb execucao pendencias <run>` | What waits, for whom, until when, and the command to act. |
 | `aopkb responder <run> <call> --campo n=v ...` | Answers an interrupt; checks the level; resumes. |
-| `aopkb confirmar <run> <call> [--recusar]` | The operator's explicit confirmation as requester in the process harness. |
+| `aopkb confirmar <run> <call> [--aberto <item>] [--recusar]` | The operator's explicit confirmation as requester in the process harness. The displayed command for a priced operation includes the identity of its current terms. |
 | `aopkb avancar <run> [<call>] [--ate <linha\|passo\|classe>]` | Releases supervision gates. |
 | `aopkb supervisao <run> --modo <preset>` | Changes the run's supervision mode, within policy. |
 | `aopkb retomar <run> [<call>]` | Retries a paused step, or continues after a restart. |
@@ -107,6 +107,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 | Command | Does |
 |---|---|
 | `aopkb conversa iniciar --cliente <id> [--canal chat] [--modo ao_vivo\|controlado] [--turnos <arquivo>]` | Opens a conversation as the channel for that customer identity (live by default) and starts the dialogue in the terminal; `--turnos` reads customer turns from a file, one per line, a line `—` waiting for the attendant or for a task in progress. The dialogue runs in one process: a long task runs in the background and its acknowledgment, milestones and result reach the terminal while the customer types (conversational-harness §15.4). |
+| `aopkb conversa latencias [--json]` | Summarizes stop, first-response and update intervals by channel. |
 | `aopkb conversa continuar <CV> [--turnos <arquivo>]` | Resumes an open conversation in the terminal: delivers what arrived meanwhile (an attendant's answer) and goes on. |
 | `aopkb conversa listar [--com-atendente]` / `ver <CV>` | Conversations; one conversation with turns, acts, instances and context (masked by role). |
 | `aopkb conversa encerrar <CV>` | Ends a conversation. |

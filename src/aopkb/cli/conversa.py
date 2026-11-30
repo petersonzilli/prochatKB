@@ -4,7 +4,10 @@ conversation policies."""
 from __future__ import annotations
 
 import asyncio
+import os
+import statistics
 import time
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -33,87 +36,83 @@ def _mask(value: Any) -> Any:
     return "***" if any(ch.isdigit() for ch in text) else text
 
 
-def _say(lines: list[str]) -> None:
-    for line in lines:
-        typer.echo(f"banco> {line}")
+async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool) -> None:
+    from aopkb.harness.conversation.channels import MacVoice, TextChannel
+    from aopkb.harness.conversation.presentation import ChannelInput, PresentationStream
 
+    channel_name = conv.state(cv).channel
+    pace = conv.policies(conv.state(cv)).get("apresentacao", "segundos_por_palavra", 0.035)
+    channel: MacVoice | TextChannel
+    if turnos is None and channel_name == "voz":
+        model = Path(os.environ.get("AOPKB_WHISPER_MODEL") or c.st.home / "cache" / "whisper" / "ggml-base.bin")
+        if not model.is_file():
+            fail(f"modelo de voz ausente em {model}. Defina AOPKB_WHISPER_MODEL ou instale o arquivo no cache.")
+        channel = MacVoice(model, microphone=os.environ.get("AOPKB_MICROFONE", ":0"))
+    else:
+        channel = TextChannel(float(pace) if turnos is None else 0.0, lambda text: typer.echo(text, nl=False))
+    stream = PresentationStream(conv, cv, channel.play, channel=channel_name)
 
-async def _wait(conv: Any, cv: str, timeout: float = 900.0) -> None:
-    """Waits while an attendant has the conversation or a task runs in the background, showing what reaches the
-    customer."""
-    if not (conv.waiting_attendant(cv) or conv.has_background(cv)):
-        return
-    if conv.waiting_attendant(cv):
-        typer.echo("  (aguardando o atendente; Ctrl-C volta ao cliente)")
-    end = time.monotonic() + timeout
-    try:
-        while time.monotonic() < end:
-            await asyncio.sleep(0.3)
-            if conv.waiting_attendant(cv):
-                _say(await conv.pump(cv))
+    async def settle() -> None:
+        deadline = time.monotonic() + 900
+        while time.monotonic() < deadline:
+            stream.start_output()
+            if stream.pending:
+                await stream.pending
+            if conv.has_background(cv):
+                await conv.background(cv)
+            elif conv.waiting_attendant(cv):
+                await conv.pump(cv)
             else:
-                _say(await conv.background(cv))
-            if not (conv.waiting_attendant(cv) or conv.has_background(cv)):
                 return
-    except (KeyboardInterrupt, asyncio.CancelledError):
-        typer.echo("")
+            await asyncio.sleep(0.3)
 
-
-async def _watch(conv: Any, cv: str) -> None:
-    """While the customer types, what the background tasks produce reaches the terminal (§15.4)."""
-    while True:
-        await asyncio.sleep(0.3)
-        if conv.has_background(cv):
-            lines = await conv.background(cv)
-            if lines:
-                typer.echo("")
-                _say(lines)
-                typer.echo("cliente> ", nl=False)
-
-
-async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None) -> None:
+    if pump_first:
+        await conv.pump(cv)
+        stream.start_output()
     if turnos is not None:
         for raw in turnos.read_text(encoding="utf-8").splitlines():
             text = raw.strip()
             if text in WAIT_MARKS or not text:
-                await _wait(conv, cv)
+                await settle()
                 continue
-            typer.echo(f"cliente> {text}")
-            _say(await conv.turn(cv, text))
-            _say(await conv.background(cv))
-        await _wait(conv, cv)          # a task still running ends before the command does
+            stream.start_output()
+            if stream.pending:
+                await stream.pending
+            typer.echo(f"cliente> {'[código de confirmação]' if len(text) == 6 and text.isdigit() else text}")
+            await stream.input(ChannelInput("onset"))
+            await stream.input(ChannelInput("final", text))
+        await settle()
         return
-    typer.echo("Digite as mensagens do cliente. /sair deixa a conversa aberta; /encerrar a encerra.")
-    watcher = asyncio.create_task(_watch(conv, cv))
-    try:
+
+    async def updates() -> None:
         while True:
-            try:
-                text = (await asyncio.to_thread(input, "cliente> ")).strip()
-            except (EOFError, KeyboardInterrupt):
-                typer.echo("")
+            await asyncio.sleep(0.15)
+            if conv.has_background(cv):
+                await conv.background(cv)
+            elif conv.waiting_attendant(cv):
+                await conv.pump(cv)
+            stream.start_output()
+
+    typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"
+               else "Microfone ativo. Use Ctrl-C para deixar a conversa aberta.")
+    watcher = asyncio.create_task(updates())
+    try:
+        async for value in channel.inputs():
+            if value.kind == "final" and value.text in ("/encerrar", "/sair"):
+                if value.text == "/encerrar":
+                    conv.end(cv, c.actor)
+                    typer.echo(f"{cv} encerrada")
                 break
-            if not text:
-                continue
-            if text == "/sair":
-                break
-            if text == "/encerrar":
-                conv.end(cv, c.actor)
-                typer.echo(f"{cv} encerrada")
-                break
-            _say(await conv.turn(cv, text))
-            if conv.waiting_attendant(cv):
-                await _wait(conv, cv)
+            await stream.input(value)
     finally:
         watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
+        await stream.interrupt()
 
 
 def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool = False) -> None:
-    """The whole dialogue runs in one event loop, so a task conducted in the background lives across turns."""
-    async def main() -> None:
-        if pump_first:
-            _say(await conv.pump(cv))
-        await _dialogue_async(c, conv, cv, turnos)
-    asyncio.run(main())
+    asyncio.run(_dialogue_async(c, conv, cv, turnos, pump_first))
 
 
 def register(app: typer.Typer) -> None:
@@ -136,6 +135,8 @@ def register(app: typer.Typer) -> None:
         c = ctx(papel)
         if modo not in ("ao_vivo", "controlado"):
             fail("modo deve ser ao_vivo ou controlado")
+        if canal not in ("chat", "voz"):
+            fail("canal deve ser chat ou voz")
         conv = _conv(c)
         cv = conv.start(cliente, canal, c.actor, mode=modo)
         typer.echo(f"Conversa {cv} · cliente {cliente} · canal {canal} · modo {modo}")
@@ -197,10 +198,20 @@ def register(app: typer.Typer) -> None:
                               "aop": ", ".join(str(c["aop"]) for c in cmds if c.get("aop")) or None,
                               "execucao": d.get("execucao")})
             elif e.type in ("focus_changed", "goal_recovery_offered", "goal_recovery_chosen", "handoff_requested",
-                            "attendant_message", "derivation_computed", "confirmation_code_checked", "circumvention_refused",
+                            "attendant_message", "derivation_computed", "confirmation_code_checked",
+                            "confirmation_code_dropped", "terms_question_answered", "circumvention_refused",
+                            "presentation_started", "presentation_delivered", "presentation_interrupted",
                             "conversation_state_changed"):
                 lines.append({"em": e.at, "quem": e.type, "dados": d if full else _mask(d)})
-        out = {"conversa": cv, "cliente": cs.customer, "canal": cs.channel, "estado": cs.status, "foco": cs.stack,
+        measurements = [e.data for e in conv.events(cv) if e.type == "channel_measurement"]
+        findings: list[dict[str, Any]] = []
+        for row in c.st.trail.conversation_runs(cv):
+            if row["aop"] == "contas.cobrancas/investigar_cobranca":
+                values = conv.final_state(row["run_id"])
+                findings += values.get("achados") or []
+                if values.get("testemunho"):
+                    findings.append(values["testemunho"])
+        out = {"medicoes": measurements, "achados": findings if full else _mask(findings), "conversa": cv, "cliente": cs.customer, "canal": cs.channel, "estado": cs.status, "foco": cs.stack,
                "instancias": cs.instances, "contexto": [{"id": x.id, "campo": x.campo, "origem": x.origem,
                                                           "valor": x.valor if full else _mask(x.valor)} for x in cs.context],
                "linhas": lines}
@@ -216,9 +227,31 @@ def register(app: typer.Typer) -> None:
                 typer.echo(f"  {'':22}   ato {x['ato']}" + (f" → {x['aop']}" if x.get("aop") else "") + f" ({x['execucao']})")
             else:
                 typer.echo(f"  {'':22}   {x['quem']}: {x['dados']}")
+        for finding in out["achados"]:
+            typer.echo(f"  {finding['origem']} · {finding['referencia']} · {finding['descricao']}")
+        for measurement in out["medicoes"]:
+            typer.echo(f"  {measurement['canal']} · {measurement['medida']} · {measurement['ms']} ms")
         typer.echo(f"Instâncias: {', '.join(cs.instances) or 'nenhuma'}")
         for x in out["contexto"]:
             typer.echo(f"  contexto {x['id']} · {x['campo']} · {x['origem'].get('aop')} · {x['valor']}")
+
+    @conversa.command("latencias")
+    @guard
+    def conversa_latencias(papel: str = PAPEL, json_: bool = JSON) -> None:
+        """Resume as medições de apresentação por canal."""
+        c = ctx(papel)
+        groups: dict[tuple[str, str], list[int]] = {}
+        for row in c.st.trail.conversations():
+            for event in c.st.trail.conversation_events(row["conversation_id"]):
+                if event.type == "channel_measurement":
+                    key = (event.data["canal"], event.data["medida"])
+                    groups.setdefault(key, []).append(event.data["ms"])
+        rows = [{"canal": canal, "medida": measure, "amostras": len(values), "mediana_ms": statistics.median(values)}
+                for (canal, measure), values in sorted(groups.items())]
+        if json_:
+            return out_json(rows)
+        for row in rows:
+            typer.echo(f"{row['canal']} · {row['medida']} · {row['mediana_ms']} ms ({row['amostras']} amostras)")
 
     @conversa.command("encerrar")
     @guard

@@ -221,6 +221,10 @@ Bind confirmation and, when required, the authentication challenge to the curren
 
 For “Yes, but what is the fee?” during a Pix confirmation, keep the operation pending and treat the turn as a question about the transaction terms. Record the question and wait to issue the authentication challenge until the customer gives the fresh confirmation. Resolve the applicable fee through the AOP's pricing contract, present the amount, fee and total again, and ask for a fresh confirmation. If the quote is unavailable, keep waiting or follow the AOP's documented handling. The customer can then affirm or decline on the presented terms. See the [language contract](aop-language.md#45-confirmation).
 
+The router emits `termos` for this question. The text harness checks the quote through the executor and answers from `termos.<aop>` in the channel policy. An outstanding challenge is dropped when asked about the terms or when its opening is superseded. The bank verifies the code against the challenge issued for that opening, and the trail links a successful check to the confirmation act it authorized.
+
+The text and voice transports use the same presentation receipts and interruption handling. An interim utterance can stop output. Only a final transcript enters the turn pipeline. An unfinished presentation recovered on restart has an unknown boundary and material terms are presented again.
+
 ### 15.6 Informational requests and acceptance
 
 A request for general information can start the approved-answer AOP as a lateral task and restore the previous focus afterward. An investigation may also declare retrieval inside its own AOP, so the retrieved evidence helps determine the next step or question. See the [knowledge adapter](integrations.md#7-knowledge-adapter) and [sources catalog](catalogs.md#8-knowledge-sources-fontesyaml). Treat account records and operation-specific quotes as typed business integrations. Use approved answers or the evidence and review workflow in §8 for informational questions.

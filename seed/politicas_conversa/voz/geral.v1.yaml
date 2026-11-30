@@ -1,0 +1,8 @@
+politica: voz.geral
+versao: 1
+dono: atendimento/canal
+descricao: Adaptação das políticas de conversa para voz local.
+confirmacao_forte:
+  pedir_codigo: "Qual é o código do app?"
+conversa_social:
+  nao_entendi: "Pode repetir?"

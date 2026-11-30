@@ -102,6 +102,8 @@ class Controlado:
     def set_switch(self, name: str, on: bool) -> None:
         with self.lock:
             st = self.state()
+            if name in ("cotacao:muda", "cotacao:expira") and bool(st["falhas"].get(name)) != on:
+                st["cotacoes"] = {}
             st.setdefault("falhas", {})[name] = on
             if not on:
                 st["falhas"].pop(name, None)
@@ -116,7 +118,10 @@ class Controlado:
         switches = self.switches()
         if switches.get(f"permissao:{resource}"):
             return Reply("falha", reason=f"o usuário de serviço não tem permissão em {resource}", error_kind="permissao")
-        if switches.get(resource):
+        lost_pix = switches.get("resposta:pix.efetivar") and integration in {
+            "pix.efetivar", "pix.consultar_transferencia",
+        }
+        if switches.get(resource) or lost_pix:
             if writes:
                 # accepts the write and drops the response: exercises uncertain results
                 with self.lock:
@@ -272,7 +277,7 @@ class Controlado:
         base = Decimal(str(k["saldo"])) if k else Decimal(0)
         for t in self.state().get("transferencias", []):
             if t["conta_id"] == conta_id and t["tipo"] == "pix":
-                base -= Decimal(str(t["valor"]))
+                base -= Decimal(str(t.get("total", t["valor"])))
         return base
 
     def h_contas__listar_contas(self, inputs: dict[str, Any], key: str) -> Reply:
@@ -289,6 +294,21 @@ class Controlado:
     def h_contas__definir_periodo_extrato(self, inputs: dict[str, Any], key: str) -> Reply:
         return ok({"periodo_extrato": statement_period(self.now(), int(inputs["ultimos_meses"]))},
                   observed_at=self.now().isoformat())
+
+    def charges(self, customer: str, merchant: str, start: str, end: str) -> dict[str, Any]:
+        start = max(start, "2026-01-01")
+        end = min(end, self.now().date().isoformat())
+        postings = (self.data.get("extrato") or {}).get(customer, [])
+        charges = [dict(posting) for posting in postings if posting.get("id")
+                   and start <= str(posting["data"]) <= end
+                   and norm_text(posting["estabelecimento"]) == norm_text(merchant)]
+        charges.sort(key=lambda item: item["data"])
+        return {"de": start, "ate": end, "cobrancas": charges, "quantidade": len(charges),
+                 "primeira": charges[0]["data"] if charges else None}
+
+    def h_contas__buscar_cobrancas(self, inputs: dict[str, Any], key: str) -> Reply:
+        result = self.charges(inputs["cliente_id"], inputs["estabelecimento"], inputs["de"], inputs["ate"])
+        return ok({"janela": result}, observed_at=self.now().isoformat())
 
     def h_contas__listar_lancamentos(self, inputs: dict[str, Any], key: str) -> Reply:
         mes = str(inputs["mes"])
@@ -343,19 +363,74 @@ class Controlado:
         return ok({"limite_agendado": self.limite(inputs["conta"]["id"], Decimal(str(inputs["valor"])), when)},
                   observed_at=self.now().isoformat())
 
+    @staticmethod
+    def quote_key(account: str, pix_key: str, amount: Decimal) -> str:
+        return json.dumps([account, pix_key, str(amount.normalize())])
+
+    @staticmethod
+    def pix_fee(account: str, switches: dict[str, bool]) -> Decimal:
+        fee = Decimal(10 if account == "CD-8765" else 0)
+        return fee + 5 if switches.get("cotacao:muda") else fee
+
+    def quote(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        account, pix_key = inputs["conta"]["id"], inputs["chave"]
+        amount = Decimal(str(inputs["valor"]))
+        with self.lock:
+            st = self.state()
+            now = self.now()
+            fee = self.pix_fee(account, st["falhas"])
+            key = self.quote_key(account, pix_key, amount)
+            quotes = st.setdefault("cotacoes", {})
+            previous = quotes.get(key)
+            if previous and now < datetime.fromisoformat(previous["valida_ate"]):
+                return previous
+            expires = now if st["falhas"].get("cotacao:expira") else now + timedelta(minutes=2)
+            quote = {"id": f"COT-{self.next_seq(st):06d}", "conta_id": account, "chave": pix_key,
+                     "valor": float(amount), "tarifa": float(fee), "total": float(amount + fee),
+                     "valida_ate": expires.isoformat()}
+            quotes[key] = quote
+            self.save(st)
+            return quote
+
+    def quote_refusal(self, st: dict[str, Any], inputs: dict[str, Any], amount: Decimal) -> str | None:
+        account, pix_key = inputs["conta"]["id"], inputs["chave"]
+        quote = inputs.get("cotacao")
+        if not isinstance(quote, dict):
+            return "cotação ausente"
+        if (quote.get("conta_id"), quote.get("chave"), quote.get("valor")) != (account, pix_key, float(amount)):
+            return "cotação de outra conta, chave ou valor"
+        issued = st.get("cotacoes", {}).get(self.quote_key(account, pix_key, amount))
+        if issued is None:
+            return "cotação desconhecida, substituída ou alterada"
+        if quote.get("total") != float(amount + Decimal(str(issued["tarifa"]))):
+            return "total incompatível com o valor e a tarifa da cotação"
+        if issued != quote:
+            return "cotação desconhecida, substituída ou alterada"
+        if self.now() >= datetime.fromisoformat(issued["valida_ate"]):
+            return "cotação vencida"
+        return None
+
+    def h_pix__cotar(self, inputs: dict[str, Any], key: str) -> Reply:
+        return ok({"cotacao_pix": self.quote(inputs)}, observed_at=self.now().isoformat())
+
     def h_pix__efetivar(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
         assert st is not None
         conta_id = inputs["conta"]["id"]
         valor = Decimal(str(inputs["valor"]))
+        refusal = self.quote_refusal(st, inputs, valor)
+        if refusal:
+            return fail("cotacao_recusada", refusal)
+        quote = inputs["cotacao"]
         lim = self.limite(conta_id, valor, self.now())
         if not lim["dentro_do_limite"]:
             return fail("limite_excedido", f"acima do limite em vigor; disponível agora {lim['disponivel_agora']}")
-        if self.saldo(conta_id) < valor:
+        if self.saldo(conta_id) < Decimal(str(quote["total"])):
             return fail("saldo_insuficiente", "saldo insuficiente")
         n = self.next_seq(st)
         comp = {"id": f"PIX-{n:06d}", "conta_id": conta_id, "valor": float(valor), "chave_mascarada": self.mask(inputs["chave"]),
-                "efetivado_em": self.now().isoformat()}
+                "tarifa": quote["tarifa"], "total": quote["total"], "efetivado_em": self.now().isoformat()}
         st["transferencias"].append({"tipo": "pix", "conta_id": conta_id, "valor": float(valor), "em": self.now().isoformat(),
+                                     "tarifa": quote["tarifa"], "total": quote["total"],
                                      "chave_idempotencia": key, "comprovante": comp})
         return ok({"comprovante_pix": comp})
 
@@ -370,12 +445,14 @@ class Controlado:
         assert st is not None
         n = self.next_seq(st)
         code = f"{(n * 7919 + 104729) % 1000000:06d}"
-        st.setdefault("codigos", {})[inputs["cliente_id"]] = {"codigo": code, "usado": False}
+        st.setdefault("codigos", {})[inputs["cliente_id"]] = {"codigo": code, "usado": False, "desafio": inputs["desafio"]}
         return ok({"envio_codigo": {"canal": "app", "enviado_em": self.now().isoformat()}})
 
     def h_canal__verificar_codigo(self, inputs: dict[str, Any], key: str, st: dict[str, Any] | None = None) -> Reply:
         assert st is not None
         reg = st.setdefault("codigos", {}).get(inputs["cliente_id"])
+        if reg is not None and reg.get("desafio") != inputs["desafio"]:
+            return ok({"verificacao_codigo": {"valido": False, "motivo": "código de outra confirmação"}})
         if reg is None or reg.get("usado") or str(inputs.get("codigo", "")).strip() != reg["codigo"]:
             motivo = "nenhum código emitido" if reg is None else ("código já usado" if reg.get("usado") else "código incorreto")
             return ok({"verificacao_codigo": {"valido": False, "motivo": motivo}})

@@ -523,6 +523,63 @@ uv run aopkb executar contas.gastos/consultar_gastos --entrada cliente_id=C-1001
 
 Expect: `concluido` with R$ 427,33 over the same period; `instrumento` taken from its default, `todos`. (S1D-11)
 
-## 14. Reset
+## 14. Pix · current terms and fresh consent
+
+Use a new conversation for customer `C-1001` in the same station. Use the bank's clock for the two-minute quote validity. Type the turns promptly or set the clock again for a fresh run.
+
+```bash
+uv run simbanco relogio definir 2026-12-02T10:00:00-03:00
+como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
+```
+
+| Customer types | Expect |
+|---|---|
+| `Faz um Pix de R$ 100 para o Thiago Moreira.` then `Da conta digital.` | The confirmation shows the R$ 10,00 fee and the R$ 110,00 total debit. (S1D-12) |
+| `Sim, mas tem tarifa?` | “Este Pix tem tarifa de R$ 10,00. O total debitado é R$ 110,00.” The confirmation is presented again and the Pix stays pending. (S1D-13) |
+| `Confirmo.` | The bank sends a one-time code to the app. |
+
+In another terminal, read that code and change the fee before entering it in the conversation:
+
+```bash
+uv run simbanco codigo --cliente C-1001
+uv run simbanco falha cotacao:muda --ligar
+```
+
+Enter the first code. Expect a new confirmation with a R$ 15,00 fee and a R$ 115,00 total debit. Send `Confirmo.` again and fetch the new code. Enter the first code again to see the refusal. Enter the new code to complete one transfer of R$ 100,00 with a total debit of R$ 115,00. In a separate run, respond to the fee answer with `Então não quero.` and check that the number of transfers stays the same. (S1D-13, S1D-14)
+
+```bash
+uv run simbanco falha cotacao:muda --desligar
+uv run aopkb replay --conversa <CV> --verificar
+```
+
+For process parity, start the same Pix as the operator and choose the digital account. Confirm using the command printed with the pending item. Change the fee after the first presentation and use that command. Expect a replacement with its own `--aberto` identity. The operator can confirm the replacement or refuse it. (S1D-15)
+
+## 15. Investigate a recurring charge
+
+Use a new demo station with the seed published and set the bank's clock to November.
+
+```bash
+uv run simbanco relogio definir 2026-11-30T10:00:00-03:00
+como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
+```
+
+Ask `O que é essa cobrança do Spotify? Nunca assinei.` Expect three charges in September through November, the first observed charge on 10/05/2026 and a question about a possible trial near 10/04/2026. Reply `Sim, lembro do teste em abril.` Expect the approved cancellation guidance. In a new conversation reply `Não fiz esse teste.` instead and use `atendimento pendencias` to inspect the records shared with the attendant. With `C-1002`, ask `O que é essa cobrança da Lumo?` and verify the handoff explains the lack of documentary evidence. Use `conversa ver` to inspect transaction, document version and testimony separately. Verify the conversation with `aopkb replay --conversa <CV> --verificar`. (S1D-16 to S1D-19)
+
+## 16. Interrupt a confirmation in text and voice
+
+In text mode, start a R$ 100 immediate Pix and send `Pera, são R$ 200.` as the first confirmation is being printed. The terminal stops the first response and presents the revised confirmation. Complete the new confirmation with its own code. Repeat in voice mode with headphones to keep the microphone from picking up the response.
+
+The voice channel uses the multilingual [whisper.cpp model](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md). Put `ggml-base.bin` in the station's `cache/whisper` folder, or set `AOPKB_WHISPER_MODEL` to its path. The default input is AVFoundation audio device `:0`. Use `AOPKB_MICROFONE` to select another device.
+
+```bash
+como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal voz
+uv run aopkb conversa ver <CV>
+uv run aopkb conversa latencias
+uv run aopkb replay --conversa <CV> --verificar
+```
+
+Expect an interrupted presentation with the reported character count or playback position, followed by a fully delivered revised confirmation. Latencies cover the stop, the first useful response and intervals between updates. (S1D-20 to S1D-23)
+
+## 17. Reset
 
 To run again, stop the services, remove `$AOPKB_HOME`, `~/.simbanco` and `~/.cnpjota`, and start from §0. To rehearse only the Pix conversation (§8 onward), `uv run aopkb estacao demo <pasta> --publicar` creates the station with every seed AOP already published: point `AOPKB_HOME` at it, start simbanco and set its clock as in §7.

@@ -32,6 +32,9 @@ class IntegrationSpec:
     skill: str | None = None
     verificacao: str | None = None
     erros: list[str] = field(default_factory=list)
+    fontes: list[str] = field(default_factory=list)
+    finalidade: str | None = None
+    modelo_destino: str | None = None
     domain: str = "comum"
     shared: bool = False
 

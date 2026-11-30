@@ -37,12 +37,12 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `call_started` | A call starts. | Inputs with metadata, call route, guardrails in force. |
 | `step_started` / `step_finished` | Step boundaries. | Fields read with values; fields written with values and metadata; partial marks; outcome when the step ends the call. |
 | `attempt_started` / `attempt_finished` | External attempts. | Attempt number, integration, resource, inputs, timeout, idempotency key; result, reason, observation, evidence, duration, characters, tokens, guardrail verdicts. A lost attempt has `falha` with `tentativa_perdida`. |
-| `value_refreshed` | A stale value was refreshed. | Field, old and new values, producing step. |
+| `value_refreshed` | A value was refreshed or a quote was checked. | Field, old and new values, producing step and observation. For a quote, the opening identity and check phase. |
 | `branch_taken` | `if` or `switch`. | Branch and condition values; for a switch, the expression, value and case (null for `otherwise`). |
 | `checkpoint` | Checkpoint step. | Name and full call state. |
 | `condition_failed` | Pre/postcondition or invariant failed. | Condition, values read. |
 | `interrupt_opened`, `answer_submitted`, `answer_rejected`, `answer_accepted`, `interrupt_expired` | Interrupts. | Question, fields, choices, level, deadline; actor and values; reason; handling. |
-| `confirmation_requested`, `confirmation_given`, `confirmation_refused`, `confirmation_expired` | Confirmations. | Shown parameters, authentication result. |
+| `confirmation_requested`, `confirmation_given`, `confirmation_refused`, `confirmation_closed`, `confirmation_invalidated` | Confirmations. | Opening identity, shown parameters, quote reference and authentication result. An invalidation records the changed fields and the replacement presentation. |
 | `gate_opened`, `gate_released` | Supervision. | Step, line, what it reads and does; actor, range. |
 | `supervision_changed` | Mode change. | From, to, actor. |
 | `step_paused`, `retry_requested` | Pauses and retries. | Reason; actor. |
@@ -77,7 +77,8 @@ Every event has: `event_id`, `run_id`, `call_id`, `conversation_id`, `step_id`, 
 | `input_values_held` | Values the customer gave for a deferred-input question still incomplete. |
 | `goal_recovery_offered`, `goal_recovery_chosen`, `goal_recovery_closed` | Options (each a list of calls with resolved inputs) and the ones the guardrail refused; choice; closing. |
 | `circumvention_refused` | A request to redo the refused AOP while options are open. |
-| `confirmation_code_sent`, `confirmation_code_checked`, `confirmation_code_dropped` | Strong confirmation: code issued; verified (valid or reason); abandoned. |
+| `confirmation_code_sent`, `confirmation_code_checked`, `confirmation_code_dropped` | Strong confirmation linked to the pending item and challenge. A successful check records the act it authorized. The numeric code is omitted from turn evidence. |
+| `terms_question_answered` | The quote reference, opening and values used to answer a question about the pending terms. |
 | `handoff_requested`, `attendant_message` | Reason; attendant and text. |
 | `notice_given` | A one-time notice (the attendant wait, a pause) was given. |
 | `context_value_used`, `confirmation_ignored` | A pending field answered from the context (and from which entry); a confirmation act that came with small talk or with another command. |
@@ -97,6 +98,10 @@ Extend the preceding records with these distinctions. Record each decision and t
 | Authorization | Material values and applicable quote reference, presentation ID, pending item and its opening event, authentication challenge reference and result, explicit act and disposition. Keep credentials and challenge codes out of evidence and event payloads. |
 
 These records are part of the 1d trail format. Under the single-format rule ([station.md](station.md#5-formats)), a station whose trail predates them is refused and replaced by a new station; code never reads both formats.
+
+The text and voice adapters record `presentation_started`, then `presentation_delivered` or `presentation_interrupted`. An interrupted receipt carries a character count, an audio position in seconds or `desconhecido`. A run records `presentation_required` with the opening and presentation IDs and `presentation_receipt` for a complete delivery. The confirmation act cites that receipt. Replay verifies the receipt against the conversation and replays confirmation enforcement. `channel_measurement` records the channel, measured interval and milliseconds.
+
+Charge investigations preserve the transaction identity and date, source passage and version, and the testimony as findings with distinct origins. The supplied testimony also has its own `answer_accepted` and value metadata in the execution trail.
 
 ### 3.4 Learning
 

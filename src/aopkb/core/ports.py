@@ -50,6 +50,7 @@ class ActionRequest:
     recorder: ActionRecorder | None = None
     resume_point: dict[str, Any] | None = None
     agentic: dict[str, Any] = field(default_factory=dict)  # kind, subject, criteria, decisions, output_type
+    channel: str = "processo"
     scope: list[str] = field(default_factory=list)  # resources in scope of the call (second check at the gateway)
 
 

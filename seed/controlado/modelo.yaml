@@ -67,6 +67,14 @@ regras:
     como: Roteamento
     quando: {assunto: "Confirmo."}
     responde: {valor: {comandos: [{ato: confirmacao}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Sim, mas tem tarifa?"}
+    responde: {valor: {comandos: [{ato: confirmacao}, {ato: termos}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Então não quero."}
+    responde: {valor: {comandos: [{ato: recusa}]}}
   # Roteiro de conversa do cliente C-1002 (roteiro §10).
   - integracao: agente.interpretar
     como: Roteamento
@@ -85,3 +93,38 @@ regras:
   - integracao: agente.reformular
     quando: {pergunta: "Mandei Pix pra pessoa errada uma vez, tem como voltar?"}
     responde: {texto: "Sobre o Pix que foi para a pessoa errada: um Pix enviado por engano não volta automaticamente, mas você pode pedir a devolução a quem recebeu. O mecanismo especial de devolução do Pix vale para fraude ou falha operacional, não para engano de quem enviou. Nas próximas vezes, antes de confirmar, confira o nome e a chave."}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "O que é essa cobrança do Spotify? Nunca assinei."}
+    responde: {valor: {comandos: [{ato: nova_intencao, aop: contas.cobrancas/investigar_cobranca, valores: [{campo: estabelecimento, texto: Spotify}, {campo: relato_inicial, texto: Nunca assinei.}]}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "O que é essa cobrança da Lumo?"}
+    responde: {valor: {comandos: [{ato: nova_intencao, aop: contas.cobrancas/investigar_cobranca, valores: [{campo: estabelecimento, texto: Lumo}, {campo: relato_inicial, texto: Não reconheço.}]}]}}
+  - integracao: agente.avaliar
+    como: Avaliacao
+    quando: {"assunto.0.referencia": SP-05}
+    responde:
+      valor:
+        decisao: teste_plausivel
+        justificativa: A oferta de 30 dias pode explicar a recorrência.
+        evidencias:
+          - {sha256: SP-05, tipo: transacao, fonte: extrato}
+          - {sha256: "cartoes.ofertas:DOC-CAR-021.v2", tipo: documento, fonte: cartoes.ofertas}
+        alternativas: []
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Sim, lembro do teste em abril."}
+    responde: {valor: {comandos: [{ato: resposta_pendente, valores: [{campo: relato_cobranca, texto: "Sim, lembro do teste em abril."}]}]}}
+  - integracao: agente.interpretar
+    como: Roteamento
+    quando: {assunto: "Não fiz esse teste."}
+    responde: {valor: {comandos: [{ato: resposta_pendente, valores: [{campo: relato_cobranca, texto: "Não fiz esse teste."}]}]}}
+  - integracao: agente.interpretar
+    como: ReconhecimentoCobranca
+    quando: {assunto: "Sim, lembro do teste em abril."}
+    responde: {valor: reconhece}
+  - integracao: agente.interpretar
+    como: ReconhecimentoCobranca
+    quando: {assunto: "Não fiz esse teste."}
+    responde: {valor: nao_reconhece}

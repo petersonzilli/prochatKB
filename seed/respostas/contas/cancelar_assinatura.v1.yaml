@@ -1,0 +1,11 @@
+resposta: contas.cancelar_assinatura
+versao: 1
+pergunta_canonica: Como cancelo uma assinatura reconhecida com o estabelecimento?
+variacoes: ["Como cancelar a assinatura do Spotify?"]
+texto: Para cancelar a assinatura, use a área de assinaturas do estabelecimento ou fale com o suporte dele. Guarde o comprovante do cancelamento.
+fontes: [cartoes.ofertas]
+classe: publico
+canais: [conversa, processo]
+vigencia: {de: "2026-03-01"}
+parafrase: proibida
+dono: contas/politica

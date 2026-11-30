@@ -32,3 +32,5 @@ atendimento:
 confirmacao_forte:
   pedir_codigo: "Para confirmar, digite o código que enviei para o app do banco."
   codigo_invalido: "Esse código não confere ({motivo}). Digite o código que está no app."
+apresentacao:
+  segundos_por_palavra: 0.035

@@ -17,7 +17,7 @@ from typing import Any
 import yaml
 
 SYSTEMS = ("cadastro", "listas", "gerentes", "comunicacao", "operacoes", "contas", "pix", "dict", "conhecimento", "canal",
-           "extrato")
+           "extrato", "cotacao")
 CODE_TTL = timedelta(minutes=5)
 NAMED_QUERIES = ("clientes_por_cnpj", "solicitacoes_por_cnpj", "solicitacoes_por_data")
 
@@ -76,6 +76,8 @@ class Banco:
     def set_failure(self, system: str, on: bool) -> None:
         with self.lock:
             st = self.state()
+            if system in ("cotacao:muda", "cotacao:expira") and bool(st["falhas"].get(system)) != on:
+                st["cotacoes"] = {}
             st["falhas"][system] = on
             self.save(st)
 
@@ -180,7 +182,7 @@ class Banco:
         base = Decimal(str(k["saldo"])) if k else Decimal(0)
         for t in self.state()["transferencias"]:
             if t["conta_id"] == conta_id:
-                base -= Decimal(str(t["valor"]))
+                base -= Decimal(str(t.get("total", t["valor"])))
         return base
 
     def contas(self, cid: str) -> list[dict[str, Any]] | None:
@@ -209,6 +211,17 @@ class Banco:
                 and str(p["data"]) <= today and norm(p["estabelecimento"]) == norm(merchant)
                 and (instrument == "todos" or p["instrumento"] == instrument)]
         return {"mes": mes, "lancamentos": sorted(rows, key=lambda p: str(p["data"]))}
+
+    def charges(self, customer: str, merchant: str, start: str, end: str) -> dict[str, Any]:
+        start = max(start, "2026-01-01")
+        end = min(end, self.now().date().isoformat())
+        postings = (self.data.get("extrato") or {}).get(customer, [])
+        charges = [dict(posting) for posting in postings if posting.get("id")
+                   and start <= str(posting["data"]) <= end
+                   and norm(posting["estabelecimento"]) == norm(merchant)]
+        charges.sort(key=lambda item: item["data"])
+        return {"de": start, "ate": end, "cobrancas": charges, "quantidade": len(charges),
+                 "primeira": charges[0]["data"] if charges else None}
 
     def contatos(self, cid: str, termo: str) -> list[dict[str, Any]]:
         t = norm(termo)
@@ -241,6 +254,53 @@ class Banco:
                 "disponivel_agora": float(disponivel), "proximo_periodo_inicio": end.isoformat()}
 
     @staticmethod
+    def quote_key(account: str, pix_key: str, amount: Decimal) -> str:
+        return json.dumps([account, pix_key, str(amount.normalize())])
+
+    @staticmethod
+    def pix_fee(account: str, switches: dict[str, bool]) -> Decimal:
+        fee = Decimal(10 if account == "CD-8765" else 0)
+        return fee + 5 if switches.get("cotacao:muda") else fee
+
+    def quote(self, inputs: dict[str, Any]) -> dict[str, Any]:
+        account, pix_key = inputs["conta"]["id"], inputs["chave"]
+        amount = Decimal(str(inputs["valor"]))
+        with self.lock:
+            st = self.state()
+            now = self.now()
+            fee = self.pix_fee(account, st["falhas"])
+            key = self.quote_key(account, pix_key, amount)
+            quotes = st.setdefault("cotacoes", {})
+            previous = quotes.get(key)
+            if previous and now < datetime.fromisoformat(previous["valida_ate"]):
+                return previous
+            expires = now if st["falhas"].get("cotacao:expira") else now + timedelta(minutes=2)
+            quote = {"id": f"COT-{self.seq(st):06d}", "conta_id": account, "chave": pix_key,
+                     "valor": float(amount), "tarifa": float(fee), "total": float(amount + fee),
+                     "valida_ate": expires.isoformat()}
+            quotes[key] = quote
+            self.save(st)
+            return quote
+
+    def quote_refusal(self, st: dict[str, Any], inputs: dict[str, Any], amount: Decimal) -> str | None:
+        account, pix_key = inputs["conta"]["id"], inputs["chave"]
+        quote = inputs.get("cotacao")
+        if not isinstance(quote, dict):
+            return "cotação ausente"
+        if (quote.get("conta_id"), quote.get("chave"), quote.get("valor")) != (account, pix_key, float(amount)):
+            return "cotação de outra conta, chave ou valor"
+        issued = st.get("cotacoes", {}).get(self.quote_key(account, pix_key, amount))
+        if issued is None:
+            return "cotação desconhecida, substituída ou alterada"
+        if quote.get("total") != float(amount + Decimal(str(issued["tarifa"]))):
+            return "total incompatível com o valor e a tarifa da cotação"
+        if issued != quote:
+            return "cotação desconhecida, substituída ou alterada"
+        if self.now() >= datetime.fromisoformat(issued["valida_ate"]):
+            return "cotação vencida"
+        return None
+
+    @staticmethod
     def mask(chave: str) -> str:
         if "@" in chave:
             u, d = chave.split("@", 1)
@@ -251,16 +311,22 @@ class Banco:
         conta_id, valor = body["conta"]["id"], Decimal(str(body["valor"]))
 
         def fn(st: dict[str, Any]) -> dict[str, Any]:
+            refusal = self.quote_refusal(st, body, valor)
+            if refusal:
+                return {"falha": {"tipo": "cotacao_recusada", "motivo": refusal}}
+            quote = body["cotacao"]
             lim = self.limite(conta_id, valor, self.now())
             if not lim["dentro_do_limite"]:
                 return {"falha": {"tipo": "limite_excedido", "motivo": f"disponível agora {lim['disponivel_agora']}",
                                   "limite": lim}}
-            if self.saldo(conta_id) < valor:
+            if self.saldo(conta_id) < Decimal(str(quote["total"])):
                 return {"falha": {"tipo": "saldo_insuficiente", "motivo": "saldo insuficiente"}}
             comp = {"id": f"PIX-{self.seq(st):06d}", "conta_id": conta_id, "valor": float(valor),
+                    "tarifa": quote["tarifa"], "total": quote["total"],
                     "chave_mascarada": self.mask(body["chave"]), "efetivado_em": self.now().isoformat()}
             st["transferencias"].append({"conta_id": conta_id, "valor": float(valor), "em": self.now().isoformat(),
-                                         "chave_idempotencia": body["chave_idempotencia"], "comprovante": comp})
+                                         "tarifa": quote["tarifa"], "total": quote["total"], "chave_idempotencia": body["chave_idempotencia"],
+                                         "comprovante": comp})
             return {"comprovante_pix": comp}
         return self.write("pix", body["chave_idempotencia"], fn)
 
@@ -288,8 +354,14 @@ class Banco:
     # -- channel: one-time codes of the strong confirmation, sent to the customer's simulated app ------
     def emitir_codigo(self, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         def fn(st: dict[str, Any]) -> dict[str, Any]:
-            code = f"{random.SystemRandom().randint(0, 999999):06d}"
-            st["codigos"][body["cliente_id"]] = {"codigo": code, "em": self.now().isoformat(), "usado": False}
+            previous = st["codigos"].get(body["cliente_id"], {}).get("codigo")
+            rng = random.SystemRandom()
+            code = f"{rng.randrange(1_000_000):06d}"
+            while code == previous:
+                code = f"{rng.randrange(1_000_000):06d}"
+            st["codigos"][body["cliente_id"]] = {
+                "codigo": code, "em": self.now().isoformat(), "usado": False, "desafio": body["desafio"],
+            }
             return {"envio_codigo": {"canal": "app", "enviado_em": self.now().isoformat()}}
         return self.write("canal", body["chave_idempotencia"], fn)
 
@@ -299,6 +371,8 @@ class Banco:
             motivo = None
             if reg is None:
                 motivo = "nenhum código emitido"
+            elif reg.get("desafio") != body["desafio"]:
+                motivo = "código de outra confirmação"
             elif reg.get("usado"):
                 motivo = "código já usado"
             elif self.now() - datetime.fromisoformat(reg["em"]) > CODE_TTL:

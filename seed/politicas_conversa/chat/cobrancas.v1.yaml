@@ -1,0 +1,15 @@
+politica: chat.cobrancas
+versao: 1
+dono: atendimento/canal
+descricao: Investigação de cobrança recorrente.
+resultados:
+  contas.cobrancas/investigar_cobranca:
+    concluido: "{orientacao_cancelamento}"
+    encaminhado: "{resposta_investigacao}"
+    evidencias_insuficientes: "O histórico e as fontes disponíveis não explicam a cobrança.[ {resposta_investigacao}]"
+progresso:
+  contas.cobrancas/investigar_cobranca:
+    confirmacao: "Vou investigar essa cobrança de {estabelecimento} no seu extrato."
+    marcos:
+      cobrancas_encontradas: "Cobranças entre {janela_inicial.de|data} e {janela_inicial.ate|data}. Total de lançamentos: {janela_inicial.quantidade}.[ Datas e valores: {janela_inicial.cobrancas|cobrancas}.]"
+      fontes_consultadas: "Consultei o histórico autorizado de {historico_cobrancas.de|data} a {historico_cobrancas.ate|data}.[ O primeiro lançamento encontrado é de {historico_cobrancas.primeira|data}.][ Datas e valores no histórico: {historico_cobrancas.cobrancas|cobrancas}.]"

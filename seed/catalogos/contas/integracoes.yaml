@@ -44,3 +44,30 @@ contas.listar_lancamentos:
   prazo: 20s
   concorrencia: 4
   resultado_incerto: repetir
+contas.buscar_cobrancas:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.contas
+  entradas: {cliente_id: Texto, estabelecimento: Texto, de: Data, ate: Data}
+  saidas: {janela: JanelaCobrancas}
+  prazo: 10s
+conhecimento.ofertas_cartao:
+  via: conhecimento
+  efeito: retrieve
+  acesso: leitura
+  recurso: conhecimento
+  entradas: {consulta: Texto}
+  saidas: {ofertas: "Lista[PassagemOferta]"}
+  fontes: [cartoes.ofertas]
+  finalidade: investigar_cobranca
+  modelo_destino: agente.avaliar
+  prazo: 10s
+respostas.orientar_cancelamento:
+  via: conhecimento
+  efeito: retrieve
+  acesso: leitura
+  recurso: conhecimento
+  entradas: {data: Data}
+  saidas: {orientacao_cancelamento: Texto}
+  prazo: 10s

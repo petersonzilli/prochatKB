@@ -83,7 +83,8 @@ def _ev(st: Station, e: Event) -> dict[str, Any]:
 KLASS_EVENTS = {
     "api": ("attempt_started", "attempt_finished"), "navegador": ("cua_action", "assistance_requested", "assistance_finished"),
     "pergunta": ("interrupt_opened", "answer_submitted", "answer_accepted", "answer_rejected", "interrupt_expired"),
-    "confirmacao": ("confirmation_requested", "confirmation_given", "confirmation_closed"),
+    "confirmacao": ("confirmation_requested", "confirmation_given", "confirmation_closed", "confirmation_refused",
+                    "confirmation_rejected", "confirmation_invalidated"),
     "decisao": ("branch_taken",), "chamada": ("call_started", "call_finished"),
 }
 

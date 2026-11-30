@@ -75,8 +75,8 @@ CASES = {
     "C502": sub(BASE, "  tempo_maquina: 3min", "  tempo_maquina: 1min"),
     "C503": sub(CAD, "  investigacao: tempo_maquina 10min, chamadas_de_modelo 20, acoes 30\n", ""),
     "C602": sub((DEMO_AOPS / "cadastros.pj.processar_fila_cadastro_pj.aop").read_text(), "em paralelo ate 4", "em paralelo ate 9"),
-    "C702": sub(PIX, "    pre_condicao: limite.dentro_do_limite e saldo.disponivel >= valor\n", ""),
-    "C802": sub(PIX, "  confirmar com solicitante:\n    mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido\n"
+    "C702": sub(PIX, "    pre_condicao: limite.dentro_do_limite e saldo.disponivel >= cotacao_pix.total\n", ""),
+    "C802": sub(PIX, "  confirmar com solicitante:\n    mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido, cotacao_pix.tarifa, cotacao_pix.total\n"
                      "    autenticar: sim\n    prazo: 5min\n    ao_expirar: encerrar como nao_confirmado\n    ao_recusar: encerrar como cancelado\n\n", ""),
 }
 

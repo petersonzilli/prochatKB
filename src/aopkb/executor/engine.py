@@ -14,6 +14,7 @@ import dataclasses
 import re
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -188,6 +189,9 @@ class Decider:
     def replaying(self) -> bool:
         return False
 
+    def confirmation_checks(self, addr: tuple[Any, ...], phase: str, opening: str, field: str) -> int:
+        return 1
+
     def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
         return False
 
@@ -260,11 +264,12 @@ class Executor:
     async def start(self, *, aop: str, version: int, inputs: dict[str, Any], actor: Actor, channel: str = "processo",
                     data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
                     test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
-                    input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None) -> RunReport:
+                    input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None,
+                    admission: dict[str, Any] | None = None) -> RunReport:
         """Admission and conduction composed: the caller receives the first wait or the outcome."""
         run_id = self.admit(aop=aop, version=version, inputs=inputs, actor=actor, channel=channel, data_mode=data_mode,
                             supervision=supervision, resolutions=resolutions, test=test, conversation_id=conversation_id,
-                            contracts_evidence=contracts_evidence, input_meta=input_meta, deferred=deferred)
+                            contracts_evidence=contracts_evidence, input_meta=input_meta, deferred=deferred, admission=admission)
         return await self.conduct(run_id)
 
     async def admit_only(self, **kw: Any) -> str:
@@ -392,8 +397,24 @@ class Executor:
             fresh = self.refresh()
             new_acts = [e for e in fresh if e.type in _ACT_TYPES]
             del mark
-            if not new_acts and not self.journal.of_type("run_abandoned"):
+            if not new_acts and not self.journal.of_type("run_abandoned") and not self.replay_has_pending_checks():
                 return self.report()
+
+    def replay_has_pending_checks(self) -> bool:
+        if not self.decider.replaying():
+            return False
+        for event, kind in history.open_items(self.journal.events):
+            if kind != "confirm":
+                continue
+            opening = history.opening_ref(self.journal.events, event)
+            checks = self.journal.at(event.address, "value_refreshed")
+            for field_name in event.data.get("quotes") or {}:
+                expected = self.decider.confirmation_checks(event.address, "pending", opening, field_name)
+                seen = sum(e.data.get("confirmation_check") == "pending" and e.data.get("opening") == opening
+                           and e.data.get("field") == field_name for e in checks)
+                if seen < expected:
+                    return True
+        return False
 
     def refresh(self) -> list[Event]:
         """Reads events recorded since the last read, including acts of other commands recorded
@@ -519,7 +540,9 @@ class Executor:
                 self.apply_finished(frame, given)
         fin = self.journal.last(addr, "step_finished")
         if fin is not None:
-            return self.apply_finished(frame, fin)
+            invalidated = self.journal.last(addr, "confirmation_invalidated") if step.kind == "confirm" else None
+            if invalidated is None or (invalidated.event_id or 0) < (fin.event_id or 0):
+                return self.apply_finished(frame, fin)
         started = self.journal.last(addr, "step_started")
         if started is None and self.decider.abandonment(self, addr) is not None:
             self.refresh()          # a running run stops before its next step; conduction closes it as abandoned
@@ -711,10 +734,10 @@ class Executor:
         ftype = self.vocab.fields[name].tipo if name in self.vocab.fields else TypeRef("Qualquer")
         return validate(value, ftype, self.vocab, name)
 
-    async def freshen(self, frame: Frame, step: Step, iteration: str) -> None:
+    async def freshen(self, frame: Frame, step: Step, iteration: str, *, skip: set[str] | None = None) -> None:
         """Refreshes stale values produced by read actions of this call; stale inputs become missing."""
         for name in step.reads:
-            if name not in frame.state:
+            if name not in frame.state or (skip is not None and name in skip):
                 continue
             val = frame.state[name]
             validity = val["m"].get("validity") or self.vocab.validity_of(name)
@@ -733,33 +756,36 @@ class Executor:
                 got = await self.refresh_value(frame, step, iteration, name, producer)
                 if got is not None:
                     new, obs = got
-                    self.step_event("value_refreshed", frame, step, iteration,
-                                    {"field": name, "old": val, "new": new, "producer": producer,
-                                     "observation": obs.to_obj()})
-                    frame.state[name] = new
-                    continue
+                    if new is not None:
+                        self.step_event("value_refreshed", frame, step, iteration,
+                                        {"field": name, "old": val, "new": new, "producer": producer,
+                                         "observation": obs.to_obj()})
+                        frame.state[name] = new
+                        continue
             raise _Pause("dado_vencido", f"o valor de {name} venceu ({validity}) e precisa ser informado de novo",
                          klass="entrada_ausente")
 
     async def refresh_value(self, frame: Frame, step: Step, iteration: str, name: str,
-                            producer: str) -> tuple[dict[str, Any], Observation] | None:
+                            producer: str, *, key: str | None = None) -> tuple[dict[str, Any] | None, Observation] | None:
         prod = frame.bp.step(producer)
-        starts = [e for e in self.journal.call_events(frame.call_id, "attempt_started") if e.step_id == producer]
+        starts = self.journal.at((frame.call_id, producer, iteration), "attempt_started")
+        if not starts:
+            starts = [e for e in self.journal.call_events(frame.call_id, "attempt_started") if e.step_id == producer]
         if not starts or not prod.integration:
             return None
         spec = self.contracts.integrations[prod.integration]
         inputs = starts[-1].data.get("inputs", {})
         req = ActionRequest(integration=spec, inputs=inputs, timeout=float(to_seconds(prod.timeout or spec.prazo)),
-                            idempotency_key=f"{self.run_id}:{frame.call_id}:{producer}:atualizacao",
+                            idempotency_key=key or f"{self.run_id}:{frame.call_id}:{producer}:atualizacao",
                             data_mode=self.run.get("data_mode", "controlado"), actor=self.run_actor(),
                             run_id=self.run_id, call_id=frame.call_id, step_id=producer, scope=sorted(frame.scope))
         obs = await self.invoke_port(spec, req)
         if obs.result != "ok" or not obs.output:
-            return None
+            return None, obs
         idx = prod.writes.index(name)
         out_name = list(spec.saidas)[idx]
         if out_name not in obs.output:
-            return None
+            return None, obs
         value = self.typed(name, obs.output[out_name])
         meta = self.meta_for({"kind": "passo", "call": frame.call_id, "step": producer, "read": True}, name,
                              obs.observed_at or _now_iso(self.decider.now()), obs.partial)
@@ -865,28 +891,8 @@ class Executor:
         addr = (frame.call_id, step.id, iteration)
         if spec.recurso not in frame.scope:
             raise RunFailure(f"escopo: {spec.name} usa {spec.recurso}, fora do escopo de {frame.bp.ref}")
-        await self.freshen(frame, step, iteration)
         fields = self.fields_of(step)
-        inputs = {k: self.eval(frame, v, fields) for k, v in step.args.items()}
-        if agentic is not None and step.subject:
-            inputs["assunto"] = self.eval(frame, step.subject, fields)
-        if agentic is None:
-            for k, ref in spec.entradas.items():
-                if k in inputs:
-                    try:
-                        inputs[k] = validate(inputs[k], ref, self.vocab, k)
-                    except ContractError as exc:
-                        raise _Pause("entrada_ausente", str(exc), klass="entrada_ausente") from exc
         model = spec.efeito in MODEL_EFFECTS
-        # precondition, evaluated with fresh values, before the first attempt
-        attempts = self.journal.at(addr, "attempt_started")
-        if step.precondition and not attempts:
-            if not ex.truth(self.eval(frame, step.precondition, fields)):
-                self.step_event("condition_failed", frame, step, iteration,
-                                {"kind": "pre_condicao", "expr": step.precondition,
-                                 "values": {r: frame.state[r]["v"] for r in step.reads if r in frame.state}})
-                raise _Pause("violacao_de_controle", f"pré-condição não vale: {step.precondition}",
-                             klass="violacao_de_controle")
         max_attempts = step.attempts or spec.tentativas
         timeout = float(to_seconds(step.timeout or spec.prazo))
         key = f"{self.run_id}:{frame.call_id}:{step.id}:{iteration}"
@@ -910,9 +916,13 @@ class Executor:
             if cycle["assist_open"] is not None:
                 return Wait("aguardando_assistencia")
             last = done[-1] if done else None
-            if last is not None and spec.writes and last.data["observation"].get("result") in ("prazo",) or (
-                    last is not None and spec.writes and last.data["observation"].get("error_kind") in ("tentativa_perdida", "indisponivel")):
-                verified = await self.uncertain(frame, step, iteration, spec, key, last)
+            error = last.data["observation"].get("error_kind") if last is not None else None
+            if spec.writes and error in spec.erros and frame.bp.outcomes.get(error) == "recusa":
+                return self.finish(frame, step, iteration, {}, EndFlow(error))
+            # A retry can start a new cycle while the original write still needs reconciliation.
+            previous = last or (self.journal.last(addr, "attempt_finished") if spec.resultado_incerto == "conferir" else None)
+            if spec.writes and previous is not None and self.uncertain_attempt(previous):
+                verified = await self.uncertain(frame, step, iteration, spec, key, previous)
                 if isinstance(verified, Event):
                     return self.accept(frame, step, iteration, spec, verified, output_type)
                 if isinstance(verified, _Pause):
@@ -924,6 +934,29 @@ class Executor:
                 raise _Pause("limite", reached, klass="limite")
             n = len(done) + 1
             async with self.slot(spec):
+                quotes = {name for name in step.reads if self.is_quote(frame, name)} if spec.writes else set()
+                if quotes:
+                    flow = await self.confirm_before_write(frame, iteration, quotes)
+                    if flow is not CONTINUE:
+                        return flow
+                await self.freshen(frame, step, iteration, skip=quotes)
+                if (step.precondition and (quotes or not self.journal.at(addr, "attempt_started"))
+                        and not ex.truth(self.eval(frame, step.precondition, fields))):
+                    self.step_event("condition_failed", frame, step, iteration,
+                                    {"kind": "pre_condicao", "expr": step.precondition,
+                                     "values": {r: frame.state[r]["v"] for r in step.reads if r in frame.state}})
+                    raise _Pause("violacao_de_controle", f"pré-condição não vale: {step.precondition}",
+                                 klass="violacao_de_controle")
+                inputs = {k: self.eval(frame, v, fields) for k, v in step.args.items()}
+                if agentic is not None and step.subject:
+                    inputs["assunto"] = self.eval(frame, step.subject, fields)
+                if agentic is None:
+                    for k, ref in spec.entradas.items():
+                        if k in inputs:
+                            try:
+                                inputs[k] = validate(inputs[k], ref, self.vocab, k)
+                            except ContractError as exc:
+                                raise _Pause("entrada_ausente", str(exc), klass="entrada_ausente") from exc
                 start = self.step_event("attempt_started", frame, step, iteration,
                                         {"attempt": n, "integration": spec.name, "resource": spec.recurso,
                                          "inputs": inputs, "timeout": timeout, "key": key,
@@ -935,7 +968,7 @@ class Executor:
                                     output_schema=self.output_schema(spec, step, output_type),
                                     guardrails=guardrails, recorder=_Recorder(self, frame, step, iteration),
                                     resume_point=cycle["resume_point"], agentic=agentic or {},
-                                    scope=sorted(frame.scope))
+                                    channel=self.run.get("channel", "processo"), scope=sorted(frame.scope))
                 obs = await self.invoke_port(spec, req)
             del start
             verdict = self.judge(frame, step, spec, obs, inputs, guardrails, output_type)
@@ -949,6 +982,11 @@ class Executor:
                 return Wait("aguardando_assistencia")
             if verdict["approved"]:
                 return self.accept(frame, step, iteration, spec, ev, output_type)
+
+    @staticmethod
+    def uncertain_attempt(attempt: Event) -> bool:
+        obs = attempt.data["observation"]
+        return obs.get("result") == "prazo" or obs.get("error_kind") in ("tentativa_perdida", "indisponivel")
 
     def attempt_cycle(self, addr: tuple[Any, ...]) -> dict[str, Any]:
         """Attempts of the current cycle: after the last retry or the last window release."""
@@ -1073,9 +1111,12 @@ class Executor:
                           klass="resultado_incerto")
         if spec.resultado_incerto != "conferir" or not spec.verificacao:
             return None
-        checked = [e for e in self.journal.at(addr, "uncertain_checked") if e.data.get("after") == last.event_id]
+        retry = self.journal.last(addr, "retry_requested")
+        checked = [e for e in self.journal.at(addr, "uncertain_checked") if e.data.get("after") == last.event_id
+                   and (retry is None or (e.event_id or 0) > (retry.event_id or 0))]
         if checked:
             found = checked[-1].data.get("found")
+            obs = Observation.from_obj(checked[-1].data["observation"])
         else:
             vspec = self.contracts.integrations[spec.verificacao]
             req = ActionRequest(integration=vspec, inputs={"chave_idempotencia": key}, timeout=float(to_seconds(vspec.prazo)),
@@ -1088,6 +1129,9 @@ class Executor:
                 found = {k: v for k, v in obs.output.items() if v is not None} or None
             self.step_event("uncertain_checked", frame, step, iteration,
                             {"after": last.event_id, "integration": vspec.name, "observation": obs.to_obj(), "found": found})
+        if obs.result != "ok":
+            return _Pause("conferencia", f"a verificação de {spec.name} não confirmou o resultado",
+                          klass="resultado_incerto")
         if found:
             n = int(last.data.get("attempt", 0))
             data = {"attempt": n, "integration": spec.name, "model": False, "verified_by": spec.verificacao,
@@ -1859,25 +1903,139 @@ class Executor:
             return self.finish(frame, step, iteration, {}, EndFlow(h.outcome or ""), extra={"expired": True})
         return self.finish(frame, step, iteration, self.continue_with(frame, step, h), extra={"expired": True})
 
+    def is_quote(self, frame: Frame, name: str) -> bool:
+        entry = frame.state.get(name)
+        # A validity-bearing record with its own expiry uses the source's clock.
+        return bool(entry and self.vocab.validity_of(name) and isinstance(entry["v"], dict)
+                    and "valida_ate" in entry["v"])
+
+    def shown_quotes(self, frame: Frame, step: Step) -> set[str]:
+        return {path.split(".")[0] for path in step.show if self.is_quote(frame, path.split(".")[0])}
+
+    async def check_quote(self, frame: Frame, step: Step, iteration: str, name: str, phase: str, opening: str) -> bool:
+        addr = (frame.call_id, step.id, iteration)
+        checks = [e for e in self.journal.at(addr, "value_refreshed")
+                  if e.data.get("field") == name and e.data.get("confirmation_check")]
+        for event in reversed(checks):
+            if event.data.get("new") is not None:
+                frame.state[name] = event.data["new"]
+                break
+        count = self.decider.confirmation_checks(addr, phase, opening, name)
+        previous = [e for e in checks if e.data["confirmation_check"] == phase and e.data["opening"] == opening]
+        if self.decider.replaying():
+            count -= len(previous)
+        available = checks[-1].data["new"] is not None if checks else True
+        for _ in range(count):
+            old = frame.state[name]
+            producer = old["m"].get("origin", {}).get("step")
+            key = f"{self.run_id}:{frame.call_id}:{step.id}:{iteration}:termos:{phase}:{opening}:{name}"
+            refreshed = None
+            if producer and old["m"]["origin"].get("read"):
+                with suppress(ContractError):
+                    refreshed = await self.refresh_value(frame, step, iteration, name, producer, key=key)
+            new, obs = refreshed if refreshed is not None else (None, None)
+            if new is not None and obs is not None:
+                try:
+                    if datetime.fromisoformat(str(new["v"]["valida_ate"])) <= datetime.fromisoformat(obs.observed_at or ""):
+                        new = None
+                except (KeyError, ValueError, TypeError):
+                    new = None
+            self.step_event("value_refreshed", frame, step, iteration,
+                            {"field": name, "old": old, "new": new, "producer": producer,
+                             "observation": obs.to_obj() if obs else {"result": "falha"},
+                             "confirmation_check": phase, "opening": opening, "key": key})
+            available = new is not None
+            if new is not None:
+                frame.state[name] = new
+        return available
+
+    async def present_confirmation(
+        self, frame: Frame, step: Step, iteration: str, opened: Event | None, phase: str
+    ) -> Event:
+        addr = (frame.call_id, step.id, iteration)
+        invalidated = self.journal.last(addr, "confirmation_invalidated")
+        if invalidated is not None and opened is not None and (invalidated.event_id or 0) > (opened.event_id or 0):
+            return self.step_event("confirmation_requested", frame, step, iteration, invalidated.data["replacement"])
+        opening = history.opening_ref(self.journal.events, opened) if opened is not None else ""
+        names = self.shown_quotes(frame, step)
+        available = True
+        for name in sorted(names):
+            available = await self.check_quote(frame, step, iteration, name, phase, opening) and available
+        shown = {f: self.eval(frame, f, self.fields_of(step)) for f in step.show} if available else {}
+        quotes = {name: {key: frame.state[name]["v"].get(key) for key in ("id", "valida_ate")} for name in sorted(names)}
+        presentation = {
+            "show": shown, "authenticate": step.authenticate, "timeout": step.timeout,
+            "until": history.deadline(Event("x", at=_now_iso(self.decider.now())), step.timeout),
+            "aberto": f"{frame.call_id}:{step.id}:{iteration}#{len(self.journal.at(addr, 'confirmation_requested')) + 1}",
+            **({"quotes": quotes, "terms_available": available} if names else {}),
+        }
+        if opened is not None:
+            previous = opened.data["show"]
+            changed = [path for path in step.show
+                       if jsonutil.normalized(shown.get(path)) != jsonutil.normalized(previous.get(path))]
+            changed_quotes = [name for name in sorted(names)
+                              if (opened.data.get("quotes") or {}).get(name) != quotes[name]]
+            if not changed and not changed_quotes and opened.data.get("terms_available", True) == available:
+                return opened
+            self.step_event("confirmation_invalidated", frame, step, iteration,
+                            {"aberto": opening, "fields": changed, "quotes": changed_quotes,
+                             "available": available, "replacement": presentation})
+        return self.step_event("confirmation_requested", frame, step, iteration, presentation)
+
+    async def confirm_before_write(self, frame: Frame, iteration: str, quotes: set[str]) -> Flow:
+        openings = [e for e in self.journal.call_events(frame.call_id, "confirmation_requested")
+                    if e.iteration == iteration and quotes <= (e.data.get("quotes") or {}).keys()]
+        if not openings:
+            raise _Pause("confirmacao", "a escrita exige a confirmação dos termos da cotação", klass="violacao_de_controle")
+        opened = openings[-1]
+        addr = opened.address
+        confirmed = self.journal.last(addr, "confirmation_closed")
+        if confirmed is None or confirmed.data.get("result") != "confirmado" or (
+                confirmed.event_id or 0) <= (opened.event_id or 0):
+            raise _Pause("confirmacao", "a escrita exige uma confirmação vigente", klass="violacao_de_controle")
+        confirmation = frame.bp.step(opened.step_id or "")
+        current = await self.present_confirmation(frame, confirmation, iteration, opened, "write")
+        if current is not opened:
+            return Wait("aguardando_confirmacao")
+        return CONTINUE
+
+    def presented(self, opening: str, act: Event) -> bool:
+        started = self.journal.of_type("run_started")[0]
+        relevant = [e for e in self.journal.of_type("presentation_required", "presentation_receipt")
+                    if e.data.get("aberto") == opening and (e.at or "") <= (act.at or "")]
+        required = [e for e in relevant if e.type == "presentation_required"]
+        if not required:
+            return not (started.data.get("admission") or {}).get("apresentacao")
+        latest = required[-1].data["id"]
+        return act.data.get("apresentacao") == latest and any(
+            e.type == "presentation_receipt" and e.data.get("id") == latest for e in relevant)
+
     async def do_confirm(self, frame: Frame, step: Step, iteration: str) -> Flow:
         addr = (frame.call_id, step.id, iteration)
         opened = self.journal.last(addr, "confirmation_requested")
-        if opened is None:
+        closed = self.journal.last(addr, "confirmation_closed")
+        invalidated = self.journal.last(addr, "confirmation_invalidated")
+        if (opened is not None and closed is not None and (closed.event_id or 0) > (opened.event_id or 0)
+                and (invalidated is None or (invalidated.event_id or 0) < (opened.event_id or 0))):
+            return self.close_confirmation(frame, step, iteration, closed.data["result"])
+        if opened is None or (self.shown_quotes(frame, step) and (
+                self.decider.replaying() or not self.decider.deadline_passed(addr, opened, step.timeout))):
             try:
-                shown = {f: self.eval(frame, f, self.fields_of(step)) for f in step.show}
+                opened = await self.present_confirmation(frame, step, iteration, opened, "pending")
             except ex.Missing as m:
                 return self.pause(frame, step, iteration, _Pause("entrada_ausente", f"valor ausente: {m.path}",
                                                                  klass="entrada_ausente"))
-            opened = self.step_event("confirmation_requested", frame, step, iteration, {
-                "show": shown, "authenticate": step.authenticate, "timeout": step.timeout,
-                "until": history.deadline(Event("x", at=_now_iso(self.decider.now())), step.timeout)})
-        closed = self.journal.last(addr, "confirmation_closed")
-        if closed is not None:
-            return self.close_confirmation(frame, step, iteration, closed.data["result"])
+        assert opened is not None
         acts = [e for e in self.journal.call_events(frame.call_id, "confirmation_given", "confirmation_refused")
-                if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, step.id)]
+                if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, step.id)
+                and (e.iteration or "") == iteration]
+        opening = history.opening_ref(self.journal.events, opened)
+        rejected = {e.data.get("act") for e in self.journal.at(addr, "confirmation_rejected")}
+        expired = self.decider.deadline_passed(addr, opened, step.timeout)
         for act in acts:
-            if act.data.get("aberto") not in (None, history.opening_ref(self.journal.events, opened)):
+            if act.event_id in rejected:
+                continue
+            if act.data.get("aberto") != opening:
                 self.step_event("confirmation_rejected", frame, step, iteration,
                                 {"act": act.event_id, "reason": "a confirmação cita outra apresentação"}, actor=act.actor)
                 continue
@@ -1889,16 +2047,30 @@ class Executor:
                 self.step_event("confirmation_rejected", frame, step, iteration,
                                 {"act": act.event_id, "reason": "só o solicitante confirma"}, actor=act.actor)
                 continue
+            if actor.kind == "cliente" and act.type == "confirmation_given" and not self.presented(opening, act):
+                self.step_event("confirmation_rejected", frame, step, iteration,
+                                {"act": act.event_id, "reason": "a apresentação não foi entregue por inteiro"}, actor=act.actor)
+                continue
             if act.type == "confirmation_given" and step.authenticate and not act.data.get("authenticated"):
                 self.step_event("confirmation_rejected", frame, step, iteration,
                                 {"act": act.event_id, "reason": "falta a confirmação forte do canal"}, actor=act.actor)
                 continue
+            if act.type == "confirmation_given" and not opened.data.get("terms_available", True):
+                self.step_event("confirmation_rejected", frame, step, iteration,
+                                {"act": act.event_id, "reason": "os termos estão indisponíveis"}, actor=act.actor)
+                continue
+            until = opened.data.get("until")
+            if expired and (self.decider.replaying() or (
+                    until and act.at and datetime.fromisoformat(act.at) >= datetime.fromisoformat(until))):
+                break
             result = "confirmado" if act.type == "confirmation_given" else "recusado"
-            self.step_event("confirmation_closed", frame, step, iteration, {"result": result, "act": act.event_id},
+            self.step_event("confirmation_closed", frame, step, iteration,
+                            {"result": result, "act": act.event_id, "aberto": opening, "show": opened.data["show"]},
                             actor=act.actor)
             return self.close_confirmation(frame, step, iteration, result)
-        if self.decider.deadline_passed(addr, opened, step.timeout):
-            self.step_event("confirmation_closed", frame, step, iteration, {"result": "expirado"})
+        if expired:
+            self.step_event("confirmation_closed", frame, step, iteration,
+                            {"result": "expirado", "aberto": opening, "show": opened.data["show"]})
             return self.close_confirmation(frame, step, iteration, "expirado")
         return Wait("aguardando_confirmacao")
 

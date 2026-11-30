@@ -20,11 +20,23 @@ tipos:
       disponivel_agora: Dinheiro
       proximo_periodo_inicio: DataHora
     rotulos: {limite_periodo: limite do período, disponivel_agora: disponível agora, proximo_periodo_inicio: início do próximo período}
+  CotacaoPix:
+    registro:
+      id: Texto
+      conta_id: Texto
+      chave: ChavePix
+      valor: Dinheiro
+      tarifa: Dinheiro
+      total: Dinheiro
+      valida_ate: DataHora
+    rotulos: {tarifa: tarifa, total: total debitado}
   ComprovantePix:
     registro:
       id: Texto
       conta_id: Texto
       valor: Dinheiro
+      tarifa: Dinheiro
+      total: Dinheiro
       chave_mascarada: Texto
       efetivado_em: DataHora
   AgendamentoPix:
@@ -68,6 +80,12 @@ campos:
     origem: pix.consultar_limite_agendado
     classe: sigilo_bancario
     validade: 1min
+  cotacao_pix:
+    tipo: CotacaoPix
+    significado: Condições vigentes para transferir este valor à chave a partir da conta indicada.
+    origem: pix.cotar
+    classe: sigilo_bancario
+    validade: 2min
   comprovante_pix:
     tipo: ComprovantePix
     significado: Comprovante do Pix efetivado.

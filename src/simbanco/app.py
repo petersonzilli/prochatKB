@@ -103,6 +103,11 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         return down("extrato") or JSONResponse({"lote_mes": b.lancamentos(d["cliente_id"], d["mes"], d["estabelecimento"],
                                                                           d["instrumento"])})
 
+    async def cobrancas(request: Request) -> Response:
+        d = await body(request)
+        result = b.charges(d["cliente_id"], d["estabelecimento"], d["de"], d["ate"])
+        return down("extrato") or JSONResponse({"janela": result, "observado_em": b.now().isoformat()})
+
     async def contatos(request: Request) -> Response:
         q = request.query_params
         return down("dict") or JSONResponse({"candidatos": b.contatos(q.get("cliente_id", ""), q.get("termo", ""))})
@@ -119,6 +124,10 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         when = datetime.fromisoformat(str(d["quando"]))
         return down("pix") or JSONResponse({"limite_agendado": b.limite(d["conta"]["id"], Decimal(str(d["valor"])), when),
                                             "observado_em": b.now().isoformat()})
+
+    async def cotacoes(request: Request) -> Response:
+        d = await body(request)
+        return down("pix") or JSONResponse({"cotacao_pix": b.quote(d), "observado_em": b.now().isoformat()})
 
     async def transferencias(request: Request) -> Response:
         return written("pix", b.transferir(await body(request)))
@@ -177,9 +186,11 @@ def create_app(home: Path, seed: Path, port: int) -> Starlette:
         Route("/operacoes/{numero}", operacao),
         Route("/contas/clientes/{cliente}/contas", contas), Route("/contas/saldo", saldo, methods=["POST"]),
         Route("/contas/extrato/periodo", periodo_extrato, methods=["POST"]),
+        Route("/contas/extrato/cobrancas", cobrancas, methods=["POST"]),
         Route("/contas/extrato/lancamentos", lancamentos, methods=["POST"]),
         Route("/dict/contatos", contatos),
         Route("/pix/limite", limite, methods=["POST"]), Route("/pix/limite-agendado", limite_agendado, methods=["POST"]),
+        Route("/pix/cotacoes", cotacoes, methods=["POST"]),
         Route("/pix/transferencias", transferencias, methods=["POST"]),
         Route("/pix/transferencias/{chave}", transferencia),
         Route("/pix/agendamentos", agendamentos, methods=["POST"]), Route("/pix/ajustes-limite", ajustes, methods=["POST"]),

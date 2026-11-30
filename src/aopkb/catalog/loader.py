@@ -308,6 +308,7 @@ def _integration(name: str, d: dict[str, Any], domain: str, rel: str, problems: 
         irreversivel=_yes(d.get("irreversivel")), escrita_independente=_yes(d.get("escrita_independente")),
         compensacao=d.get("compensacao"), roteiro=d.get("roteiro"), skill=d.get("skill"),
         verificacao=d.get("verificacao"), erros=list(d.get("erros") or []), domain=domain,
+        fontes=list(d.get("fontes") or []), finalidade=d.get("finalidade"), modelo_destino=d.get("modelo_destino"),
         shared=_yes(d.get("compartilhado")))
 
 
@@ -403,6 +404,14 @@ def validate(cat: Catalog, *, functions_in_code: set[str] | None = None,
             p.append(f"{where}: via modelo exige efeito de modelo")
         if i.via == "conhecimento" and i.efeito != "retrieve":
             p.append(f"{where}: via conhecimento exige efeito retrieve")
+        if i.fontes:
+            if i.efeito != "retrieve" or not i.finalidade or not i.modelo_destino:
+                p.append(f"{where}: busca de escopo exige finalidade e modelo_destino")
+            if i.modelo_destino and i.modelo_destino not in cat.model_by_integration:
+                p.append(f"{where}: modelo destinatário não configurado para {i.modelo_destino}")
+            for source in i.fontes:
+                if source not in cat.sources:
+                    p.append(f"{where}: fonte desconhecida {source}")
         if i.efeito == "retrieve" and i.writes:
             p.append(f"{where}: busca não escreve")
     for name, r in cat.resources.items():

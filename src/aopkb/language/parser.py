@@ -643,7 +643,8 @@ class Reader:
             elif key in ("pre_condicao", "pos_condicao"):
                 setattr(step, "precondition" if key == "pre_condicao" else "postcondition", self.expr(value, no))
             elif key in ("ajustavel", "alcada", "autorizacao", "criterios", "como"):
-                if not _NAME_RE.match(value) and not (key == "como" and re.match(r"^[A-Z][A-Za-z0-9_]*$", value)):
+                grammar = _PATH_RE if key == "criterios" else _NAME_RE
+                if not grammar.match(value) and not (key == "como" and re.match(r"^[A-Z][A-Za-z0-9_]*$", value)):
                     self.problem("L008", no, f"{key} espera um nome: \"{value}\"", value)
                     continue
                 setattr(step, {"ajustavel": "adjustable_by", "alcada": "alcada", "autorizacao": "authorization",

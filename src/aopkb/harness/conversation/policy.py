@@ -14,7 +14,7 @@ import yaml
 from aopkb.core.types import TypeRef, Vocabulary
 
 SECTIONS = ("perguntas", "desambiguacao", "confirmacoes", "resultados", "recuperacao", "renderizacao", "parafrase",
-            "conversa_social", "atendimento", "confirmacao_forte", "progresso")
+            "conversa_social", "atendimento", "confirmacao_forte", "termos", "progresso", "apresentacao")
 RENDER_DEFAULTS = {"perguntas": "literal", "confirmacoes": "modelo_fixo", "respostas": "literal", "resultados": "literal",
                    "social": "literal"}
 
@@ -36,8 +36,11 @@ class Policies:
 
     def __init__(self, base: Path, channel: str) -> None:
         self.channel = channel
-        self.all = _versions(base / "politicas_conversa" / channel, "politica")
-        names = sorted(self.all, key=lambda n: (not n.endswith(".geral"), n))
+        own = _versions(base / "politicas_conversa" / channel, "politica")
+        parent = _versions(base / "politicas_conversa" / "chat", "politica") if channel == "voz" and own else {}
+        self.all = parent | own
+        names = sorted(self.all, key=lambda n: (n in own, not n.endswith(".geral"), n))
+        self.precedence = list(reversed(names))
         self.used = {n: self.all[n][-1][0] for n in names}
         merged: dict[str, Any] = {k: {} for k in SECTIONS}
         for n in names:
@@ -54,7 +57,7 @@ class Policies:
 
     def owner_of(self, section: str, key: str) -> str | None:
         """Which policy (name.vN) supplies a key, for the record of a rendering."""
-        for n in sorted(self.all, key=lambda n: (n.endswith(".geral"), n)):
+        for n in self.precedence:
             if key in ((self.all[n][-1][2].get(section)) or {}):
                 return f"{n}.v{self.all[n][-1][0]}"
         return None
@@ -148,6 +151,8 @@ def enumerate_options(labels: list[str]) -> str:
 def fmt(value: Any, ref: TypeRef | None, filt: str | None, vocab: Vocabulary | None = None) -> str:
     if value is None:
         return ""
+    if filt == "cobrancas" and isinstance(value, list):
+        return ". ".join(f"{fmt(item['data'], None, 'data')} — {money(item['valor'])}" for item in value)
     if filt == "mes" and isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}", value):
         return f"{MONTHS[int(value[5:]) - 1]} de {value[:4]}"
     tdef = vocab.types.get(ref.name) if vocab is not None and ref is not None else None
@@ -214,6 +219,8 @@ def fill(template: str, resolve: Any, vocab: Vocabulary | None = None, extra: di
             except KeyError:
                 return ""
             if value in (None, "", [], {}):
+                return ""
+            if s.group(2) == "se_positivo" and Decimal(str(value)) <= 0:
                 return ""
         return m.group(1)
     return SLOT.sub(rep, OPTIONAL.sub(optional, template))

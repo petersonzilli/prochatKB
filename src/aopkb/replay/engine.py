@@ -23,7 +23,7 @@ ACTS = ("answer_submitted", "confirmation_given", "confirmation_refused", "retry
         "gate_released", "authorization_granted", "authorization_refused", "plan_revision_requested",
         "gap_diagnosis_requested", "run_abandoned")
 # acts answered by an opening event recorded at another address (the authorization request at the splice point)
-PRESEED = ("local_adjustment", "supervision_changed")
+PRESEED = ("local_adjustment", "supervision_changed", "presentation_required", "presentation_receipt")
 
 
 @dataclass
@@ -151,7 +151,7 @@ class RecordedPort:
                 key = f"{e.run_id}:{e.call_id}:{e.step_id}:{e.iteration}:conferencia"
                 self.queues[key].append(e.data.get("observation") or {})
             elif e.type == "value_refreshed":
-                key = f"{e.run_id}:{e.call_id}:{e.data.get('producer')}:atualizacao"
+                key = e.data.get("key") or f"{e.run_id}:{e.call_id}:{e.data.get('producer')}:atualizacao"
                 self.queues[key].append(e.data.get("observation") or {})
         self.missing: list[str] = []
 
@@ -214,9 +214,14 @@ class ReplayAgency:
 class ReplayDecider(Decider):
     def __init__(self, original: list[Event]) -> None:
         super().__init__(lambda: datetime(2000, 1, 1, tzinfo=UTC))
-        self.expired = {(e.call_id, e.step_id, e.iteration) for e in original
+        self.expired = {(*e.address, e.data.get("aberto")) for e in original
                         if e.type == "interrupt_expired" or (e.type == "confirmation_closed" and e.data.get("result") == "expirado")}
-        self.refreshed = {(e.call_id, e.step_id, e.iteration, e.data.get("field")) for e in original if e.type == "value_refreshed"}
+        self.refreshed = {(*e.address, e.data.get("field")) for e in original
+                          if e.type == "value_refreshed" and not e.data.get("confirmation_check")}
+        self.quote_checks: dict[tuple[Any, ...], int] = defaultdict(int)
+        for e in original:
+            if e.type == "value_refreshed" and e.data.get("confirmation_check"):
+                self.quote_checks[(*e.address, e.data["confirmation_check"], e.data["opening"], e.data["field"])] += 1
         self.gates = {(e.call_id, e.step_id, e.iteration) for e in original if e.type == "gate_opened"}
         # an abandonment of a running run stops it before the first step the original did not start
         self.stopped = next((e for e in reversed(original) if e.type == "run_abandoned" and e.data.get("ponto_seguro")), None)
@@ -235,13 +240,16 @@ class ReplayDecider(Decider):
         return self.stopped
 
     def deadline_passed(self, addr: tuple[Any, ...], opened: Event, timeout: str | None) -> bool:
-        return tuple(addr) in self.expired
+        return (*addr, opened.data.get("aberto")) in self.expired or (*addr, None) in self.expired
 
     def stale(self, addr: tuple[Any, ...], field_name: str, meta: dict[str, Any], validity: str) -> bool:
         return (*addr, field_name) in self.refreshed
 
     def replaying(self) -> bool:
         return True
+
+    def confirmation_checks(self, addr: tuple[Any, ...], phase: str, opening: str, field: str) -> int:
+        return self.quote_checks.get((*addr, phase, opening, field), 0)
 
 
 async def replay(original: Trail, run_id: str, functions: Functions, observer: StepObserver | None = None) -> ReplayResult:
@@ -268,7 +276,7 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
                        data_mode=started.data.get("data_mode", "controlado"), supervision=started.data.get("supervision", "excecao"),
                        resolutions=started.data.get("resolutions"), test=bool(started.data.get("test")),
                        conversation_id=started.conversation_id, contracts_evidence=started.data["contracts"],
-                       input_meta=input_meta, deferred=started.data.get("deferred"))
+                       input_meta=input_meta, deferred=started.data.get("deferred"), admission=started.data.get("admission"))
     except Exception as exc:  # replay reports, never raises
         result.error = f"{type(exc).__name__}: {exc}"
     replayed = rtrail.events(run_id)
@@ -348,6 +356,20 @@ def compare(original: list[Event], replayed: list[Event], result: ReplayResult) 
         if addr not in of and addr not in ostart:
             result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], e.line, "diverge",
                                             "passo concluído no replay que a trilha não tem"))
+    def priced_confirmations(evs: list[Event]) -> dict[tuple[Any, ...], list[str]]:
+        confirmations: dict[tuple[Any, ...], list[str]] = defaultdict(list)
+        quoted = {e.address for e in evs if e.type == "confirmation_requested" and e.data.get("quotes")}
+        for e in evs:
+            if e.address in quoted and e.type in ("confirmation_requested", "confirmation_invalidated", "confirmation_closed"):
+                facts = {k: e.data[k] for k in ("aberto", "show", "quotes", "fields", "available", "result") if k in e.data}
+                confirmations[e.address].append(jsonutil.normalized([e.type, facts]))
+        return confirmations
+
+    original_terms, replayed_terms = priced_confirmations(original), priced_confirmations(replayed)
+    for addr in original_terms.keys() | replayed_terms.keys():
+        if original_terms.get(addr) != replayed_terms.get(addr):
+            result.steps.append(StepCompare(addr[0] or "", addr[1] or "", addr[2], None, "diverge",
+                                            "as apresentações e decisões sobre a cotação divergem"))
     ocf = {e.call_id: e.data.get("outcome") for e in original if e.type == "call_finished"}
     rcf = {e.call_id: e.data.get("outcome") for e in replayed if e.type == "call_finished"}
     for cid, outcome in ocf.items():

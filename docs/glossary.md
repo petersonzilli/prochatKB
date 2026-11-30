@@ -28,6 +28,8 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Interrupt** | A step that pauses the call and asks a role or the requester for typed fields. | `solicitar a` |
 | **Requester** | Whoever started the instance, in its channel: the operator in the process harness, the customer in a conversation. | `solicitante` |
 | **Confirmation** | A step that shows critical parameters to the requester and waits for an explicit typed confirmation before an irreversible effect. | `confirmar com solicitante` |
+| **Quote** | A typed offer tied to a specific operation, with its price and expiry from the service that will perform the operation. | `CotacaoPix`, `valida_ate` |
+| **Material terms** | The values that define the effect the requester authorizes. A Pix confirmation includes the amount, destination, source account and any applicable fee and total debit. | `mostrar` |
 | **Scope** | The resources an AOP may use and the guardrails that apply to it. | `Scope` |
 | **Signature** | Compiler summary `(k, E, λ)`: highest normal form, certified extensions, AI level. | `Signature` |
 | **Normal form (FNF-1 to FNF-4)** | Decomposed, typed, factored, scoped. | `fnf` |
@@ -158,6 +160,8 @@ The single vocabulary of the project. Documents, code, tests and application mes
 | **Channel adapter [1d]** | Converts channel input into text and reports what the channel presented. A voice adapter transcribes speech and synthesizes responses. | — |
 | **Presentation [1d]** | One delivery of a response to the customer, tracked separately from its generation. A confirmation refers to a complete presentation of its material terms. | — |
 | **Admission [1d]** | Recording a run with its contract, actor, versions and inputs before any step is conducted. Recoverable by conversation, turn and command, so a repeated command never admits a second run. | `admitida` |
+| **Delivery receipt [1d]** | A channel's record of a completed presentation or its last known boundary when interrupted. | `presentation_delivered`, `presentation_interrupted` |
+| **Finding [1d]** | An observed transaction, a versioned document passage or a customer's testimony with its own origin and reference. | `Achado` |
 | **Pending item [1d]** | An open interrupt, confirmation or input request, identified by run, call, step, iteration and the event that opened it. Acts target it exactly. | — |
 | **Material terms [1d]** | The values that determine what a requester authorizes (amount, recipient, source account, fee, total). Consent refers to their complete, current presentation. | `mostrar` |
 | **Quote [1d]** | An operation-specific statement of material terms from the authoritative integration, with a validity; the write checks it before the effect. | — |

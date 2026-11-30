@@ -24,7 +24,7 @@ tipos:
       proximos_passos: Lista[Texto]
       conclusivo: Logico
   AtoDialogo:
-    enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, informacao, estado, repeticao, social]
+    enum: [resposta_pendente, nova_intencao, correcao, cancelamento, confirmacao, recusa, termos, informacao, estado, repeticao, social]
   Comando:
     registro:
       ato: AtoDialogo

@@ -235,7 +235,8 @@ def test_s1d_04_half_of_which_balance_is_asked_and_derived_from_the_chosen_entry
     asked = run(conv.turn(cv, "Manda metade."))
     assert asked == ["De qual saldo? Conta corrente final 4321 ou conta digital final 8765?"]
     said = run(conv.turn(cv, "Da conta digital."))
-    assert said == ["Confirma um Pix de R$ 155,00 da conta digital final 8765 para Thiago Moreira (+55 11 9****-4321)?"]
+    assert said == ["Confirma um Pix de R$ 155,00 da conta digital final 8765 para Thiago Moreira (+55 11 9****-4321), "
+                    "com tarifa de R$ 10,00 e total debitado de R$ 165,00?"]
     resolved = [e for e in conv.events(cv) if e.type == "clarification_resolved"][-1]
     digital = next(e for e in conv.state(cv).context if e.id == resolved.data["escolha"])
     derived = [e for e in conv.events(cv) if e.type == "derivation_computed"][-1]
@@ -426,10 +427,11 @@ def test_s1d_05_an_uncertain_pix_is_reconciled_by_its_original_attempt(st: Any) 
     run(conv.turn(cv, "Da conta corrente."))
     run(conv.turn(cv, "Confirmo."))
     gw = st.gateway_transport.app.state.gateway.controlado
-    gw.set_switch("simbanco.pix", True)               # the write is accepted and its answer lost
+    gw.set_switch("resposta:pix.efetivar", True)       # the write is accepted and its answer lost
     code = _controlado(st).last_code("C-1001")
     assert run(conv.turn(cv, code, turn_id="code-1")) == ["Um instante: essa operação precisa de uma pessoa da equipe."]
-    gw.set_switch("simbanco.pix", False)
+    gw.set_switch("resposta:pix.efetivar", False)
+    gw.set_clock("2026-12-02T10:03:00-03:00")         # reconciliation returns the debit even after quote expiry
     pix = _pix_runs(st, cv)[0]
     after = _conversations(st)
     assert run(after.turn(cv, code, turn_id="code-1")) == []         # the code is not checked twice; the Pix still waits

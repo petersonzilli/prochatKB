@@ -203,7 +203,7 @@ solicitar a <papel | solicitante | atendente>:
 
 ```text
 confirmar com solicitante:
-  mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido
+  mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido, cotacao_pix.tarifa, cotacao_pix.total
   autenticar: sim
   prazo: 5min
   ao_expirar: encerrar como nao_confirmado

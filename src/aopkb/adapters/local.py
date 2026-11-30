@@ -354,3 +354,34 @@ def verificar_parafrase_limites(saida: Any, entrada: Any) -> dict[str, Any]:
     if not texto.strip():
         return {"verificacao": {"aprovado": False, "motivo": "texto vazio"}}
     return {"verificacao": {"aprovado": True}}
+
+
+@function("montar_achados_cobranca")
+def montar_achados_cobranca(historico: dict[str, Any], ofertas: list[dict[str, Any]]) -> dict[str, Any]:
+    transactions = [{"origem": "transacao", "referencia": row["id"],
+                     "descricao": f"{row['data']}: {row['estabelecimento']} por R$ {row['valor']}"}
+                    for row in historico["cobrancas"]]
+    passages = [{"origem": "documento", "referencia": row["id"], "descricao": row["trecho"], "versao": row["versao"]}
+                for row in ofertas]
+    return {"achados": transactions + passages}
+
+
+@function("validar_hipotese_cobranca")
+def validar_hipotese_cobranca(decisao: bool, evidencias: list[dict[str, Any]], achados: list[dict[str, Any]]) -> dict[str, Any]:
+    references = {item["referencia"]: item["origem"] for item in achados}
+    cited = {item["sha256"] for item in evidencias}
+    supported = (decisao and cited <= references.keys()
+                 and {"documento", "transacao"} <= {references[ref] for ref in cited if ref in references})
+    return {"hipotese_sustentada": supported}
+
+
+@function("estimar_inicio_teste")
+def estimar_inicio_teste(primeira: str) -> dict[str, Any]:
+    from datetime import date, timedelta
+
+    return {"data_teste": (date.fromisoformat(primeira) - timedelta(days=30)).isoformat()}
+
+
+@function("registrar_relato_cobranca")
+def registrar_relato_cobranca(relato: str) -> dict[str, Any]:
+    return {"testemunho": {"origem": "relato_cliente", "referencia": "relato_cobranca", "descricao": relato}}

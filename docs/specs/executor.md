@@ -151,6 +151,10 @@ The call is `aguardando_confirmacao` with the shown parameters. Only an explicit
 
 **Material values [1d].** Confirmation covers the values presented, including an applicable fee and total when they determine the effect. Before a write, check that the confirmed values and any operation-specific quote are still valid. A change that affects the terms requires a new presentation and act. The write service must reject a stale quote or material mismatch where it is the authoritative source and the terms can change between validation and the write. A run that already attempted a write follows the integration's uncertain-result handling before issuing another effect.
 
+For a confirmation that shows fields from a validity-bearing record with its own `valida_ate`, the executor reruns the producing read and compares the quote identity, expiry and displayed values. It uses the observation time reported by the read service. It checks when presenting the confirmation, when the confirmation is pending and before attempting a write that consumes the quote. A change creates `confirmation_invalidated` and a new `confirmation_requested` at the same address with a new `aberto`. The closure records the authorized display. Replay uses the recorded quote observations and checks the same presentations and closures. A declared write error that matches a declared refusal outcome ends the call with that outcome. For Pix, the write integration uses `cotacao_recusada` at the effect boundary.
+
+A customer confirmation on a transport that records delivery cites both `aberto` and the latest presentation ID for that opening. The executor checks the receipt before accepting the act. A code challenge is issued only after complete delivery and retains the same presentation identity.
+
 ### 8.3 Gates
 
 When `GatePolicy` opens a gate before a step, the executor records `gate_opened` with the step, its line and what it will read and do; the call is `aguardando_liberacao`. A release by an authorized actor (`gate_released`) continues; a stop leaves the run waiting. Gates are events, not steps: they never change a step's result.

@@ -5,7 +5,7 @@ descricao: Envia agora um Pix de uma conta do cliente para um destinatário, com
 canais: processo, conversa
 entradas: cliente_id, conta_origem, destinatario_informado, valor
 saidas: comprovante_pix
-desfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa)
+desfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa), cotacao_recusada (recusa)
 recursos: simbanco.dict, simbanco.pix, simbanco.contas
 invariantes:
   valor_positivo: valor > 0
@@ -31,11 +31,16 @@ passos:
     tentativas: 2
     prazo: 10s
 
-  se saldo.disponivel < valor:
+  cotacao_pix = executar pix.cotar:
+    com: conta = conta_origem, chave = destinatario.chave, valor = valor
+    tentativas: 2
+    prazo: 10s
+
+  se saldo.disponivel < cotacao_pix.total:
     encerrar como saldo_insuficiente
 
   confirmar com solicitante:
-    mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido
+    mostrar: valor, destinatario.nome_exibicao, destinatario.chave_mascarada, conta_origem.apelido, cotacao_pix.tarifa, cotacao_pix.total
     autenticar: sim
     prazo: 5min
     ao_expirar: encerrar como nao_confirmado
@@ -43,9 +48,9 @@ passos:
 
   # Efetivar a transferência. Limite e saldo são conferidos de novo, com valores atuais.
   comprovante_pix = executar pix.efetivar:
-    com: conta = conta_origem, chave = destinatario.chave, valor = valor
-    pre_condicao: limite.dentro_do_limite e saldo.disponivel >= valor
-    pos_condicao: comprovante_pix.valor == valor
+    com: conta = conta_origem, chave = destinatario.chave, valor = valor, cotacao = cotacao_pix
+    pre_condicao: limite.dentro_do_limite e saldo.disponivel >= cotacao_pix.total
+    pos_condicao: comprovante_pix.valor == valor e comprovante_pix.total == cotacao_pix.total
     tentativas: 1
     prazo: 20s
 

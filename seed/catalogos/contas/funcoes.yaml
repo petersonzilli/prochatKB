@@ -1,3 +1,15 @@
 somar_gastos:
   entradas: {lotes: "Lista[LoteMes]", periodo_extrato: PeriodoExtrato, estabelecimento: Texto, instrumento: Instrumento}
   saidas: {resumo_gastos: ResumoGastos}
+montar_achados_cobranca:
+  entradas: {historico: JanelaCobrancas, ofertas: "Lista[PassagemOferta]"}
+  saidas: {achados: "Lista[Achado]"}
+validar_hipotese_cobranca:
+  entradas: {decisao: Logico, evidencias: "Lista[EvidenciaRef]", achados: "Lista[Achado]"}
+  saidas: {hipotese_sustentada: Logico}
+estimar_inicio_teste:
+  entradas: {primeira: Data}
+  saidas: {data_teste: Data}
+registrar_relato_cobranca:
+  entradas: {relato: Texto}
+  saidas: {testemunho: Achado}

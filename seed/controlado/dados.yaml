@@ -64,6 +64,12 @@ pix:
   prazo_ajuste_limite: 24h
 
 conhecimento:
+  - id: DOC-CAR-021
+    fonte: cartoes.ofertas
+    versao: "2"
+    vigencia: "2026-03-01"
+    titulo: Spotify Premium no cartão
+    texto: Clientes do cartão têm 30 dias grátis de Spotify Premium. Após o período de teste, a assinatura é cobrada mensalmente no cartão.
   - id: DOC-CAD-001
     titulo: POP Cadastro PJ — checklist por natureza jurídica
     tipo: procedimento
@@ -91,6 +97,13 @@ conhecimento:
 extrato_atraso: 10
 extrato:
   C-1001:
+    - {id: "SP-05", data: "2026-05-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-06", data: "2026-06-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-07", data: "2026-07-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-08", data: "2026-08-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-09", data: "2026-09-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-10", data: "2026-10-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
+    - {id: "SP-11", data: "2026-11-10", estabelecimento: Spotify, valor: 21.90, instrumento: cartao_credito}
     - {data: "2025-11-05", estabelecimento: Uber, valor: 23.40, instrumento: cartao_credito}
     - {data: "2025-11-19", estabelecimento: Uber, valor: 16.70, instrumento: conta}
     - {data: "2025-11-11", estabelecimento: iFood, valor: 43.40, instrumento: cartao_credito}
@@ -127,4 +140,5 @@ extrato:
     - {data: "2026-12-05", estabelecimento: Uber, valor: 17.80, instrumento: cartao_credito}
     - {data: "2026-12-11", estabelecimento: iFood, valor: 37.80, instrumento: cartao_credito}
   C-1002:
+    - {id: "DES-01", data: "2026-11-12", estabelecimento: Lumo, valor: 34.90, instrumento: cartao_credito}
     - {data: "2026-10-08", estabelecimento: Uber, valor: 15.00, instrumento: cartao_credito}

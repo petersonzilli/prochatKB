@@ -209,17 +209,21 @@ class ConversationalHarness:
             if prior is not None:
                 return await self.redeliver(cv, prior, text)
         who = self.customer(cs)
-        ev = self.st.trail.put_evidence(text.encode(), kind="turno", media_type="text/plain", label=f"{cv} turno {cs.turns + 1}")
-        self.emit(cv, "turn_received", {"turno": cs.turns + 1, "id": turn_id or f"T{cs.turns + 1}", "classe": "pessoal"},
+        pend = self.pending(cs)
+        m = CODE.match(text)
+        challenge = (cs.code or {}).get("desafio") if m and pend.kind == "codigo" else None
+        recorded_text = "[código de confirmação]" if m and (challenge or pend.data.get("quotes")) else text
+        ev = self.st.trail.put_evidence(recorded_text.encode(), kind="turno", media_type="text/plain",
+                                       label=f"{cv} turno {cs.turns + 1}")
+        self.emit(cv, "turn_received", {"turno": cs.turns + 1, "id": turn_id or f"T{cs.turns + 1}", "classe": "pessoal",
+                                         **({"desafio": challenge} if challenge else {})},
                   actor=who, evidence=[ev.sha256])
         cs.turns += 1
         pol = self.policies(cs)
         out: list[Say] = []
-        pend = self.pending(cs)
-        m = CODE.match(text)
         if pend.kind == "codigo" and m:
             out += await self.check_code(cv, cs, pend, m.group(1))
-        else:
+        elif not (m and pend.kind == "confirmacao" and pend.data.get("quotes")):
             out += await self.commands_of_turn(cv, cs, text, pend, pol)
         out += await self.advance(cv)
         return self.speak(cv, out)
@@ -237,9 +241,9 @@ class ConversationalHarness:
             pend = self.pending(cs)
             m = CODE.match(text)
             if m:                     # a code turn is checked once, never interpreted
-                checked = any(e.type == "confirmation_code_checked" and (e.event_id or 0) > (prior.event_id or 0)
-                              for e in self.events(cv))
-                if pend.kind == "codigo" and not checked:
+                checked = any(e.type == "confirmation_code_checked" and e.data.get("turno") == n for e in self.events(cv))
+                challenge = prior.data.get("desafio")
+                if pend.kind == "codigo" and challenge and not checked and challenge == (cs.code or {}).get("desafio"):
                     out += await self.check_code(cv, cs, pend, m.group(1))
             else:
                 out += await self.commands_of_turn(cv, cs, text, pend, self.policies(cs))
@@ -474,15 +478,39 @@ class ConversationalHarness:
                 cs = self.state(cv)
             return self.speak(cv, out)
 
+    def attach_presentations(self, cv: str) -> None:
+        if not self.presentations_managed(cv):
+            self.emit(cv, "presentation_mode", {"canal": self.state(cv).channel})
+
+    def presentations_managed(self, cv: str) -> bool:
+        return any(e.type == "presentation_mode" for e in self.events(cv))
+
+    def presentation_receipt(self, cv: str, pending: Pend) -> str | None:
+        for e in reversed(self.events(cv)):
+            target = e.data.get("confirmacao") or {}
+            if (e.type == "turn_rendered" and e.data.get("apresentar") and target.get("execucao") == pending.run
+                    and target.get("aberto") == pending.data.get("aberto")):
+                presentation = f"P-{e.event_id}"
+                delivered = any(item.type == "presentation_delivered" and item.data["id"] == presentation
+                                for item in self.events(cv))
+                return presentation if delivered else None
+        return None
+
     def speak(self, cv: str, out: list[Say]) -> list[str]:
         texts: list[str] = []
+        managed = self.presentations_managed(cv)
         for s in out:
             if not s.texto:
                 continue
             text = _sentences(s.texto)
             if texts and texts[-1] == text:   # two commands of a turn that end in the same message say it once
                 continue
-            self.emit(cv, "turn_rendered", {"texto": text, "modo": s.modo, "fonte": s.fonte, **s.extra})
+            rendered = self.emit(cv, "turn_rendered", {"texto": text, "modo": s.modo, "fonte": s.fonte,
+                                                       "apresentar": managed, **s.extra})
+            target = s.extra.get("confirmacao")
+            if managed and target and target.get("aberto"):
+                self.st.trail.append(Event("presentation_required", run_id=target["execucao"], conversation_id=cv,
+                                            data={"id": f"P-{rendered.event_id}", "aberto": target["aberto"]}))
             texts.append(text)
         return texts
 
@@ -504,7 +532,8 @@ class ConversationalHarness:
         confirms = [p for p in items if p.state == "aguardando_confirmacao"]
         others = [p for p in items if p not in requester and p not in confirms]
         for p in confirms:
-            if cs.code and cs.code.get("execucao") == run and cs.code.get("chamada") == p.call_id:
+            if (cs.code and cs.code.get("execucao") == run and cs.code.get("chamada") == p.call_id
+                    and cs.code.get("passo") == p.step_id and cs.code.get("aberto") == p.data.get("aberto")):
                 return Pend("codigo", run, p.call_id, p.step_id, p.iteration, p.data, aop)
             return Pend("confirmacao", run, p.call_id, p.step_id, p.iteration, p.data, self.call_aop(events, p.call_id) or aop)
         for p in requester:
@@ -603,7 +632,15 @@ class ConversationalHarness:
                             "origem": (e.origem or {}).get("aop"), "execucao": (e.origem or {}).get("execucao"),
                             "em": e.em, "vigente": not self.expired(e),
                             **({"membros": {m: str(t) for m, t in tdef.members.items()}} if tdef and tdef.kind == "registro" else {})})
-        inputs: dict[str, Any] = {"mensagem": text, "pendencia": self.router_view(cs, pend),
+        pending_view = self.router_view(cs, pend)
+        if self.presentations_managed(cv):
+            last = next((event for event in reversed(self.events(cv))
+                         if event.type in ("presentation_delivered", "presentation_interrupted")
+                         and not event.data.get("descartada")), None)
+            if last is not None:
+                pending_view["ultima_apresentacao"] = {"estado": last.type, "parte": last.data.get("parte"),
+                                                      "texto_entregue": last.data.get("texto_entregue")}
+        inputs: dict[str, Any] = {"mensagem": text, "pendencia": pending_view,
                                   "aops_candidatas": self.candidates(text), "contexto": entries, "agenda": self.agenda_view(cs)}
         try:
             rep = await self.ph.start(ROUTER, None, inputs, self.customer(cs), mode=cs.mode, channel="conversa",
@@ -654,6 +691,8 @@ class ConversationalHarness:
                 return await self.answer(cv, cs, rot, pend, pol, correcting=ato == "correcao")
             if ato in ("confirmacao", "recusa"):
                 return await self.confirm(cv, cs, pend, ato == "recusa", pol)
+            if ato == "termos":
+                return await self.terms(cv, cs, pend, pol)
             if ato == "informacao":
                 return await self.start_instance(cv, cs, ANSWERS_AOP, {"pergunta": text}, "informacao")
             if ato == "estado":
@@ -909,14 +948,15 @@ class ConversationalHarness:
 
     async def start_instance(self, cv: str, cs: ConvState, aop: str, inputs: dict[str, Any], why: str) -> list[Say]:
         bp = self.st.registry.get(aop, self.st.registry.latest(aop))
-        if bp is not None and "cliente_id" in bp.inputs and "cliente_id" not in inputs:
+        if bp is not None and "cliente_id" in bp.inputs:
             inputs = {**inputs, "cliente_id": cs.customer}   # the conversation's identity, never asked
         # admit, link to the agenda, then conduct (advance): a restart in between recovers the admitted run (§15.1)
         cid = self.current.get(cv)
         if cid is None:
             n = self.commands[(cv, cs.turns)] = self.commands.get((cv, cs.turns), 0) + 1
             cid = f"T{cs.turns}.a{n}"
-        admission = {"turno": cs.turns, "comando": cid, "aop": aop, "motivo": why}
+        admission = {"turno": cs.turns, "comando": cid, "aop": aop, "motivo": why,
+                     "apresentacao": self.presentations_managed(cv)}
         try:
             run_id = await self.ph.admit(aop, None, inputs, self.customer(cs), mode=cs.mode, channel="conversa", defer=True,
                                          conversation_id=cv, admission=admission)
@@ -1145,30 +1185,87 @@ class ConversationalHarness:
         who = self.customer(cs)
         if refuse:
             self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run}) if pend.kind == "codigo" else None
-            self.ph.confirm(pend.run or "", pend.call or "", who, refuse=True)
+            self.ph.confirm(pend.run or "", pend.call or "", who, refuse=True, opening=pend.data.get("aberto"))
+            return []
+        if not await self.confirmation_current(cv, pend):
+            return []
+        presentation = self.presentation_receipt(cv, pend)
+        if self.presentations_managed(cv) and not presentation:
+            self.emit(cv, "confirmation_ignored", {"motivo": "apresentação incompleta"})
             return []
         if pend.data.get("authenticate"):
-            obs = await self.invoke(cs, "canal.emitir_codigo", {"cliente_id": cs.customer}, f"{cv}:codigo:{cs.turns}")
+            opening = pend.data.get("aberto")
+            challenge = f"{cv}:codigo:{cs.turns}:{pend.run}:{opening}"
+            obs = await self.invoke(cs, "canal.emitir_codigo", {"cliente_id": cs.customer, "desafio": challenge}, challenge)
             if obs.result != "ok":
                 return [Say(self.text(pol, "conversa_social", "espera"))]
             self.emit(cv, "confirmation_code_sent", {"execucao": pend.run, "chamada": pend.call, "passo": pend.step,
+                                                     "aberto": opening, "desafio": challenge, "apresentacao": presentation,
                                                      "canal": (obs.output or {}).get("envio_codigo", {}).get("canal")})
-            cs.code = {"execucao": pend.run, "chamada": pend.call, "passo": pend.step}
             return []  # the code request is rendered as the pending item
-        self.ph.confirm(pend.run or "", pend.call or "", who)
+        self.ph.confirm(pend.run or "", pend.call or "", who, opening=pend.data.get("aberto"), presentation=presentation)
         return []
+
+    async def confirmation_current(self, cv: str, pend: Pend) -> bool:
+        if not pend.data.get("quotes"):
+            return True
+        await self.ph.conduct(pend.run or "")
+        current = self.pending(self.state(cv))
+        return current.key == pend.key and current.data.get("aberto") == pend.data.get("aberto") and bool(
+            current.data.get("terms_available"))
+
+    async def terms(self, cv: str, cs: ConvState, pend: Pend, pol: Policies) -> list[Say]:
+        aop = pend.aop or ""
+        cfg = pol.get("termos", aop) if pend.kind in ("confirmacao", "codigo") else None
+        if not cfg or not pend.run:
+            return [Say(self.text(pol, "conversa_social", "nada_a_confirmar"))]
+        if cs.code and cs.code.get("execucao") == pend.run:
+            self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": cs.code.get("aberto")})
+        await self.ph.conduct(pend.run)
+        current = self.pending(self.state(cv))
+        if current.key != pend.key or not current.data.get("terms_available"):
+            return []  # advance presents the waiting state or the AOP outcome
+        values = current.data["show"]
+        field_name = cfg["campo"]
+        fee = values[f"{field_name}.tarifa"]
+        template = cfg["com_tarifa"] if fee else cfg["sem_tarifa"]
+        text = fill(template, lambda path: values[path], self.st.catalog().vocab)
+        quote = current.data["quotes"][field_name]
+        self.emit(cv, "terms_question_answered", {"execucao": pend.run, "aberto": current.data.get("aberto"),
+                                                  "cotacao": quote, "termos": values})
+        return [Say(text, "modelo_fixo", {"politica": pol.owner_of("termos", aop)})]
 
     async def check_code(self, cv: str, cs: ConvState, pend: Pend, code: str) -> list[Say]:
         pol = self.policies(cs)
-        obs = await self.invoke(cs, "canal.verificar_codigo", {"cliente_id": cs.customer, "codigo": code},
-                                f"{cv}:verificacao:{cs.turns}")
+        opening = pend.data.get("aberto")
+        challenge = (cs.code or {}).get("desafio")
+        presentation = (cs.code or {}).get("apresentacao")
+        if not challenge:
+            return []
+        if not await self.confirmation_current(cv, pend):
+            current_code = self.state(cv).code or {}
+            if current_code.get("desafio") == challenge:
+                self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": opening})
+            return []
+        if self.presentations_managed(cv) and presentation != self.presentation_receipt(cv, pend):
+            self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": opening})
+            return []
+        obs = await self.invoke(cs, "canal.verificar_codigo", {"cliente_id": cs.customer, "codigo": code, "desafio": challenge},
+                                f"{cv}:verificacao:{cs.turns}:{challenge}")
         ver = (obs.output or {}).get("verificacao_codigo") or {} if obs.result == "ok" else {"valido": False, "motivo": obs.reason}
-        self.emit(cv, "confirmation_code_checked", {"execucao": pend.run, "valido": bool(ver.get("valido")),
-                                                    "motivo": ver.get("motivo")})
+        act = None
+        if ver.get("valido"):
+            try:
+                act = self.ph.confirm(pend.run or "", pend.call or "", self.customer(cs), authenticated=True, opening=opening,
+                                      presentation=presentation)
+            except Refused:
+                self.emit(cv, "confirmation_code_dropped", {"execucao": pend.run, "aberto": opening})
+                return []
+        self.emit(cv, "confirmation_code_checked", {"execucao": pend.run, "aberto": opening, "turno": cs.turns,
+                                                    "desafio": challenge, "ato": act.event_id if act else None,
+                                                    "valido": bool(ver.get("valido")), "motivo": ver.get("motivo")})
         if not ver.get("valido"):
             return [Say(self.text(pol, "confirmacao_forte", "codigo_invalido", motivo=ver.get("motivo") or "inválido"))]
-        cs.code = None
-        self.ph.confirm(pend.run or "", pend.call or "", self.customer(cs), authenticated=True)
         return []
 
     async def cancel(self, cv: str, cs: ConvState, pend: Pend, pol: Policies) -> list[Say]:
@@ -1251,6 +1348,9 @@ class ConversationalHarness:
                 cfg = self.progress_cfg(cs, run)
                 if cfg is None:
                     await self.ph.conduct(run)
+                    if cs.code and cs.code.get("execucao") == run and self.pending(cs).kind != "codigo":
+                        self.emit(cv, "confirmation_code_dropped", {"execucao": run, "aberto": cs.code.get("aberto")})
+                        cs.code = None
                 else:   # a long task: acknowledged once, conducted in the background while the channel stays open
                     out += self.acknowledge(cv, cs, run, cfg)
                     if self.running(run):
@@ -1333,7 +1433,10 @@ class ConversationalHarness:
                             fonte={"aop": pend.aop, "pergunta": True})], False
             return [await self.question(cv, cs, pol, f, cands, pend)], False
         if pend.kind == "confirmacao":
-            return [self.confirmation_text(pol, pend)], False
+            say = self.confirmation_text(pol, pend)
+            if pend.data.get("terms_available", True):
+                say.extra["confirmacao"] = {"execucao": pend.run, "aberto": pend.data.get("aberto")}
+            return [say], False
         if pend.kind == "codigo":
             return ([] if quiet else [Say(self.text(pol, "confirmacao_forte", "pedir_codigo"))]), False
         if pend.kind == "atendente":
@@ -1370,6 +1473,8 @@ class ConversationalHarness:
         return Say(text, "literal", source)
 
     def confirmation_text(self, pol: Policies, pend: Pend) -> Say:
+        if not pend.data.get("terms_available", True):
+            return Say("A cotação não está disponível agora. Podemos tentar de novo ou cancelar o Pix.")
         shown = pend.data.get("show") or {}
         template = pol.get("confirmacoes", pend.aop)
         if template is None:

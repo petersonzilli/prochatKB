@@ -204,6 +204,8 @@ The published path is what Pagamentos owns. "Transfer what the limit allows now"
 
 `arq` approves and publishes v2 (outputs become conditional, so v2 is a new, incompatible version: no caller pins it). Customer `C-1002`, at night, asks for R$ 1.500,00: the v2 path offers the alternatives without calling agency. In the process harness, `ana` running `enviar_pix` for an amount above the limit gets the same question.
 
+The version 2 draft extends the limit branch. Carry over the quote, the balance check against the total debit, the fields shown in the confirmation and the quote passed to the write from [enviar_pix v1](aops/pagamentos.pix.enviar_pix.aop).
+
 ### 5.3 Moment 2 · The unanswered question (S1C-05, S1C-06)
 
 Before confirming the R$ 1.000,00 Pix:
@@ -221,6 +223,10 @@ Before confirming the R$ 1.000,00 Pix:
 ### 5.4 Conversational learning (S1C-08)
 
 From clarifications on the recipient choice (the customer had to tell the options apart by the spelling of the name), the periodic analysis drafts a policy candidate that changes the recipient disambiguation to show masked key, institution and last transfer date. `can` approves and publishes `chat.pix` v2. The Pix AOP does not change.
+
+### 5.5 Current terms and fresh consent (S1D-12 to S1D-15)
+
+A R$ 100,00 Pix from the digital account has a R$ 10,00 fee and a total debit of R$ 110,00. The current-account confirmation keeps its original wording because the fee is zero. “Sim, mas tem tarifa?” answers from the current quote and presents the confirmation again. A separate “Confirmo.” asks for the app code. If the quote changes or expires while the customer decides, the new presentation requires its own consent and code. The process harness presents the same current terms to the operator.
 
 ## 6. Described scenarios (not scripted in phase 1)
 
@@ -263,7 +269,7 @@ These are planned acceptance scenarios. The first delivery, the command pipeline
 
 1. Use an operational lookup for the merchant, amounts and charge dates. Keep the account or instrument and the search period with the result.
 2. Recover a versioned source about the fixture's offer through the AOP. If that source makes a 30-day trial a plausible explanation, ask whether the customer recalls an event or trial near April 10. Treat the date as a clue. The customer may then recall signing up around their daughter's birthday. Record that as their account of what happened.
-3. Verify the three endings. If the customer recognizes the trial and wants to address future charges, ask what outcome they want and offer an eligible next AOP or guidance. If the customer still does not recognize the charge, offer the dispute or attendant path with the authorized evidence. If the history or sources are insufficient, disclose the limits and offer the applicable handoff.
+3. Verify the three endings. A customer who recognizes the trial receives approved guidance for cancellation with the merchant. If the customer still does not recognize the charge, hand off to the attendant for review with the authorized evidence. If the history or sources are insufficient, explain the limits before the handoff.
 
 Keep transaction evidence, retrieved passages and customer testimony distinguishable on replay. The same findings should be available to an operator using the procedural harness and collecting the customer's account as a separate input with its origin. The final action in the recognition branch is open and depends on what the bank can actually execute. Requirements CNV-03, CNV-09, CNV-12, CNV-15 and CNV-19.
 

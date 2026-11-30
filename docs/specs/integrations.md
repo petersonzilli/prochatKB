@@ -163,3 +163,10 @@ Text and voice connect to the same [conversational harness](conversational-harne
 - An outgoing response has an identity. Adapters can stop delivering it and report the delivered portion up to the interruption, using a text boundary or an audio playback position when available. Late output for that canceled presentation is dropped. A boundary records what the channel delivered and may be unknown.
 - Adapters report delivery independently of execution status. Interrupting a response changes presentation. A correction or cancellation changes execution through a validated harness command. A material confirmation requires the complete presentation and an explicit answer linked to that presentation, with the channel's strong confirmation when required.
 - Adapters can deliver a prompt acknowledgement and then approved progress and result messages while the execution advances. Status comes from recorded execution milestones. The transport and speech services can be selected independently of AOP publication.
+
+
+### Scoped offers and local speech [1d]
+
+Scoped retrieval uses the integration's declared sources, purpose and recipient model. The adapter checks the actor, business channel, purpose and source classification before adding passages to the ranking index. The observation records denied sources and the check that refused each one. The charge investigation records versioned passages from the station's simulated corporate snapshot.
+
+The Mac voice adapter uses `ffmpeg` and AVFoundation for microphone capture, an energy threshold for speech onset, and `whisper-cli` for the finished utterance. It synthesizes Portuguese audio with `say` and cancels `afplay` when new speech starts. Terminal text emits words at the rate in the channel policy and stops at the last written character when a new line arrives.

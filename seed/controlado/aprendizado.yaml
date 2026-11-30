@@ -151,8 +151,8 @@ candidatos_conversa:
         dono: arquiteto
         justificativa: A recusa por limite vira um caminho publicado que oferece o agendamento sem contornar o limite.
         substituir:
-          - de: "saidas: comprovante_pix\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa)\n"
-            para: "saidas: nenhuma\nsaidas_condicionais: comprovante_pix, agendamento\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa), fora_do_limite (recusa)\n"
+          - de: "saidas: comprovante_pix\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa), cotacao_recusada (recusa)\n"
+            para: "saidas: nenhuma\nsaidas_condicionais: comprovante_pix, agendamento\ndesfechos: destinatario_nao_encontrado (recusa), limite_excedido (recusa), saldo_insuficiente (recusa), nao_confirmado (recusa), cancelado (recusa), cotacao_recusada (recusa), fora_do_limite (recusa)\n"
           - de: "limites:\n  tempo_maquina: 3min\n  espera_humana: 10min\n"
             para: "limites:\n  tempo_maquina: 8min\n  espera_humana: 40min\n"
           - de: "  se nao limite.dentro_do_limite:\n    encerrar como limite_excedido\n"

@@ -37,7 +37,8 @@ class Pending:
 def _closes(open_type: str) -> tuple[str, ...]:
     return {
         "interrupt_opened": ("answer_accepted", "interrupt_expired", "item_superseded"),
-        "confirmation_requested": ("confirmation_accepted", "confirmation_closed", "confirmation_expired"),
+        "confirmation_requested": ("confirmation_accepted", "confirmation_closed", "confirmation_expired",
+                                   "confirmation_invalidated"),
         "gate_opened": ("gate_released",),
         "assistance_requested": ("assistance_finished",),
         "step_paused": ("retry_requested", "item_superseded"),
@@ -144,8 +145,13 @@ def pending(events: list[Event]) -> list[Pending]:
             out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line, d.get("question", ""), who,
                                d.get("until"), d, cmd))
         elif kind == "confirm":
-            out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line, "confirmação do solicitante",
-                               "solicitante", d.get("until"), d, f"aopkb confirmar {run_id} {call}"))
+            available = d.get("terms_available", True)
+            reason = "confirmação do solicitante" if available else "termos temporariamente indisponíveis"
+            command = f"aopkb confirmar {run_id} {call}"
+            if d.get("quotes"):
+                command += f" --aberto '{opening_ref(events, ev)}'"
+            out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line, reason,
+                               "solicitante", d.get("until"), d, command))
         elif kind == "gate":
             out.append(Pending(call, WAIT_STATES[kind], ev.step_id, ev.iteration, ev.line,
                                f"supervisão: {d.get('does', '')}", "operador", None, d, f"aopkb avancar {run_id} {call}"))

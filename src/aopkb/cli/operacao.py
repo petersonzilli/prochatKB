@@ -16,7 +16,7 @@ from aopkb.core.ports import StepView
 from aopkb.station.reading import audit_revisions, audit_summary, audit_trail, line_of, run_view
 from aopkb.station.values import parse_value
 
-from .common import FAILED, REFUSED, USAGE, WAITING, ctx, fail, fmt_value, guard, out_json, show_time
+from .common import FAILED, REFUSED, USAGE, WAITING, ctx, fail, fmt_value, guard, money, out_json, show_time
 
 PAPEL = typer.Option(None, "--papel", help="Papel ativo entre os papéis do usuário.")
 JSON = typer.Option(False, "--json", help="Saída em JSON.")
@@ -80,8 +80,19 @@ def print_pending(pending: list[dict[str, Any]]) -> None:
         typer.echo(f"  {p['call_id']} · {p['state']} · linha {p['line']} · {p['who']}{until}")
         typer.echo(f"    {p['reason']}")
         data = p.get("data") or {}
-        for k, v in (data.get("show") or {}).items():
-            typer.echo(f"    {k}: {fmt_value(v)}")
+        shown = data.get("show") or {}
+        quote_amounts = {}
+        for field in data.get("quotes") or {}:
+            fee = shown.get(f"{field}.tarifa")
+            quote_amounts[f"{field}.tarifa"] = ("Tarifa", fee)
+            quote_amounts[f"{field}.total"] = ("Total debitado", fee)
+        for k, v in shown.items():
+            if k in quote_amounts:
+                label, fee = quote_amounts[k]
+                if fee:
+                    typer.echo(f"    {label}: {money(v)}")
+            else:
+                typer.echo(f"    {k}: {fmt_value(v)}")
         if data.get("choices"):
             for i, c in enumerate(data["choices"], 1):
                 typer.echo(f"    {i}) {fmt_value(c)}")
@@ -343,10 +354,11 @@ def register(app: typer.Typer) -> None:
 
     @app.command()
     @guard
-    def confirmar(run_id: str, call_id: str, recusar: bool = typer.Option(False, "--recusar"), papel: str = PAPEL) -> None:
+    def confirmar(run_id: str, call_id: str, recusar: bool = typer.Option(False, "--recusar"),
+                  aberto: str | None = typer.Option(None, "--aberto"), papel: str = PAPEL) -> None:
         """Confirmação explícita do operador como solicitante."""
         c = ctx(papel)
-        _harness(c.st).confirm(run_id, call_id, c.actor, refuse=recusar)
+        _harness(c.st).confirm(run_id, call_id, c.actor, refuse=recusar, opening=aberto)
         _after_act(c, run_id)
 
     @app.command()

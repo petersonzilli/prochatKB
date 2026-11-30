@@ -14,7 +14,7 @@ canal.emitir_codigo:
   efeito: api
   acesso: escrita
   recurso: simbanco.canal
-  entradas: {cliente_id: Texto}
+  entradas: {cliente_id: Texto, desafio: Texto}
   saidas: {envio_codigo: EnvioCodigo}
   tentativas: 2
   prazo: 10s
@@ -26,7 +26,7 @@ canal.verificar_codigo:
   efeito: api
   acesso: escrita
   recurso: simbanco.canal
-  entradas: {cliente_id: Texto, codigo: Texto}
+  entradas: {cliente_id: Texto, codigo: Texto, desafio: Texto}
   saidas: {verificacao_codigo: VerificacaoCodigo}
   tentativas: 2
   prazo: 10s

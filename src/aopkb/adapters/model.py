@@ -143,5 +143,10 @@ class DeterministicModel:
 
 def _dig(obj: Any, path: str) -> Any:
     for part in path.split("."):
-        obj = obj.get(part) if isinstance(obj, dict) else None
+        if isinstance(obj, dict):
+            obj = obj.get(part)
+        elif isinstance(obj, list) and part.isdigit() and int(part) < len(obj):
+            obj = obj[int(part)]
+        else:
+            return None
     return obj

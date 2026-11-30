@@ -98,7 +98,7 @@ def compute(conversation_id: str, events: list[Event]) -> ConvState:
         elif t in ("goal_recovery_chosen", "goal_recovery_closed"):
             st.recovery = None
         elif t == "confirmation_code_sent":
-            st.code = {k: d.get(k) for k in ("execucao", "chamada", "passo")}
+            st.code = {k: d.get(k) for k in ("execucao", "chamada", "passo", "aberto", "desafio", "apresentacao")}
         elif t == "confirmation_code_checked" and d.get("valido") or t == "confirmation_code_dropped":
             st.code = None
         elif t == "clarification_requested":

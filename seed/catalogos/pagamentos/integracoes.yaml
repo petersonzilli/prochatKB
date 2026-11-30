@@ -31,13 +31,25 @@ pix.consultar_limite_agendado:
   prazo: 10s
   concorrencia: 4
   resultado_incerto: repetir
+pix.cotar:
+  via: gateway
+  efeito: api
+  acesso: leitura
+  recurso: simbanco.pix
+  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro}
+  saidas: {cotacao_pix: CotacaoPix}
+  tentativas: 2
+  prazo: 10s
+  concorrencia: 4
+  resultado_incerto: repetir
 pix.efetivar:
   via: gateway
   efeito: api
   acesso: escrita
   recurso: simbanco.pix
-  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro}
+  entradas: {conta: Conta, chave: ChavePix, valor: Dinheiro, cotacao: CotacaoPix}
   saidas: {comprovante_pix: ComprovantePix}
+  erros: [cotacao_recusada]
   tentativas: 1
   prazo: 20s
   concorrencia: 1

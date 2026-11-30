@@ -288,16 +288,21 @@ class ProcessHarness:
                 raise AopkbError(f"resposta inválida: {exc}") from exc
         return self.record(run_id, "answer_submitted", actor, item, {"values": typed, "aberto": self.opening(run_id, item)})
 
-    def confirm(self, run_id: str, call_id: str, actor: Actor, refuse: bool = False, authenticated: bool | None = None) -> Event:
+    def confirm(self, run_id: str, call_id: str, actor: Actor, refuse: bool = False, authenticated: bool | None = None,
+                *, opening: str | None = None, presentation: str | None = None) -> Event:
         """A confirmation act. A signed-in operator is authenticated by the session; a customer only when the
         channel verified the strong confirmation (`authenticated`)."""
         items = self.open_items(run_id, call_id, "confirm")
         if not items:
             raise self.refuse(run_id, actor, "confirmar", f"não há confirmação aberta em {call_id}", call_id)
         item = self.one_item(run_id, call_id, actor, "confirmar", items)
+        current = self.opening(run_id, item)
+        if opening is not None and opening != current:
+            raise self.refuse(run_id, actor, "confirmar", "a confirmação cita outra apresentação", item.call_id)
         auth = authenticated if authenticated is not None else actor.kind == "usuario"
         return self.record(run_id, "confirmation_refused" if refuse else "confirmation_given", actor, item,
-                           {"authenticated": not refuse and auth, "aberto": self.opening(run_id, item)})
+                           {"authenticated": not refuse and auth, "aberto": current,
+                            **({"apresentacao": presentation} if presentation else {})})
 
     def abandon(self, run_id: str, actor: Actor) -> Event:
         """The requester gives up a run that wrote nothing yet; it closes as `abandonada`."""

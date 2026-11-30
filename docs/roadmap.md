@@ -9,7 +9,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
-| 1d | Conversational evolution | 1c | in progress · delivery 1: command pipeline |
+| 1d | Conversational evolution | 1c | in progress · deliveries 1 to 4 done |
 | 2 | Domains | 1d | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
@@ -17,6 +17,8 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 Phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Phase 1d adds interruptible text and voice, compound turns and progress during longer tasks. Phase 2 builds on the domain ownership and sharing metadata stored since phase 1a. It defines how users act within and across domains before the cockpit exposes those actions. The distributed platform comes last.
 
 Acceptance scenarios for completed phases run in controlled mode in the test suite and in live mode in the demo script ([demos/roteiro.md](demos/roteiro.md)). At the end of each such scenario, each recorded execution is replayed and must match.
+
+The [simplification plan](simplification-plan.md) records the order and regression checks for architecture and implementation work that preserves the full functional scope, including commands outside the demo.
 
 ## Phase 1a · Core CLI
 
@@ -112,7 +114,11 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 |---|---|---|---|
 | 1 · Command pipeline | CNV-14, CNV-15 | S1D-01 to S1D-06 (from SCV-01 to SCV-04 and SCV-10) | done: S1D-01 to S1D-06 pass in controlled mode (`uv run pytest`); roteiro §7 to §12 pass live with Codex |
 | 2 · Acknowledgement and progress | CNV-17 | S1D-07 to S1D-11 (from SCV-06 and SCV-09) | done: S1D-07 to S1D-11 pass in controlled mode (`uv run pytest`); roteiro §13 passes live with Codex |
-| Later deliveries | CNV-16, CNV-18, CNV-19 | from SCV-05, SCV-07, SCV-08 and SCV-10 | not selected |
+| 3 · Current terms and fresh consent | CNV-18 | S1D-12 to S1D-15 (from SCV-05 and SCV-10) | done: S1D-12 to S1D-15 pass in controlled mode (`uv run pytest`); roteiro §7 to §14 pass live with Codex and replay |
+| 4 · Scoped retrieval in AOPs | CNV-19 | S1D-16 to S1D-19 (from SCV-07 and SCV-10) | done: controlled acceptance and replay (`uv run pytest`); roteiro §15 recognized-charge path passes live with Codex |
+| 5 · Text and voice with interruptible presentation | CNV-16 | S1D-20 to S1D-23 (from SCV-08 and SCV-10) | in progress: controlled acceptance and replay pass. Verified terminal interruption and local playback and transcription. Headset walkthrough pending |
+
+How deliveries 3 to 5 are built, the decisions taken for them and how to resume the work: [phase-1d-plan.md](phase-1d-plan.md).
 
 **Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. The router chooses among the candidate AOPs retrieved for each message and sees the values and labels the customer sees ([conversational-harness.md](specs/conversational-harness.md) §3.1). Text CLI only.
 
@@ -135,7 +141,34 @@ Acceptance scenarios for completed phases run in controlled mode in the test sui
 | S1D-10 | With a Pix confirmation pending, “Repete os dados”, “Um momento” and “E aí?” present the same confirmation under its existing deadline; none of them confirms. | CNV-07, CNV-17 |
 | S1D-11 | Procedural parity: the process harness runs the expense query with the same period and total, taking the instrument's default. | AOP-09, CNV-17 |
 
-**Open product decisions.** Decide whether work can continue after the conversation closes and how results are delivered if it does. Confirm the bank's available follow-up actions in the recurring-charge scenario. Set channel latency targets after measuring the initial implementation.
+**Delivery 3 · Current terms and fresh consent.** Every immediate Pix is quoted before its confirmation, which presents the fee and total when there is a fee. A question about the terms keeps the operation pending and asks for fresh consent, and a changed or expired quote never authorizes a write. Text CLI only.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1D-12 | A Pix of R$ 100 from the digital account is quoted with a fee of R$ 10 and presented with a total debit of R$ 110; from the current account it has no fee and the confirmation does not mention one. | CNV-18 |
+| S1D-13 | “Sim, mas tem tarifa?” during the confirmation leaves the Pix pending and issues no code; the answer gives the fee and total from a refreshed quote and the confirmation is presented again; a fresh confirmation and its code allow one transfer on the quoted terms; “Então não quero” leaves zero transfers. | CNV-07, CNV-18 |
+| S1D-14 | A quote that changes or expires before the write invalidates the confirmation: the operation is presented again and needs a new act and a new code; the earlier act and code are rejected; the bank also refuses a stale quote at the write. | CNV-18 |
+| S1D-15 | The operator in the process harness sees the same terms and the same invalidation; a restart between quote and confirmation presents the current terms; replay matches. | AOP-09, AUD-08, CNV-18 |
+
+**Delivery 4 · Scoped retrieval in AOPs.** An investigation AOP explains a charge the customer does not recognize from operational lookups, a retrieved versioned source and the customer's own account, kept apart by origin. Recognized, it gives guidance from an approved answer; not recognized or without enough evidence, it hands off to the attendant with the authorized evidence. Text CLI only.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1D-16 | “O que é essa cobrança do Spotify? Nunca assinei.” in November: the initial window finds three charges from September to November, a broader authorized search finds the first on 10/05; each is presented as a separate finding with the period inspected. | CNV-09, CNV-15, CNV-19 |
+| S1D-17 | A versioned source about the offer supports a 30-day trial hypothesis; the customer is asked about an event near 10/04 and their recollection is recorded as testimony, not as a fact. | CNV-03, CNV-19 |
+| S1D-18 | Recognized: guidance on cancelling with the merchant from an approved answer. Not recognized: attendant handoff for a dispute with the authorized evidence. Insufficient history or sources: the limits are stated and the attendant takes over. | CNV-12, CNV-19 |
+| S1D-19 | Transactions, passages and testimony stay distinct in the trail and in replay; the operator collects the customer's account as a separate input with its origin; an ineligible source is never returned. | AOP-09, AUD-08, CNV-19 |
+
+**Delivery 5 · Text and voice with interruptible presentation.** Every output is a presentation with an identity and a delivery state; a new message stops it, the delivered portion is recorded, and an interrupted confirmation never authorizes. Voice runs on the same semantics through a simulated adapter in tests and a local adapter on the Mac.
+
+| ID | Scenario | Requirements |
+|---|---|---|
+| S1D-20 | In text, “Pera, são R$ 200” during the R$ 100 confirmation stops sending, records the delivered portion and drops later fragments; the correction applies and the complete R$ 200 confirmation is presented; an act citing the interrupted presentation is rejected. | CNV-14, CNV-16, CNV-18 |
+| S1D-21 | In voice, speech onset stops playback, discards queued audio and records the played position; interim transcription changes nothing; the final transcript is interpreted. | CNV-16 |
+| S1D-22 | The same dialogue in text and voice reaches the same outcomes under the same controls; an unknown delivery boundary re-presents the material information. | CNV-16 |
+| S1D-23 | Time to stop superseded output, time to the first useful response and gaps between updates are recorded in both channels; recovery and replay of presentation events match. | AUD-08, CNV-16, CNV-17 |
+
+**Product decisions.** Work does not continue after the conversation closes in phase 1d. In the recurring-charge scenario the bank gives guidance and offers a dispute through the attendant, with no new write. Channel latency is measured and recorded per channel; targets are set after phase 1d.
 
 ## Phase 2 · Domains
 
