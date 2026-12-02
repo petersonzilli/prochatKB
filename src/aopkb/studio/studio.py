@@ -17,6 +17,7 @@ from aopkb.compiler.compiler import CompileResult, compatibility, compile_text
 from aopkb.core import jsonutil
 from aopkb.core.blueprint import Blueprint, from_yaml, revision_id, to_yaml, walk
 from aopkb.core.contracts import IntegrationSpec
+from aopkb.core.durations import to_seconds
 from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.events import Actor, Event
 from aopkb.core.ids import parse_ref, short_name
@@ -110,12 +111,28 @@ class Studio:
     def check_text(self, text: str, catalog: Any = None) -> str:
         """Compile errors of an AOP text against the published base (or the given catalog, such as one with a
         draft's vocabulary applied), rendered for a person or an agent; '' when it compiles."""
-        reg = self.st.registry
-        res = compile_text(text, catalog or self.st.catalog(), CandidateSource(reg, self.st.trail), published=reg.all_latest(),
-                           distinct=reg.distinct_codes())
+        res = self.compile_candidate(text, catalog)
         if res.blueprint is None:
             return "\n\n".join(p.render() for p in res.errors)
         return self.policy_problems(res)
+
+    def compile_candidate(self, text: str, catalog: Any = None) -> CompileResult:
+        reg = self.st.registry
+        return compile_text(text, catalog or self.st.catalog(), CandidateSource(reg, self.st.trail),
+                            published=reg.all_latest(), distinct=reg.distinct_codes())
+
+    def fit_recovery_time(self, text: str, catalog: Any) -> str | None:
+        """Set the draft's declared time to its computed bound for the owner's review."""
+        result = self.compile_candidate(text, catalog)
+        bp = result.blueprint
+        if bp is None:
+            return None
+        for key in ("machine_time", "human_wait"):
+            declared = bp.limits_declared.get(key)
+            computed = bp.limits_computed.get(key)
+            if declared and computed and to_seconds(computed) > to_seconds(declared):
+                bp.limits_declared[key] = computed
+        return print_text(bp)[0]
 
     def policy_problems(self, res: CompileResult) -> str:
         """What stops a compiled AOP from being published under its domain's minimum signature, with the compiler's

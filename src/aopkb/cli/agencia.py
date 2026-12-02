@@ -266,9 +266,10 @@ def register(app: typer.Typer) -> None:
         c = ctx(papel, roles=("operador",), act="gerar proposta")
         from aopkb.studio.studio import Studio
 
-        check = Studio(c.st).check_text
+        studio = Studio(c.st)
+        check = studio.check_text
         if conversa:
-            cands = Candidates(c.st)
+            cands = Candidates(c.st, fit_recovery_time=studio.fit_recovery_time)
             pids = asyncio.run(cands.generate_from_conversation(conversa, c.actor, check_aop=check))  # type: ignore[arg-type]
             if not pids and not cands.failures:
                 typer.echo(f"{conversa} não tem recuperação de objetivo nem resposta de atendente sem proposta.")

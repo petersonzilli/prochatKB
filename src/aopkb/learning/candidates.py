@@ -70,8 +70,9 @@ def apply_replacements(text: str, subs: list[dict[str, str]], what: str) -> str:
 
 
 class Candidates:
-    def __init__(self, station: Any) -> None:
+    def __init__(self, station: Any, *, fit_recovery_time: Callable[[str, Any], str | None] | None = None) -> None:
         self.st = station
+        self.fit_recovery_time = fit_recovery_time
         self.failures: list[str] = []  # candidates the agent could not draft, with the last problems
 
     def _script(self, integration: str | None) -> dict[str, Any] | None:
@@ -107,7 +108,8 @@ class Candidates:
                 continue
             try:
                 out["mudancas"] = _checked_changes(out["mudancas"])
-                errors = self._preflight(out["mudancas"], check_aop)
+                errors = self._preflight(out["mudancas"], check_aop, recovery_aop=context.get("aop")
+                                         if context.get("tipo") == "recuperacao" else None)
                 if context.get("tipo") == "recuperacao" and not any(
                         m["tipo"] == "aop" and m["artefato"] == f"aop:{context['aop']}" for m in out["mudancas"]):
                     errors = (errors + "\n\n" if errors else "") + f"a proposta muda a AOP recusada (aop:{context['aop']}): é nela que o caminho fica"
@@ -118,7 +120,7 @@ class Candidates:
             context["proposta_anterior"] = out
         raise AopkbError(f"o agente não chegou a mudanças que se aplicam e compilam:\n{errors}")
 
-    def _preflight(self, changes: list[dict[str, Any]], check_aop: CheckAop | None) -> str:
+    def _preflight(self, changes: list[dict[str, Any]], check_aop: CheckAop | None, *, recovery_aop: str | None = None) -> str:
         """Problems that would stop a change before any owner sees it: a passage that is not in the current text,
         an AOP text that does not compile."""
         problems = []
@@ -150,8 +152,14 @@ class Candidates:
                     if row is None:
                         problems.append(f"{m['artefato']}: AOP não publicada")
                         continue
-                    new = apply_replacements(row["text"], m["substituir"], aop).replace(f"versao: {v}", f"versao: {v + 1}", 1)
+                    draft = apply_replacements(row["text"], m["substituir"], aop)
+                    new = draft.replace(f"versao: {v}", f"versao: {v + 1}", 1)
                     errs = check_aop(new, catalog) if check_aop else ""
+                    if check_aop and self.fit_recovery_time and aop == recovery_aop and "C502" in errs:
+                        fitted = self.fit_recovery_time(new, catalog)
+                        if fitted and not check_aop(fitted, catalog):
+                            m["substituir"] = [{"de": row["text"], "para": fitted}]
+                            errs = ""
                     if errs:
                         problems.append(f"{m['artefato']} não compila:\n{errs}")
             except (AopkbError, OSError) as exc:
@@ -334,11 +342,17 @@ class Candidates:
             aop = off.data["aop"]
             v = self.st.registry.latest(aop)
             row = self.st.registry.row(aop, v) if v else None
+            alternatives = {c["aop"] for o in off.data["opcoes"] for c in o["chamadas"]} - {aop}
+            contracts = {}
+            for name in sorted(alternatives):
+                version = self.st.registry.latest(name)
+                if version is not None and (alternative := self.st.registry.row(name, version)) is not None:
+                    contracts[name] = alternative["text"]
             context = {"tipo": "recuperacao", "aop": aop, "desfecho": off.data["desfecho"], "escolhida": chosen.data.get("opcao"),
                        "opcoes": [{"n": o["n"], "rotulo": o["rotulo"], "justificativa": o.get("justificativa"),
                                    "chamadas": [{"aop": c["aop"], "entradas": sorted(c["entradas"])} for c in o["chamadas"]]}
                                   for o in off.data["opcoes"]],
-                       "textos": self._texts_for(aop, row["text"] if row else "")}
+                       "textos": self._texts_for(aop, row["text"] if row else ""), "aops_alternativas": contracts}
             try:
                 draft = await self._draft_conversation(context, mode, check_aop)
             except AopkbError as exc:
@@ -350,12 +364,15 @@ class Candidates:
         for msg in [e for e in events if e.type == "attendant_message" and e.data.get("execucao")]:
             if (cv, msg.event_id) in served:
                 continue
-            values = self._run_values(msg.data["execucao"])
+            run_id = msg.data["execucao"]
+            values = self._run_values(run_id)
             rascunho = values.get("rascunho") or {}
+            run = trail.run_row(run_id)
+            domain = run["aop"].split(".", 1)[0] if run else None
             context = {"tipo": "resposta_atendente", "pergunta": str(values.get("pergunta") or ""),
                        "texto_atendente": msg.data.get("texto", ""), "uso_do_rascunho": msg.data.get("uso_do_rascunho") or "",
                        "rascunho": rascunho.get("texto"), "fontes": ", ".join(rascunho.get("fontes") or []),
-                       "formato": self._answer_example()}
+                       "formato": self._answer_example(), "dominio": domain}
             try:
                 draft = await self._draft_conversation(context, mode, check_aop)
             except AopkbError as exc:

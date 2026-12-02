@@ -327,15 +327,29 @@ def test_s1c_09_audit_of_a_conversation(st: Any) -> None:
 
 
 def test_preflight_compiles_a_drafted_aop_with_the_drafts_own_vocabulary(st: Any) -> None:
-    from aopkb.learning.candidates import Candidates
+    from aopkb.learning.candidates import Candidates, apply_replacements
     from aopkb.studio.studio import Studio
 
     data = yaml.safe_load((st.home / "controlado" / "aprendizado.yaml").read_text(encoding="utf-8"))
     changes = data["candidatos_conversa"][0]["mudancas"]
-    cands, check = Candidates(st), Studio(st).check_text
+    studio = Studio(st)
+    cands = Candidates(st, fit_recovery_time=studio.fit_recovery_time)
+    check = studio.check_text
     assert cands._preflight(changes, check) == ""
     alone = cands._preflight([c for c in changes if c["tipo"] == "aop"], check)
     assert "alternativa_limite" in alone and "não compila" in alone
+    limits = changes[0]["substituir"][1]
+    limits["para"] = limits["de"]
+    assert "C502" in cands._preflight(changes, check)
+    aop = "pagamentos.pix/enviar_pix"
+    assert cands._preflight(changes, check, recovery_aop=aop) == ""
+    current = st.registry.row(aop, 1)["text"]
+    result = apply_replacements(current, changes[0]["substituir"], aop)
+    catalog = cands._catalog_with(changes)
+    compiled = studio.compile_candidate(result, catalog).blueprint
+    assert compiled is not None
+    assert compiled.limits_declared["human_wait"] == compiled.limits_computed["human_wait"]
+    assert compiled.limits_declared["model_calls"] == 0
 
 
 def test_a_new_intent_for_a_waiting_aop_resumes_it_and_a_record_stands_for_its_amount(st: Any) -> None:

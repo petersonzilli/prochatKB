@@ -130,9 +130,13 @@ INSTRUCTIONS = {
         "recusa, implementa nos próprios passos o caminho permitido, com uma pergunta ao solicitante (solicitar a "
         "solicitante, com um campo novo de enumeração no vocabulário) e chamadas às AOPs publicadas; uma AOP não chama a si "
         "mesma, então um caminho escolhido que pediria isso vira o caminho mais próximo que cabe, como fazer tudo quando o controle "
-        "permitir, e o limite vai em 'riscos'; uma política de conversa não implementa caminhos) ou da "
+        "permitir, e o limite vai em 'riscos'; uma política de conversa não implementa caminhos. Use os contratos das "
+        "AOPs em 'aops_alternativas'. Calcule os limites da nova versão incluindo prazos e tentativas das chamadas e as "
+        "esperas do solicitante. Se C502 calcular mais que o teto declarado, altere a linha correspondente em 'limites' "
+        "para cobrir o valor calculado, sem reduzir tentativas ou esperas do caminho vigente) ou da "
         "resposta de um atendente (uma resposta aprovada no 'formato' das existentes, com o texto do atendente, as fontes do "
-        "rascunho, 'parafrase' e os trechos que ficam palavra por palavra), redija uma proposta de mudança permanente: o que "
+        "rascunho, 'parafrase: permitida' com os trechos que ficam palavra por palavra. Use 'dominio' do atendimento para o dono "
+        "<dominio>/politica, o ID <dominio>.<id> e o arquivo respostas/<dominio>/<id>.v1.yaml), redija uma proposta de mudança permanente: o que "
         "ocorreu, a solução, a aplicabilidade, os riscos e uma mudança por artefato. Tipos: 'skill' traz em 'arquivos' "
         "todos os arquivos da nova versão (manifesto, código e testes); 'vocabulario' e 'integracao' trazem 'arquivo' "
         "(caminho do catálogo) e 'substituir' com trechos exatos do texto atual; 'teste' traz 'arquivos' com os casos; "
@@ -147,7 +151,7 @@ INSTRUCTIONS = {
         "(skill.yaml, o código e os testes); o skill.yaml da nova versão segue o da versão atual em 'artefatos.skill' "
         "(mesmas chaves, versao + 1, mesmo contrato, entrada modulo:funcao, testes listados). Os trechos de 'substituir.de' são copiados de 'textos', caractere por caractere. "
         "Numa AOP, mude só o necessário e use só construções da 'gramatica'; o texto resultante precisa compilar e manter "
-        "a assinatura compatível. Havendo 'erros_anteriores', corrija exatamente esses erros a partir da 'proposta_anterior'."),
+        "as garantias da versão publicada. Havendo 'erros_anteriores', corrija exatamente esses erros a partir da 'proposta_anterior'."),
 }
 SELECTION_SCHEMA = schema_object({"opcoes": {"type": "array", "items": schema_object({
     "rotulo": _S, "justificativa": _S,
