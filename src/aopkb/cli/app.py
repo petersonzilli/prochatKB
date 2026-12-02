@@ -287,7 +287,7 @@ def usuario_listar(papel: str = PAPEL, json_: bool = JSON) -> None:
     if json_:
         return out_json([u.__dict__ for u in users])
     for u in users:
-        typer.echo(f"{u.username:10s} {'ativo' if u.active else 'inativo':8s} {', '.join(u.roles)}")
+        typer.echo(f"{u.username:10s} {'ativo' if u.active else 'inativo':8s} {', '.join(u.grants)}")
 
 
 @usuario.command("ver")
@@ -298,16 +298,24 @@ def usuario_ver(nome: str, papel: str = PAPEL) -> None:
     if u is None:
         fail(f"usuário desconhecido: {nome}")
     assert u is not None
-    typer.echo(f"{u.username} · {u.display_name} · {'ativo' if u.active else 'inativo'} · papéis: {', '.join(u.roles)}")
+    typer.echo(f"{u.username} · {u.display_name} · {'ativo' if u.active else 'inativo'} · papéis: {', '.join(u.grants)}")
     for h in c.st.users.history(nome):
         typer.echo(f"  {show_time(h['at'])} · {h['action']} · por {h['actor']} · {h['data'] or ''}")
 
 
+def _check_grant_domains(st: Station, grants: list[str]) -> None:
+    domains = {grant.removeprefix("arquiteto@") for grant in grants if grant.startswith("arquiteto@")}
+    if domains and (unknown := domains - st.catalog().domains.keys()):
+        fail(f"domínios desconhecidos: {', '.join(sorted(unknown))}")
+
+
 @usuario.command("criar")
 @guard
-def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel"), nome_exibicao: str = typer.Option(None, "--nome"),
+def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Para arquitetura, use arquiteto@dominio."),
+                  nome_exibicao: str = typer.Option(None, "--nome"),
                   papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="criar usuário")
+    _check_grant_domains(c.st, com_papel)
     pwd = password("AOPKB_SENHA_NOVA", f"Senha inicial de {nome}: ", confirm=True)
     c.st.users.create(nome, com_papel, pwd, by=c.actor.user or "", display_name=nome_exibicao)  # type: ignore[union-attr]
     typer.echo(f"Usuário criado: {nome} ({', '.join(com_papel)}); troca a senha no primeiro acesso")
@@ -315,8 +323,10 @@ def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-pap
 
 @usuario.command("papeis")
 @guard
-def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel"), papel: str = PAPEL) -> None:
+def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Para arquitetura, use arquiteto@dominio."),
+                   papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="papéis de usuário")
+    _check_grant_domains(c.st, com_papel)
     c.st.users.set_roles(nome, com_papel, by=c.actor.user or "")  # type: ignore[union-attr]
     typer.echo(f"Papéis de {nome}: {', '.join(com_papel)}")
 
@@ -463,8 +473,11 @@ def _inputs(entrada: list[str], entradas: Path | None, vocab: Any) -> dict[str, 
 @aop.command("publicar")
 @guard
 def aop_publicar(rascunho: str, proposta: list[str] = typer.Option([], "--proposta"),
-                 abrir_dependentes: bool = typer.Option(False, "--abrir-dependentes"), papel: str = PAPEL) -> None:
+                 abrir_dependentes: bool = typer.Option(False, "--abrir-dependentes"), papel: str = PAPEL,
+                 dominio: str | None = typer.Option(None, "--dominio", help="Domínio ativo. Por padrão, o dono da AOP.")) -> None:
     c = ctx(papel, roles=("arquiteto",), act="publicar AOP")
+    assert c.actor is not None
+    c.actor.domain = dominio
     res = asyncio.run(_studio(c).publish(rascunho, c.actor, proposals=proposta, open_dependents=abrir_dependentes))
     bp = res.blueprint
     typer.echo(f"Publicada {bp.ref} · commit {res.commit[:10]} · FNF-{bp.signature['fnf']} "

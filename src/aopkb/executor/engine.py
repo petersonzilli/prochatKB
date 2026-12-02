@@ -2093,6 +2093,19 @@ class Executor:
     # ======================================================================================
     # calls, checkpoints, ends
     # ======================================================================================
+    def call_domain(self, frame: Frame) -> str:
+        if not frame.bp.aop.startswith("inst/"):
+            return frame.bp.domain
+        # Instance plans keep the domain used for compilation in the recorded request.
+        for compiled in self.journal.of_type("plan_compiled"):
+            if compiled.data.get("revision_id") == frame.revision.revision_id:
+                for request in self.journal.at(compiled.address, "plan_requested"):
+                    if request.data.get("lote") == compiled.data.get("lote"):
+                        domain = (request.data.get("governante") or {}).get("domain")
+                        if domain:
+                            return str(domain)
+        return frame.parent.bp.domain if frame.parent else frame.bp.domain
+
     async def do_call(self, frame: Frame, step: Step, iteration: str) -> Flow:
         key = (frame.call_id, step.id, iteration, None)
         child_id = self.journal.children.get(key)
@@ -2103,6 +2116,8 @@ class Executor:
             rev = self.source.revision_for(step.aop or "", version)
             self.trail.put_revision(rev)
             callee = rev.blueprint
+            if not callee.callable_from(self.call_domain(frame)):
+                raise RunFailure(f"{callee.ref} pertence a {callee.domain} e não está compartilhada")
             missing_scope = [r for r in callee.resource_names if r not in frame.scope]
             if missing_scope:
                 raise RunFailure(f"escopo: {callee.ref} usa {', '.join(missing_scope)}, fora do escopo de {frame.bp.ref}")

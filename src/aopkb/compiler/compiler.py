@@ -330,7 +330,7 @@ class Compiler:
                          ["Publique a AOP chamada antes, ou confira o identificador e a versão."])
                 return
             callees[(s.aop, s.version, s.compatible)] = callee
-            if callee.domain != dom and not callee.shared:
+            if not callee.callable_from(dom):
                 self.err("C106", s.line, f"{callee.ref} pertence a {callee.domain} e não está compartilhada", s.aop)
             params = {f: self.vocab.fields[f].tipo for f in callee.inputs if f in self.vocab.fields}
             self.check_args(s, params, f"AOP {callee.ref}", all_required=True)

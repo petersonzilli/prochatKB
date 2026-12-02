@@ -38,7 +38,7 @@ def test_a_demo_station_has_the_roteiro_users_and_the_seed_drafts(tmp_path: Path
         assert [u["usuario"] for u in out["usuarios"]] == [u["usuario"] for u in users]
         for u in users:
             user = st.users.get(u["usuario"])
-            assert user is not None and user.roles == u["papeis"]
+            assert user is not None and user.grants == u["papeis"]
             st.users.authenticate(u["usuario"], PASSWORD)           # no password change asked first
         assert len(list(st.drafts.glob("*.aop"))) == len(list((SEED / "rascunhos").glob("*.aop")))
         assert out["publicadas"] == [] and not st.registry.all_latest()

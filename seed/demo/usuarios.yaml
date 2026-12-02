@@ -3,7 +3,7 @@
 - {usuario: eng, papeis: [engenharia]}
 - {usuario: ana, papeis: [operador]}
 - {usuario: gil, papeis: [gerente]}
-- {usuario: arq, papeis: [arquiteto]}
+- {usuario: arq, papeis: [arquiteto@atendimento, arquiteto@cadastros, arquiteto@contas, arquiteto@pagamentos, arquiteto@transacional]}
 - {usuario: pol, papeis: [politica]}
 - {usuario: can, papeis: [canal]}
 - {usuario: ate, papeis: [atendente]}

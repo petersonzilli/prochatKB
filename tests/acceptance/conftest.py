@@ -38,7 +38,8 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     st = open_station(home)
     iniciar(st, "eng", "senha-da-eng-1")
     for u, r in USERS.items():
-        st.users.create(u, [r], "senha-inicial-1", by="eng", must_change=False)
+        grants = [f"arquiteto@{domain}" for domain in sorted(st.catalog().domains)] if r == "arquiteto" else [r]
+        st.users.create(u, grants, "senha-inicial-1", by="eng", must_change=False)
     studio = Studio(st)
     for stem in seed_order(st):
         asyncio.run(studio.publish(stem, actor("arq")))

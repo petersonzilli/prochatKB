@@ -10,7 +10,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
 | 1d | Conversational evolution | 1c | done · `uv run pytest`, live acceptance and replay for deliveries 1 to 5 · fd084d2 |
-| 2 | Domains | 1d | not started |
+| 2 | Domains | 1d | in progress · S2-01 passes in controlled acceptance and replay |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
 
@@ -185,6 +185,10 @@ The [conversational harness specification](specs/conversational-harness.md) desc
 | S2-03 | A user with grants in multiple domains acts with the role granted in the active domain and sees only the executions their domain and role allow. Audit sees all domains. An AOP owner sees only the evidence linked to a proposal from another domain. | DEP-02, DEP-08 |
 | S2-04 | Secrets and browser profiles are scoped to domains. Domain and platform engineering manage their respective items. | DEP-10 |
 | S2-05 | Indicators are per domain and track each calling domain's use of shared AOPs. | DEP-11 |
+
+**S2-01 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) verifies ownership on the CLI, rejection of a private version at compile time and during execution, continued use of the earlier shared version, adoption of a new shared version, and replay. The coordinated-publication scenario also verifies that an approver whose Cadastros grant was revoked cannot publish its AOP. The [demonstration guide](demos/roteiro.md#caso-dominios) shows how to repeat the test. A separate CLI run in a fresh station verified grant assignment, publication, the compiler refusal, the subsequent shared call and replay.
+
+The controlled regression suite passed 231 tests, including the CLI inventory. All 33 executions in the archived voice acceptance conversations replayed successfully.
 
 ## Phase 3 · HTML cockpit
 

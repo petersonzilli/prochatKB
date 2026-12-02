@@ -20,6 +20,7 @@ class Actor:
     role: str | None = None
     customer: str | None = None
     name: str | None = None
+    domain: str | None = None
 
     def to_obj(self) -> dict[str, Any]:
         return {k: v for k, v in self.__dict__.items() if v is not None}
@@ -28,7 +29,8 @@ class Actor:
     def from_obj(obj: dict[str, Any] | None) -> Actor | None:
         if not obj:
             return None
-        return Actor(**{k: obj.get(k) for k in ("kind", "user", "role", "customer", "name") if k in obj})
+        return Actor(obj["kind"], user=obj.get("user"), role=obj.get("role"), customer=obj.get("customer"),
+                     name=obj.get("name"), domain=obj.get("domain"))
 
     @property
     def label(self) -> str:

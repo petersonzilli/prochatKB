@@ -9,12 +9,14 @@ import os
 import secrets
 import sqlite3
 import time
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from aopkb.core.errors import AopkbError, Refused
+from aopkb.core.ids import NAME_RE
 
 ROLES = ("operador", "gerente", "arquiteto", "engenharia", "politica", "canal", "atendente", "auditoria")
 SESSION_IDLE = timedelta(minutes=30)
@@ -32,6 +34,10 @@ class User:
     roles: list[str]
     active: bool
     must_change: bool
+    grants: list[str]
+
+    def has_domain_role(self, role: str, domain: str) -> bool:
+        return f"{role}@{domain}" in self.grants
 
 
 def _now() -> datetime:
@@ -75,8 +81,9 @@ class Users:
 
     # -- queries -----------------------------------------------------------------------
     def _user(self, row: sqlite3.Row) -> User:
-        return User(row["username"], row["display_name"], json.loads(row["roles"]), bool(row["active"]),
-                    bool(row["must_change"]))
+        grants = json.loads(row["roles"])
+        roles = list(dict.fromkeys(grant.partition("@")[0] for grant in grants))
+        return User(row["username"], row["display_name"], roles, bool(row["active"]), bool(row["must_change"]), grants)
 
     def get(self, username: str) -> User | None:
         row = self.db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
@@ -107,15 +114,47 @@ class Users:
         return n
 
     # -- administration --------------------------------------------------------------------
+    def needs_architect_migration(self) -> bool:
+        return self.db.execute("SELECT 1 FROM users, json_each(users.roles) WHERE value='arquiteto' LIMIT 1").fetchone() is not None
+
+    def scope_legacy_architects(self, domains: Iterable[str]) -> None:
+        """Keep existing architects' access to the domains already configured in the station."""
+        scoped = [f"arquiteto@{domain}" for domain in sorted(domains)]
+        if not scoped:
+            return
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            for user in self.list():
+                if "arquiteto" not in user.grants:
+                    continue
+                expanded: list[str] = []
+                for grant in user.grants:
+                    expanded.extend(scoped if grant == "arquiteto" else [grant])
+                grants = list(dict.fromkeys(expanded))
+                self.db.execute("UPDATE users SET roles=? WHERE username=?", (json.dumps(grants), user.username))
+                self._log("estacao", user.username, "papeis", {"de": user.grants, "para": grants})
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    @staticmethod
+    def _check_roles(roles: Sequence[str]) -> None:
+        if "arquiteto" in roles:
+            raise AuthError("informe o domínio do arquiteto com arquiteto@<dominio>")
+        bad = [g for g in roles if g not in ROLES and not (
+            g.startswith("arquiteto@") and NAME_RE.fullmatch(g.removeprefix("arquiteto@"))
+        )]
+        if bad or not roles:
+            raise AuthError(f"papéis desconhecidos: {', '.join(bad) or 'nenhum'}. Papéis: {', '.join(ROLES)}")
+
     def create(self, username: str, roles: list[str], password: str, *, by: str, display_name: str | None = None,
                must_change: bool = True) -> User:
         if not username or not username.replace("_", "").replace(".", "").isalnum():
             raise AuthError("nome de usuário inválido")
         if self.get(username):
             raise AuthError(f"usuário já existe: {username}")
-        bad = [r for r in roles if r not in ROLES]
-        if bad or not roles:
-            raise AuthError(f"papéis desconhecidos: {', '.join(bad) or 'nenhum'}. Papéis: {', '.join(ROLES)}")
+        self._check_roles(roles)
         self._check_password(password)
         self.db.execute("INSERT INTO users VALUES (?,?,?,?,?,?,?)",
                         (username, display_name or username, hash_password(password), json.dumps(roles), 1,
@@ -125,13 +164,11 @@ class Users:
 
     def set_roles(self, username: str, roles: list[str], *, by: str) -> None:
         user = self._require(username)
-        bad = [r for r in roles if r not in ROLES]
-        if bad or not roles:
-            raise AuthError(f"papéis desconhecidos: {', '.join(bad) or 'nenhum'}")
+        self._check_roles(roles)
         if "engenharia" in user.roles and "engenharia" not in roles and user.active and self._active_engineers(username) == 0:
             raise Refused("a estação precisa de um usuário de engenharia ativo")
         self.db.execute("UPDATE users SET roles=? WHERE username=?", (json.dumps(roles), username))
-        self._log(by, username, "papeis", {"de": user.roles, "para": roles})
+        self._log(by, username, "papeis", {"de": user.grants, "para": roles})
 
     def set_active(self, username: str, active: bool, *, by: str) -> None:
         user = self._require(username)

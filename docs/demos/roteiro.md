@@ -12,6 +12,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§2. Pedido nas notas e CNPJ alfanumérico](#caso-2) | O sistema avalia pedidos nas notas, investiga um erro e pede duas aprovações para encaminhar o cadastro. | §1 |
 | [§3. Correção do validador](#caso-3) | Uma solução pontual vira uma mudança testada e publicada, com aprovação de cada responsável. | §2 |
 | [§4. Boletas de capital de giro](#caso-4) | Outra área aproveita o novo validador. Um CNPJ válido passa e outro, com dígito errado, é recusado. | §3 |
+| [§4.1. Autoria e compartilhamento entre domínios](#caso-dominios) | Cadastros decide quais versões compartilha. Transacional só usa as versões compartilhadas. | Pasta do projeto |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -417,6 +418,20 @@ uv run aopkb executar transacional.capital_giro/conferir_boleta --entrada boleta
 ```
 
 **Confira.** A boleta `0458` termina como `cnpj_invalido`.
+
+<a id="caso-dominios"></a>
+
+### 4.1 Ver quem pode publicar e usar o validador
+
+Cadastros mantém o validador. Transacional pode usá-lo na conferência de boletas quando a versão está compartilhada. Isso permite reaproveitar o mesmo procedimento com a decisão de publicação nas mãos da equipe responsável.
+
+Rode o cenário automatizado na pasta do projeto. Ele cria sua própria estação de teste, publica os procedimentos iniciais e executa os dois papéis. Reserve **cerca de 10 a 20 segundos** com as dependências instaladas.
+
+```bash
+uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_01 -q
+```
+
+**Confira.** O teste passa quando o arquiteto de Transacional recebe uma recusa ao tentar publicar o validador, a boleta continua usando a versão compartilhada anterior e o compilador recusa uma chamada à versão privada. Depois que o arquiteto de Cadastros publica uma nova versão compartilhada, a boleta passa a usá-la. O teste também confere o replay das execuções.
 
 <a id="caso-5"></a>
 

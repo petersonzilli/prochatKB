@@ -82,6 +82,7 @@ assinatura_minima:
 - The domain responsible for the execution handles questions, local adjustments and extensions inside a borrowed AOP.
 - A proposal originating in an AOP goes to the domain that owns that AOP for review. The proposer is notified of the decision and of the version that implements it.
 - Only the architect of the owning domain publishes an AOP and decides whether it is shared.
+- Engineering grants architecture by domain, for example `arquiteto@cadastros`. A user can receive several such grants. For AOP publication, the active domain defaults to the draft's owner and an explicit `--dominio` must match it. On first use of an existing station, previous unscoped architecture grants expand to the domains already configured, with a user-history entry. A domain added later requires its own grant.
 - Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
 - Domain owners maintain their vocabulary and publish the contracts other domains may use. The authoritative source retains authority over the data it provides. See [catalogs](catalogs.md#2-vocabulary-camposyaml) for provenance and classification.
 - Secrets and browser profiles belong to a domain. Engineering operates at platform and domain levels.

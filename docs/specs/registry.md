@@ -12,7 +12,7 @@ The registry is the index of record over the published base: versions, commits, 
 
 Rules:
 
-- Only the `arquiteto` of the owning domain publishes, through `studio` (`aopkb aop publicar`).
+- Only a user with an `arquiteto` grant in the owning domain publishes and sets the version's `compartilhada` mark. This check applies to direct publication (`aopkb aop publicar`) and to the approver credited with the AOP in a coordinated publication.
 - Only a candidate with `fnf: 4` is published, and the domain's signature policy ([governance.md](governance.md)) must accept its extensions and AI level.
 - The new version is the highest published version plus one; the draft declares it.
 - A published version is never rewritten.
@@ -39,6 +39,7 @@ A caller that writes `chamar x/y.v1+` follows compatible versions of `x/y` from 
 - A caller that passes gets a homologation record `{caller version, callee, resolved version, cases run, commit}`. New instances of that caller resolve to v2.
 - A caller that fails keeps resolving v1. The failure is reported to the caller's architect, who migrates explicitly by publishing a new version of the caller.
 - An incompatible v2 is never resolved by compatible calls; callers migrate explicitly.
+- Sharing applies to each version. A private v2 may be homologated for callers in its own domain. Callers in other domains keep using their previously homologated shared version. An explicit reference to the private v2 from another domain is rejected by the compiler. The executor checks sharing against the resolved version before starting the child call.
 - A pinned call (`.v1`) always uses v1.
 - At admission, the registry walks the call tree, including compatible calls nested under pinned calls. The Studio uses the same traversal with the candidate blueprints and overrides for its checks. The instance records the resulting version map in the trail and uses it throughout execution.
 

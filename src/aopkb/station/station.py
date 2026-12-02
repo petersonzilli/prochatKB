@@ -68,7 +68,14 @@ class Station:
 
     @cached_property
     def users(self) -> Users:
-        return Users(self.home / "usuarios.sqlite", failure_delay=self.failure_delay)
+        users = Users(self.home / "usuarios.sqlite", failure_delay=self.failure_delay)
+        try:
+            if (self.base / "catalogos").is_dir() and users.needs_architect_migration():
+                users.scope_legacy_architects(self.catalog().domains)
+        except BaseException:
+            users.close()
+            raise
+        return users
 
     @cached_property
     def registry(self) -> Registry:

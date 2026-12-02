@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import difflib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +19,7 @@ from aopkb.core.contracts import IntegrationSpec
 from aopkb.core.durations import to_seconds
 from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.events import Actor, Event
-from aopkb.core.ids import parse_ref, short_name
+from aopkb.core.ids import domain_of, parse_ref, short_name
 from aopkb.core.ports import ActionRequest, Revision
 from aopkb.core.types import parse_type
 from aopkb.language.errors import AopSyntaxError
@@ -269,6 +269,20 @@ class Studio:
         if actor.role != role:
             raise Refused(f"{what} pede o papel {role}; o papel ativo é {actor.role}", "papel")
 
+    def require_aop_publisher(self, aop: str, actor: Actor) -> Actor:
+        domain = domain_of(aop)
+        scoped = replace(actor, domain=actor.domain or domain)
+        user = self.st.users.get(actor.user or "")
+        if scoped.domain != domain:
+            reason = f"{aop} pertence a {domain}; o domínio ativo é {scoped.domain}"
+        elif (actor.kind != "usuario" or actor.role != "arquiteto" or user is None or not user.active
+              or domain not in self.st.catalog().domains or not user.has_domain_role("arquiteto", domain)):
+            reason = f"publicar {aop} pede o papel arquiteto no domínio {domain}"
+        else:
+            return scoped
+        self.st.trail.append(Event("act_refused", actor=scoped.to_obj(), data={"act": "publicar AOP", "aop": aop, "reason": reason}))
+        raise Refused(reason, "dominio")
+
     async def publish_catalog(self, message: str, actor: Actor, *, proposals: list[str] | None = None) -> CatalogPublication:
         reg = self.st.registry
         publisher = Publisher(reg)
@@ -315,6 +329,7 @@ class Studio:
         if res.blueprint is None:
             raise AopkbError("o rascunho não compila:\n" + res.render())
         bp = res.blueprint
+        actor = self.require_aop_publisher(bp.aop, actor)
         reg = self.st.registry
         props = list(proposals or [])
         user, role = actor.user or "", actor.role or ""
@@ -348,6 +363,7 @@ class Studio:
         failed = [c for c in cases if not c.ok]
         if failed:
             raise AopkbError("casos de regressão falharam:\n" + "\n".join(f"- {c.case}: {c.detail}" for c in failed))
+        self.require_aop_publisher(bp.aop, actor)
         commit = existing["commit_ref"] if existing else pub.publish_aop(
             bp, user=user, role=role, proposals=props, summary=f"{bp.name} — versão {bp.version}")
         result = PublishResult(bp, commit, compatible, why, cases)

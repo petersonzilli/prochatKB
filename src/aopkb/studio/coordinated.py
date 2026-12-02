@@ -265,10 +265,14 @@ async def _publish(station: Any, pid: str, actor: Actor, pub: Publisher) -> list
     if current["estado"] != "aprovada" or current["mudancas"] != p["mudancas"]:
         raise AopkbError(f"{pid} mudou durante a validação; confirme o conjunto aprovado e tente novamente")
     studio = Studio(station)
-    done: list[dict[str, Any]] = []
+    approved = []
     for change in changes:
-        who = (change.data["decisao"] or {}).get("por") or {}
-        owner = Actor("usuario", user=who.get("user"), role=who.get("role"))
+        owner = Actor.from_obj((change.data["decisao"] or {}).get("por")) or Actor("usuario")
+        if change.draft is not None:
+            owner = studio.require_aop_publisher(change.data["aop"], owner)
+        approved.append((change, owner))
+    done: list[dict[str, Any]] = []
+    for change, owner in approved:
         if change.kind == "skill":
             cid = change.data["mudanca_id"]
             tag = next((e["data"]["tag"] for e in _cr(station, cid)["historico"] if e["data"].get("tag")), None)

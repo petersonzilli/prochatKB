@@ -114,7 +114,7 @@ def demo(folder: Path, password: str, *, publish: bool = False, secrets_from: St
     seed/demo/usuarios.yaml with the given password, and, on request, every seed AOP published in call order."""
     _fresh(folder)
     users = yaml.safe_load((seed / "demo" / "usuarios.yaml").read_text(encoding="utf-8"))
-    unknown = sorted({r for u in users for r in u["papeis"]} - set(ROLES))
+    unknown = sorted({r.partition("@")[0] for u in users for r in u["papeis"]} - set(ROLES))
     if unknown:
         raise AopkbError(f"papéis desconhecidos em demo/usuarios.yaml: {', '.join(unknown)}")
     st = Station(folder, gateway_transport=gateway_transport)
@@ -129,14 +129,17 @@ def demo(folder: Path, password: str, *, publish: bool = False, secrets_from: St
             out["criado"].append("segredos copiados")
         out["publicadas"] = []
         if publish:
-            architect = next((u["usuario"] for u in users if "arquiteto" in u["papeis"]), None)
-            if architect is None:
-                raise AopkbError("demo/usuarios.yaml não tem um arquiteto para publicar as AOPs")
+            from aopkb.language.parser import read
             from aopkb.studio.studio import Studio
 
             studio = Studio(st)
-            arq = Actor("usuario", user=architect, role="arquiteto")
             for stem in seed_order(st):
+                bp = read(studio.draft_path(stem).read_text(encoding="utf-8"))
+                grant = f"arquiteto@{bp.domain}"
+                architect = next((u["usuario"] for u in users if grant in u["papeis"]), None)
+                if architect is None:
+                    raise AopkbError(f"demo/usuarios.yaml não tem arquiteto para publicar {bp.ref}")
+                arq = Actor("usuario", user=architect, role="arquiteto", domain=bp.domain)
                 res = asyncio.run(studio.publish(stem, arq))
                 out["publicadas"].append(f"{res.blueprint.ref} {res.commit[:10]}")
         st.log("demo " + ", ".join(u["usuario"] for u in out["usuarios"]))

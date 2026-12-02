@@ -339,6 +339,13 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner, monke
     login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
     assert login.exit_code == 0, login.output
 
+    architect = st.users.get("arq")
+    st.users.set_roles("arq", ["arquiteto@transacional"], by="eng")
+    revoked = cli.invoke(app, ["proposta", "publicar", pid])
+    assert revoked.exit_code == 3 and "papel arquiteto no domínio cadastros" in revoked.stderr
+    assert st.registry.git.head() == before and props.get(pid)["estado"] == "aprovada"
+    st.users.set_roles("arq", architect.grants, by="eng")
+
     class Interrupted(Exception):
         pass
 

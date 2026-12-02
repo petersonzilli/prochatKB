@@ -7,7 +7,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 - The command is `aopkb`. Commands and options are Portuguese without accents.
 - Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `estacao nova`, `estacao demo` (without `--copiar-segredos`), `entrar`, `sair`, `estacao restaurar` and `usuario recuperar`.
 - `--papel` chooses the active role from the user's grants. With a single eligible role it is optional. A role the user lacks is refused with exit `3`.
-- From phase 2, `--dominio` chooses the active domain. In `aop rascunhar`, the same option also names the domain that will own the draft. For domain-scoped commands, the CLI checks that the role is granted in that domain and records the domain and role in the trail.
+- In `aop publicar`, `--dominio` chooses the active domain and defaults to the draft's owner. Publication checks the user's grant in that domain. In `aop rascunhar`, `--dominio` names the domain that will own the draft. Domain checks for other acts follow the [roadmap](../roadmap.md#phase-2--domains).
 - Passwords are read without echo or from the `AOPKB_*` variables; no password ever appears in output.
 - `--json` switches to JSON output for automation.
 - Values in `--entrada campo=valor` and `--campo nome=valor` are parsed by the field's type; `campo=@arquivo` reads a file.
@@ -37,8 +37,8 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb entrar [<usuario>]` | Opens the CLI session; with an initial password, asks for a new one first. |
 | `aopkb sair` / `aopkb quem` / `aopkb senha` | Ends the session / shows user, roles, expiry / changes own password. |
 | `aopkb usuario listar \| ver <u>` | Users and their history (never passwords). |
-| `aopkb usuario criar <u> --com-papel <p> ... [--nome "<nome>"]` | Creates a user with an initial password. `engenharia`. |
-| `aopkb usuario papeis <u> --com-papel <p> ...` | Sets the user's roles. `engenharia`. |
+| `aopkb usuario criar <u> --com-papel <p> ... [--nome "<nome>"]` | Creates a user with an initial password. Use `--com-papel arquiteto@cadastros` to grant architecture in Cadastros. `engenharia`. |
+| `aopkb usuario papeis <u> --com-papel <p> ...` | Replaces the user's grants. Repeat `--com-papel` for each role or architecture domain to keep. `engenharia`. |
 | `aopkb usuario redefinir-senha <u>` / `desativar <u>` / `reativar <u>` | `engenharia`. |
 | `aopkb usuario recuperar <u>` | Without a session, by the owner of the station folder. |
 
@@ -52,7 +52,7 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb aop comparar <rascunho>` | Diff against the version of origin, with a structural summary. |
 | `aopkb aop testar <rascunho> --entrada c=v ...` | Test run in controlled mode. |
 | `aopkb aop testar <rascunho> --caso <run>/<call>` | Test run with a recorded call's inputs, in its mode. |
-| `aopkb aop publicar <rascunho> [--proposta <id> ...] [--abrir-dependentes]` | Publishes; runs regression cases and homologation of compatible callers; links proposals. `arquiteto`. |
+| `aopkb aop publicar <rascunho> [--dominio <d>] [--proposta <id> ...] [--abrir-dependentes]` | Publishes, runs regression cases and homologation of compatible callers, and links proposals. `arquiteto` of the owning domain. |
 | `aopkb aop distinto <codigo> --justificativa "<texto>"` | Declares a copy pair distinct (FNF-3). `arquiteto`. |
 | `aopkb aop listar` / `ver <aop>.v<N> [--blueprint]` | Versions with signature and commit / text or blueprint. |
 | `aopkb aop dependentes <aop>.v<N>` | Callers, direct and transitive, pinned or compatible. |

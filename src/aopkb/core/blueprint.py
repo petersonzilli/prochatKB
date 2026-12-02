@@ -168,6 +168,9 @@ class Blueprint:
     def domain(self) -> str:
         return self.aop.split(".", 1)[0]
 
+    def callable_from(self, domain: str) -> bool:
+        return domain == self.domain or self.shared
+
     @property
     def effective_channels(self) -> list[str]:
         return self.channels or ["processo"]
