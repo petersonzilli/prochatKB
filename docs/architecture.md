@@ -20,7 +20,7 @@ How the system is built: context, processes, modules, dependency rules, ports, s
  └─────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The first build is a **station**: one machine, one installation, all state in one folder. People act through the command line (`aopkb`); in phase 3 also through the local HTML cockpit, which calls the same services. The station reaches the world only through four channels: the **gateway** (APIs and files), the **browser adapter** (sites), the **model adapter** (a command-line agent) and the **skill sandbox** (domain code). The bank's systems are simulated by `simbanco`; Receita Federal's CNPJ site is simulated by `cnpjota`. Both are separate packages and processes, treated as third-party systems.
+A **station** runs on one machine and keeps its state in one folder. People use `aopkb` for procedural operations and for conversations in text or voice. The [roadmap](roadmap.md#phase-3--html-cockpit) covers the local HTML cockpit. The station uses the gateway for APIs and files, the browser adapter for sites, the model adapter for command-line agents, and the skill sandbox for domain code. The simulation runs the bank's systems in `simbanco` and the Receita Federal CNPJ site in `cnpjota`. Each simulator runs as a separate package and process.
 
 Business domains on a station own their AOPs and catalog entries. AOP identifiers name the owning domain, and catalog folders identify the owner of each contract. Domains reuse capabilities through shared AOP versions and catalog contracts. These contracts specify the data exchanged and its provenance, including when the authoritative source is outside the station.
 
@@ -29,7 +29,7 @@ Business domains on a station own their AOPs and catalog entries. AOP identifier
 | Process | Started by | Role |
 |---|---|---|
 | `aopkb <command>` | A person | Runs one act and exits. A command that conducts an execution runs until the execution concludes, waits or fails. There is no resident executor. |
-| `aopkb conversa` | An operator or a test script | Interactive dialogue process for one conversation; conducts the conversation's instances while it is open. |
+| `aopkb conversa` | An operator or a test script | Conducts one conversation while it is open. Input can come from the terminal, a turn file or the Mac voice adapter. |
 | Gateway | The first command that needs it | Local HTTP service (`127.0.0.1`) that runs API and file integrations, checks scope and timeouts, and logs requests. |
 | Chrome | The browser module | The station's Chrome with a dedicated profile and a local debugging port, shared by the gateway and the browser adapter. |
 | Skill sandbox | The skills runner, per invocation | An isolated subprocess, without network or secrets, that runs one skill version with time and memory limits. |
@@ -132,14 +132,15 @@ An automated test reads every module's imports; a violation breaks the suite.
 
 ## 5. Ports
 
-Ports live in `core`. They make each module testable in isolation.
+Runtime ports live in `core`. The compiler declares its own blueprint lookup port. These interfaces let each module be tested in isolation.
 
 | Port | Offers | Implementations |
 |---|---|---|
 | `IntegrationPort` | Runs one action of an integration and returns an observation. | gateway client, browser, model, local functions, knowledge index, skills runner, replay (recorded observations), test fakes |
 | `ActionRecorder` | Lets an adapter record evidence and browser actions during an action. | the executor over `TrailPort` |
 | `TrailPort` | Appends events and evidence, reads an execution's history, takes and releases conduction. | SQLite trail, in-memory trail |
-| `BlueprintSource` | Delivers a revision (blueprint + canonical text) for an identifier and version, including ephemeral `inst/...` revisions. | registry + trail revisions, in-memory source, replay source |
+| Compiler `BlueprintSource` | Looks up called blueprints and resolves compatible versions for compilation. | Registry and Studio candidate source |
+| `RuntimeSource` | Delivers the revision with its blueprint and canonical text by version or revision ID, including ephemeral `inst/...` revisions. | registry + trail revisions, Studio candidate source, in-memory source, replay source |
 | `Clock` | Time and waits. | real clock, test clock |
 | `StepObserver` | Read-only hook before each step (follow mode). | CLI follower, cockpit follower |
 | `GatePolicy` | Decides whether a gate opens before a step. | supervision policy of `harness.process` |

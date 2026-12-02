@@ -1,8 +1,8 @@
 # AOP Platform · Documentation
 
-The design of the Agentic Operational Procedures platform: a system that executes the bank's procedures as typed, versioned, auditable programs, mostly deterministically, uses AI only where needed, discovers and resolves paths its procedures do not know under human authorization, and turns that experience into governed, reusable knowledge.
+The Agentic Operational Procedures platform executes the bank's procedures as typed, versioned, auditable programs. Procedures use deterministic rules and declared model actions. The platform investigates gaps, proposes extensions for human authorization and turns recorded experience into governed, reusable knowledge.
 
-These documents are the basis for a from-scratch implementation. They describe the system as it must be built; they carry no history.
+The [repository start page](../README.md) shows how to install from the checkout and create a fresh station. The specifications describe the platform's contracts. The [roadmap](roadmap.md) records which capabilities have been delivered and the evidence for them.
 
 ## Reading order
 
@@ -31,16 +31,15 @@ These documents are the basis for a from-scratch implementation. They describe t
 
 ## Conventions
 
-- Documentation is in English. AOPs are written in **Structured Portuguese**; catalogs use Portuguese keys; CLI commands are Portuguese. The [glossary](glossary.md) fixes every name.
+- The technical specifications are in English. Operator guides present the Portuguese phrases and commands used in the demonstrations. AOPs are written in **Structured Portuguese**. Catalog keys and CLI commands are in Portuguese. The [glossary](glossary.md) defines the shared terms.
 - Requirements have IDs (`EXE-05`, `CNV-11`); specifications cite them. Acceptance scenarios have IDs per phase (`S1B-02`); the roadmap and the demo script cite them.
 - A phase tag (`[1a]` … `[4]`) says from which phase a requirement or a feature is mandatory.
-- `[1d]` marks the planned [conversational evolution](roadmap.md#phase-1d--conversational-evolution). Its scenario catalog supports selection of the first delivery.
-- Each document has one role. A fact lives in one document; others link to it.
-- The formal basis is the FAOP paper (arXiv 2610.22061v2), kept locally in `old/docs/referencias/`.
+- Phase tags include `[1d]` for [conversational evolution](roadmap.md#phase-1d--conversational-evolution), which covers compound turns, progress, current terms, scoped retrieval and interruptible presentations in text and voice.
+- Each document owns its part of the contract. The other documents link to it.
 
 ## External references
 
-- Ali M. Shanghooshabad. *FAOPs: Normal Forms and an Algebra for AI Agent Workflows*. arXiv:2610.22061v2. Local copy: `old/docs/referencias/2610.22061v2.pdf`.
+- Ali M. Shanghooshabad. *FAOPs: Normal Forms and an Algebra for AI Agent Workflows*. arXiv:2610.22061v2. [Local copy](references/2610.22061v2.pdf). Formal basis for AOPs.
 - Tom Bocklisch, Thomas Werkmeister, Daksh Varshneya and Alan Nichol. *Task-Oriented Dialogue with In-Context Learning*. [arXiv:2402.12234v1](https://arxiv.org/abs/2402.12234v1). [Local copy](references/2402.12234v1.pdf). Basis for the dialogue command and repair scenarios.
 - Receita Federal. [CNPJ Alfanumérico: official documentation and check-digit calculation](https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-alfanumerico/cnpj-alfa).
 - Receita Federal. [First alphanumeric CNPJ issued, 31 July 2026](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/julho/receita-federal-gera-o-primeiro-cnpj-em-formato-alfanumerico).

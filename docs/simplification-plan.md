@@ -1,6 +1,40 @@
 # Architecture and implementation simplification
 
-Preserve the full functional scope while reducing duplicate decisions and making ownership of each rule clearer. The [roadmap](roadmap.md) remains the source for delivery order, status and acceptance scenarios. The [phase 1d plan](phase-1d-plan.md) covers the remaining delivery validation, including the headset walkthrough for delivery 5.
+Preserve the full functional scope while reducing duplicate decisions and making ownership of each rule clearer. The [roadmap](roadmap.md) records delivery order, status and acceptance evidence. This plan starts the repository-wide review after the acceptance of phase 1d.
+
+## 0. Post-phase 1d review
+
+Review the current system as a whole before making changes. Then implement one slice at a time, with the corresponding tests and documentation. Start with changes that are easy to verify. Address the boundaries that Domains will build on before starting phase 2.
+
+### Reproducible starting point
+
+- The phase 1d code baseline is `fd084d2`. It includes replay of an in-flight attempt (`3e00e17`) and grouped voice codes (`fd084d2`). The [roadmap](roadmap.md) records the live acceptance. The separate agency, learning and demo edits are outside this baseline.
+- The [CLI inventory](../tests/fixtures/cli-contract.json) still matches. It covers 114 leaf commands across AOPKB, Simbanco and CNPJota. Preserve their arguments, defaults, roles, exit codes and text and structured output. Use the inventory for parser coverage and the [behavior contracts](#5-regression-baseline) for handler coverage, including recovery, backups, publication, supervision, adjustment, audit and replay.
+- The [live acceptance](roadmap.md#phase-1d--conversational-evolution) covers headphones and speakers, interruption of the R$ 100 confirmation, one transfer of R$ 200, and conversation replay. Grouped codes also have an automated confirmation test and local microphone checks in pairs and trios, including an explicit leading zero. Use an isolated station for any repeated live check.
+- A clean checkout at `fd084d2` passed 225 tests with `uv run --locked --extra voz pytest -o addopts='' -m 'not large and not live' -q`. The CLI inventory matched there as well. The 14 generated seed and demo copies matched their sources byte for byte in the initial review. A static import scan found no imports between the three applications.
+- The working baseline reports 16 Ruff findings from `uv run ruff check src tests` and 85 mypy errors in 25 files from `uv run mypy src`. Record them as existing diagnostics for this review. Judge each slice by the contracts it affects and any diagnostics it changes.
+
+### Prioritized work
+
+| Order | Finding and proposed change | Risk and acceptance |
+|---|---|---|
+| 1. Baseline and reading path | The [start page](../README.md) presents the current architecture, checkout setup and paths to the guided demos. The [documentation index](README.md) and specs describe the delivered contracts. | Verified in a clean checkout. All three CLI parsers match the inventory and the controlled suite passes from the baseline. |
+| 2. Shared version resolution and execution reads | [Registry](../src/aopkb/registry/index.py#L71) and [Studio's candidate source](../src/aopkb/studio/studio.py#L68) duplicate the traversal that records compatible callees. Share the traversal while each source supplies its own lookups and overrides. In a separate change, reuse the event list already loaded by [the execution view](../src/aopkb/station/reading.py#L23) when building the audit summary. | Low to medium. Compare the full resolution map for pinned and compatible calls, nested calls and candidate overrides. Check successful and failed homologations and the audited state, revisions, evidence, masking and JSON for a live and a restored station. |
+| 3. Repository contents and distribution | The supported setup uses the checkout. The current wheel includes the Swift helper, and initialization reads its seed inputs from the checkout. The [documentation index](README.md) links to the FAOP copy in the current references. Keep the 14 seed and demo copies under [their existing generator](../scripts/sync_seed_copies.py). Verify the archive's consumers before changing its layout. | The checkout smoke test created a fresh station, published 13 AOPs, and passed health checks for both simulators. Any later archive cleanup must preserve active references and verify generated copies byte for byte. Standalone distribution requires its own installation test outside the checkout. |
+| 4. Conversation, voice and presentation | Keep audio capture and playback in the adapters, and make session status available to [the terminal](../src/aopkb/cli/conversa.py) without the terminal reading the playback task directly. [MacVoice](../src/aopkb/harness/conversation/channels.py) currently compacts six numeric digits independently of the [contextual code parser](../src/aopkb/harness/conversation/confirmation_code.py). Consolidate only after characterizing existing numeric transcripts outside confirmation. | Medium. Check chat, turn files, headphones and speakers, ready and listening indicators, discarded sound annotations, mid-speech interruption, receipt integrity, grouped code retries and masking. Include expired or superseded codes, interrupted turns and an uncertain debit that posts once. |
+| 5. Agency, authorization and replay | [Plan display](../src/aopkb/cli/agencia.py#L44), [execution](../src/aopkb/executor/engine.py#L1370) and [replay](../src/aopkb/replay/engine.py#L62) each identify aspects of plan revisions from events. Reuse a read-only interpretation of the effective revision, the latest failed attempt and the authorization opening if comparison confirms the event rules are shared. | High. The operator sees the failure while the last usable revision stays available. Grants are bound to the correct opening and revision. Exercise failed compilation followed by another request, restart during authorization, distinct approvers, admitted and in-flight execution, missing evidence, and replay of an existing trail. |
+| 6. Publication, compiler and operational boundaries | Build on [the completed publication and compiler work](#8-publication-and-compiler-boundaries). Trace a draft through compilation, registry, homologation and recovery from a partial publication. Extract remaining common rules at those points where the tests show identical semantics. Keep the [separate simulator processes](architecture.md#2-processes), replay's offline behavior, and the authorization boundaries for gateways, model access and skills. | High. Compare canonical blueprints and compiler diagnostics, including line locations and signature bounds. Exercise publication ordering, permissions, authorship, partial recovery, idempotency, source eligibility, simulator parity and backup and restoration. Confirm the resulting boundaries can support Domains without changing phase 2 behavior in this review. |
+
+### Documentation as the current design
+
+| Reader's question | Where the answer belongs |
+|---|---|
+| What can I run, and how do I start? | The repository start page and [documentation index](README.md) link to the supported setup, CLI reference and demos. Keep operator instructions in Portuguese and the technical specifications in their established language. |
+| What does the system guarantee and who owns each rule? | [Intent](intent.md), [architecture](architecture.md) and the [module specifications](specs/). Describe current behavior in the present tense. Use the module and port names visible in the code, and distinguish implemented guarantees from future capabilities. Keep the rationale where it explains a current boundary. |
+| How do I see each capability working? | [Scenario catalog](demos/demos.md), [guided demo](demos/roteiro.md) and [voice validation](demos/validacao-entrega-5-voz.md). Give each case a purpose, prerequisites, commands or speech turns, expected result and verification. The voice guide describes the model defaults, device choices and grouped codes as one operating flow. The AutoResearch scenario stays linked to long jobs in phase 4.4. |
+| What is complete, and where is the evidence? | [Roadmap](roadmap.md) for status, remaining work and acceptance evidence. The checkpoints in this plan and Git record the implementation sequence. Once the applicable decisions and evidence are reachable from the current documents, retire the 1d working plan from the reading path. |
+
+Reconcile the [open notes](notes.md) with the actual code, published seed and roadmap before incorporating any decision into a specification. Keep unresolved product choices visible for their planned phase. Where the manual mentions a command or flag the parser does not expose, distinguish the implemented interface from the planned scope and retain existing commands outside the demo.
 
 ## 1. Behavior to preserve
 
@@ -23,7 +57,7 @@ Preserve the full functional scope while reducing duplicate decisions and making
 
 1. Inventory commands, subcommands, flags, defaults and machine-readable outputs from the actual registrations and the specs. Include the simulator CLIs.
 2. Add characterization coverage where a planned refactor touches behavior that existing tests leave uncovered. Give particular attention to user recovery, backup and restoration, local adjustment, compatible-version homologation and coordinated publication.
-3. Re-run the controlled suite before editing implementation. Record the test command, revision and any pre-existing failures for the working baseline. Keep the live headset walkthrough tracked against delivery 5.
+3. Re-run the controlled suite before editing implementation. Record the test command, revision and any pre-existing failures for the working baseline. Use the roadmap to locate the live acceptance checks.
 
 **Acceptance.** The inventory provides a before-and-after check for every CLI entry point. Existing acceptance scenarios and the added coverage establish the [baseline for subsequent slices](#5-regression-baseline).
 
@@ -108,7 +142,7 @@ The application exit codes for `aopkb` match the spec from 0 (success) through 5
 
 - The controlled suite at `61e95d1` passed 166 tests. With this baseline coverage, `uv run pytest` passed all 172 tests in 175.40 seconds, including acceptance replay checks.
 - The new CLI contract test passes Ruff and `uv run mypy --follow-imports=silent tests/test_cli_contract.py`. Full `uv run mypy` reports 99 existing errors in production sources. Ruff reports an existing B017 in S1B-08 for a broad exception assertion.
-- The live headset walkthrough is pending under [phase 1d, delivery 5](roadmap.md#phase-1d--conversational-evolution).
+- The headset walkthrough was open at this checkpoint. The [roadmap](roadmap.md#phase-1d--conversational-evolution) records the acceptance result.
 
 ## 6. Artifacts, shared reads and bank parity
 
@@ -126,7 +160,7 @@ The executor reads each confirmation's opening, invalidation and closure at its 
 
 Interactive text, turn files and voice use one session to resume the conversation, collect progress and attendant responses, and manage output. The channel adapters supply input and playback. Acceptance scenarios exercise interruptions in text and simulated voice, lost delivery on restart, a superseded code, changed and expired quotes, and both harnesses recovering one debit after a lost response by its original key. [Session](../src/aopkb/harness/conversation/session.py) · [Confirmation tests](../tests/acceptance/test_fase_1d_termos.py) · [Presentation tests](../tests/acceptance/test_fase_1d_presentations.py)
 
-In separate temporary stations, the CLI completed a turn-file session, resumed from terminal input and verified the conversation's replay. In `ao_vivo` mode, Codex routed a social turn and the CLI recorded its complete delivery. A separate Simbanco process changed the fee on a procedural Pix. The executor opened a new confirmation, and one simulated debit posted after the fresh act. Both live replays matched. Local macOS synthesis and playback worked with `say` and `afplay`. The delivery 5 headset walkthrough with microphone input is deferred to a later iteration.
+In separate temporary stations, the CLI completed a turn-file session, resumed from terminal input and verified the conversation's replay. In `ao_vivo` mode, Codex routed a social turn and the CLI recorded its complete delivery. A separate Simbanco process changed the fee on a procedural Pix. The executor opened a new confirmation, and one simulated debit posted after the fresh act. Both live replays matched. At this checkpoint local macOS synthesis and playback worked with `say` and `afplay`. The [roadmap](roadmap.md#phase-1d--conversational-evolution) records the complete voice acceptance.
 
 `uv run pytest` passed all 183 tests in 186.08 seconds. The 114-command inventory matched and the project-wide mypy result was 99 errors in 26 source files, as in the preceding stage.
 

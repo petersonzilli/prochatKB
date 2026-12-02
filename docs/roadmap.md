@@ -9,7 +9,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1a | Core CLI | — | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
-| 1d | Conversational evolution | 1c | in progress · deliveries 1 to 4 done |
+| 1d | Conversational evolution | 1c | done · `uv run pytest`, live acceptance and replay for deliveries 1 to 5 · fd084d2 |
 | 2 | Domains | 1d | not started |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
@@ -116,9 +116,11 @@ The [simplification plan](simplification-plan.md) records the order and regressi
 | 2 · Acknowledgement and progress | CNV-17 | S1D-07 to S1D-11 (from SCV-06 and SCV-09) | done: S1D-07 to S1D-11 pass in controlled mode (`uv run pytest`); roteiro §13 passes live with Codex |
 | 3 · Current terms and fresh consent | CNV-18 | S1D-12 to S1D-15 (from SCV-05 and SCV-10) | done: S1D-12 to S1D-15 pass in controlled mode (`uv run pytest`); roteiro §7 to §14 pass live with Codex and replay |
 | 4 · Scoped retrieval in AOPs | CNV-19 | S1D-16 to S1D-19 (from SCV-07 and SCV-10) | done: controlled acceptance and replay (`uv run pytest`); roteiro §15 recognized-charge path passes live with Codex |
-| 5 · Text and voice with interruptible presentation | CNV-16 | S1D-20 to S1D-23 (from SCV-08 and SCV-10) | in progress: controlled acceptance and replay pass. Verified terminal interruption and local playback and transcription. Headset walkthrough pending |
+| 5 · Text and voice with interruptible presentation | CNV-16 | S1D-20 to S1D-23 (from SCV-08 and SCV-10) | done: controlled acceptance and replay (`uv run pytest`); [live voice walkthrough](demos/validacao-entrega-5-voz.md) passes with headphones and with the Mac speakers and echo cancellation · 5633d2f |
 
-How deliveries 3 to 5 are built, the decisions taken for them and how to resume the work: [phase-1d-plan.md](phase-1d-plan.md).
+**Delivery 5 live evidence (2026-12-02).** The headphones walkthrough replayed all 10 linked executions. The final speaker walkthrough interrupted the R$ 100 confirmation at 3.125 s, delivered the R$ 200 confirmation and receipt, and recorded one R$ 200 transfer. The audio stopped in 2 ms after detection. The code was accepted after two repeats, and silence after the receipt produced no turns. `uv run aopkb replay --conversa CV-0001 --verificar` matched all seven linked executions. The replay regression also matches the original speaker conversation with the final router attempt still in progress. The standard suite passed 207 tests.
+
+The [conversational harness specification](specs/conversational-harness.md) describes the delivered contracts. The voice acceptance also covers the replay of an interrupted attempt (`3e00e17`) and local microphone checks for confirmation codes spoken in pairs and triples, including a leading zero (`fd084d2`).
 
 **Delivery 1 · Command pipeline.** A turn becomes a validated, ordered sequence of typed commands; a conversational run is admitted, linked to the agenda and then conducted, recoverably; focus and context entries keep their identity and provenance. The router chooses among the candidate AOPs retrieved for each message and sees the values and labels the customer sees ([conversational-harness.md](specs/conversational-harness.md) §3.1). Text CLI only.
 

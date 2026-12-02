@@ -106,7 +106,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 
 | Command | Does |
 |---|---|
-| `aopkb conversa iniciar --cliente <id> [--canal chat] [--modo ao_vivo\|controlado] [--turnos <arquivo>]` | Opens a conversation as the channel for that customer identity (live by default) and starts the dialogue in the terminal; `--turnos` reads customer turns from a file, one per line, a line `—` waiting for the attendant or for a task in progress. The dialogue runs in one process: a long task runs in the background and its acknowledgment, milestones and result reach the terminal while the customer types (conversational-harness §15.4). |
+| `aopkb conversa iniciar --cliente <id> [--canal chat\|voz] [--modo ao_vivo\|controlado] [--turnos <arquivo>]` | Opens a conversation for the customer. The defaults are `chat` and `ao_vivo`. The Mac voice adapter handles `voz`. With `--turnos`, the dialogue reads one turn per line from a file, with `—` waiting for an attendant or a task in progress. A long task runs in the background and sends its acknowledgment, milestones and result to the active conversation (conversational-harness §15.4). |
 | `aopkb conversa latencias [--json]` | Summarizes stop, first-response and update intervals by channel. |
 | `aopkb conversa continuar <CV> [--turnos <arquivo>]` | Resumes an open conversation in the terminal: delivers what arrived meanwhile (an attendant's answer) and goes on. |
 | `aopkb conversa listar [--com-atendente]` / `ver <CV>` | Conversations; one conversation with turns, acts, instances and context (masked by role). |
