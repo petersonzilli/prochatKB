@@ -1,4 +1,4 @@
-# Validação da Entrega 5 · Interromper uma confirmação por voz
+# Validação por voz · Interromper uma confirmação de Pix
 
 Você vai pedir um Pix simulado de R$ 100, corrigir o valor para R$ 200 enquanto o banco estiver falando e confirmar o pedido corrigido. O objetivo é conferir que **a sua fala no microfone interrompe a reprodução nos fones** e que a trilha registra o que foi ouvido antes da correção.
 
