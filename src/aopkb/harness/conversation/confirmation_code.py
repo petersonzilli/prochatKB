@@ -41,8 +41,19 @@ class CodeInput:
     digits: str | None = None  # None when a code was attempted but cannot be read as six digits.
 
 
+def compact_numeric_transcript(text: str) -> str:
+    """Join six recognized digits in a standalone numeric transcript."""
+    if re.fullmatch(r"[0-9\s.,-]+", text):
+        digits = re.sub(r"\D", "", text)
+        if len(digits) == 6:
+            return digits
+    return text
+
+
 def code_input(text: str, *, spoken: bool = False) -> CodeInput | None:
     """Return None for unrelated speech. An unreadable code still stays out of general routing."""
+    if spoken:
+        text = compact_numeric_transcript(text)
     if re.fullmatch(r"\s*\d{6}\s*", text):
         return CodeInput(text.strip())
     if not spoken:

@@ -39,7 +39,7 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
     from aopkb.harness.conversation.channels import MacVoice, TextChannel
     from aopkb.harness.conversation.confirmation_code import code_input
     from aopkb.harness.conversation.presentation import ChannelInput
-    from aopkb.harness.conversation.session import ConversationSession, file_inputs
+    from aopkb.harness.conversation.session import ConversationSession, VoiceStatus, file_inputs
 
     current = conv.state(cv)
     channel_name = current.channel
@@ -57,37 +57,24 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
     else:
         channel = TextChannel(float(pace) if turnos is None else 0.0, lambda text: typer.echo(text, nl=False))
 
-    mic_ready = False
-    ready_message = "Microfone ativo · Pode falar."
-
     def code_pending() -> bool:
         return conv.pending(conv.state(cv)).kind == "codigo"
 
-    def voice_status(message: str) -> None:
-        typer.secho(f"Voz · {message}", fg=typer.colors.BRIGHT_CYAN, bold=True, err=True)
+    def voice_status(status: VoiceStatus) -> None:
+        messages = {
+            "ready": "Microfone ativo · Pode falar.",
+            "listening": "Ouvindo…",
+            "transcribing": "Transcrevendo…",
+            "understanding": "Entendendo seu pedido…",
+            "unrecognized": "Nenhuma fala reconhecida.",
+            "responding": "Banco respondendo…",
+        }
+        typer.secho(f"Voz · {messages[status]}", fg=typer.colors.BRIGHT_CYAN, bold=True, err=True)
 
-    def output_status(active: bool) -> None:
-        if active:
-            voice_status("Banco respondendo…")
-        elif mic_ready:
-            voice_status(ready_message)
-
-    session = ConversationSession(conv, cv, channel.play, on_output=output_status if live_voice else None)
+    session = ConversationSession(conv, cv, channel.play, on_status=voice_status if live_voice else None)
 
     async def turns(source: AsyncIterator[ChannelInput]) -> AsyncIterator[ChannelInput]:
-        nonlocal mic_ready
         async for item in source:
-            if live_voice:
-                if item.kind == "ready":
-                    mic_ready = True
-                    if session.stream.pending is None or session.stream.pending.done():
-                        voice_status(ready_message)
-                    continue
-                if item.kind == "transcribing":
-                    voice_status("Transcrevendo…")
-                    continue
-                if item.kind == "onset":
-                    voice_status("Ouvindo…")
             if item.kind == "final":
                 if scripted:
                     text = item.text
@@ -98,11 +85,7 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
                         conv.end(cv, c.actor)
                         typer.echo(f"{cv} encerrada")
                     return
-                elif live_voice:
-                    voice_status("Entendendo seu pedido…" if item.text else "Nenhuma fala reconhecida.")
             yield item
-            if live_voice and item.kind == "final" and session.stream.pending is None:
-                voice_status(ready_message)
 
     if not scripted:
         typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"

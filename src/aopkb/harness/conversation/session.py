@@ -7,9 +7,12 @@ import time
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import suppress
 from pathlib import Path
+from typing import Literal
 
 from .engine import ConversationalHarness
 from .presentation import ChannelInput, Player, PresentationStream
+
+VoiceStatus = Literal["ready", "listening", "transcribing", "understanding", "unrecognized", "responding"]
 
 
 async def file_inputs(path: Path) -> AsyncGenerator[ChannelInput]:
@@ -25,9 +28,16 @@ async def file_inputs(path: Path) -> AsyncGenerator[ChannelInput]:
 
 class ConversationSession:
     def __init__(self, harness: ConversationalHarness, cv: str, play: Player, *,
-                 on_output: Callable[[bool], None] | None = None) -> None:
+                 on_status: Callable[[VoiceStatus], None] | None = None) -> None:
         self.harness, self.cv = harness, cv
-        self.stream = PresentationStream(harness, cv, play, channel=harness.state(cv).channel, on_output=on_output)
+        self.on_status = on_status
+        self.mic_ready = False
+        self.stream = PresentationStream(harness, cv, play, channel=harness.state(cv).channel,
+                                         on_output=self.output_status if on_status else None)
+
+    def output_status(self, active: bool) -> None:
+        if self.on_status is not None and (active or self.mic_ready):
+            self.on_status("responding" if active else "ready")
 
     async def refresh(self) -> bool:
         """Render progress or a new attendant response if there is work to collect."""
@@ -67,12 +77,26 @@ class ConversationSession:
         watcher = None if scripted else asyncio.create_task(self.updates())
         try:
             async for value in inputs:
+                if value.kind == "ready":
+                    self.mic_ready = True
+                    if self.stream.pending is None or self.stream.pending.done():
+                        self.output_status(False)
+                    continue
                 if value.kind == "wait":
                     await self.settle()
                     continue
                 if scripted and value.kind == "onset":
                     await self.flush()
+                if self.on_status is not None:
+                    if value.kind == "onset":
+                        self.on_status("listening")
+                    elif value.kind == "transcribing":
+                        self.on_status("transcribing")
+                    elif value.kind == "final":
+                        self.on_status("understanding" if value.text else "unrecognized")
                 await self.stream.input(value)
+                if value.kind == "final" and self.stream.pending is None:
+                    self.output_status(False)
             if scripted:
                 await self.settle()
         finally:

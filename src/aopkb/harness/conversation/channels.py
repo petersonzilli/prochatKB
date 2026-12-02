@@ -17,6 +17,7 @@ from pathlib import Path
 
 from aopkb.core.errors import AopkbError
 
+from .confirmation_code import compact_numeric_transcript
 from .macos_audio import FRAME_BYTES, MacAec
 from .presentation import ChannelInput, Position
 
@@ -179,7 +180,7 @@ class MacVoice:
         recent: deque[bool] = deque(maxlen=5)
         utterance = bytearray()
         quiet = 0
-        end_silence = 25
+        in_code = False
         ready = False
         while True:
             chunk = await read_frame()
@@ -211,11 +212,11 @@ class MacVoice:
                 utterance.extend(b"".join(before))
                 before.clear()
                 recent.clear()
-                end_silence = 60 if code_pending is not None and code_pending() else 25
+                in_code = code_pending is not None and code_pending()
                 yield ChannelInput("onset")
             utterance.extend(chunk)
             quiet = 0 if voiced else quiet + 1
-            if quiet >= end_silence or len(utterance) >= FRAME_BYTES * 1500:
+            if quiet >= (60 if in_code else 25) or len(utterance) >= FRAME_BYTES * 1500:
                 yield ChannelInput("transcribing")
                 text = await self.transcribe(bytes(utterance))
                 utterance.clear()
@@ -225,5 +226,4 @@ class MacVoice:
                 if not any(char.isalnum() for char in text):
                     yield ChannelInput("final")
                     continue
-                digits = re.sub(r"\D", "", text)
-                yield ChannelInput("final", digits if re.fullmatch(r"[0-9\s.,-]+", text) and len(digits) == 6 else text)
+                yield ChannelInput("final", text if in_code else compact_numeric_transcript(text))

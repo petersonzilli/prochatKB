@@ -232,6 +232,8 @@ While a voice confirmation waits for the code, the adapter allows longer pauses 
 
 The text and voice transports use the same presentation receipts and interruption handling. An interim utterance can stop output. Only recognized speech from a final transcript enters the turn pipeline. The local voice adapter removes sound annotations from the transcript. If sound detection stops a pending prompt and the capture contains only non-speech, the channel presents the pending question again using the current state. An unfinished presentation recovered on restart has an unknown boundary and material terms are presented again.
 
+The voice session reports when the microphone is ready, when it detects a sound, when it transcribes it, and when it interprets a turn or prepares a reply. It reports an unrecognized capture locally. The terminal renders these states, and recording a conversational turn still requires a recognized final transcript.
+
 ### 15.6 Informational requests and acceptance
 
 A request for general information can start the approved-answer AOP as a lateral task and restore the previous focus afterward. An investigation may also declare retrieval inside its own AOP, so the retrieved evidence helps determine the next step or question. See the [knowledge adapter](integrations.md#7-knowledge-adapter) and [sources catalog](catalogs.md#8-knowledge-sources-fontesyaml). Treat account records and operation-specific quotes as typed business integrations. Use approved answers or the evidence and review workflow in §8 for informational questions.

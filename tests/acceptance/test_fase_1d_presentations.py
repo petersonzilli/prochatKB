@@ -98,7 +98,8 @@ def test_only_a_code_can_span_a_long_pause_between_spoken_groups(monkeypatch: py
         monkeypatch.setattr(voice, "transcribe", transcribe)
         events = voice._recognize(read_frame, code_pending=lambda: pending)
         try:
-            assert [(await anext(events)).kind for _ in range(4)] == ["ready", "onset", "transcribing", "final"]
+            assert [(await anext(events)).kind for _ in range(3)] == ["ready", "onset", "transcribing"]
+            assert await anext(events) == ChannelInput("final", "12 34 56" if pending else "123456")
         finally:
             await events.aclose()
 
