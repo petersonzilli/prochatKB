@@ -157,7 +157,7 @@ Replay reapplies an execution's logic over what was recorded (AUD-04).
 2. Local functions, conditions, choices, derivations and classifications are **recomputed**.
 3. At each step, replay compares written fields, partial marks, branching, classification and outcome against the record. It also compares each call's outcome and the run's final state and outcome.
 4. A replayed call matches the recorded call in the same place: same parent, step, iteration and item position.
-5. A run still waiting can be replayed: replay stops at the same point and shows the open step as `em_aberto`.
+5. An open run can be replayed. Replay stops a step at its recorded wait or at the exact integration attempt that started and was still in progress. It shows the step as `em_aberto` and compares the original and replayed run states.
 
 `replay` never imports adapters, the gateway or agency.
 
@@ -167,7 +167,7 @@ Per step: AOP, version and effective revision; the Structured Portuguese line wi
 
 ### 9.3 Divergence
 
-A divergence means the recomputed logic does not reproduce the record: replay shows the step and the difference and continues with the recorded value. Causes: a local function changed without a version bump, or a function that is not pure. A step computed by a different function version is `outra_versao`, listed apart. A recorded step replay did not redo, a step replay concluded that the trail lacks, an attempt without a recorded observation and a human act that could not be reapplied are divergences.
+A divergence means the recomputed logic does not reproduce the record: replay shows the step and the difference and continues with the recorded value. Causes: a local function changed without a version bump, or a function that is not pure. A step computed by a different function version is `outra_versao`, listed apart. A recorded step replay did not redo, a step replay concluded that the trail lacks, a missing observation for an attempt that should have finished and a human act that could not be reapplied are divergences.
 
 ### 9.4 Counterfactual replay
 

@@ -171,7 +171,7 @@ class RunReport:
 
 
 class Decider:
-    """Time-dependent decisions. Live: the clock. Replay overrides with recorded decisions."""
+    """Decisions based on time and execution history."""
 
     def __init__(self, now: Callable[[], datetime]) -> None:
         self.now = now
@@ -194,6 +194,10 @@ class Decider:
         return 1
 
     def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
+        return False
+
+    def attempt_in_progress(self, journal: Journal, attempt: Event) -> bool:
+        """Whether replay has reached an attempt that was still in progress in the record."""
         return False
 
     def abandonment(self, ex: Any, addr: tuple[Any, ...]) -> Event | None:
@@ -908,6 +912,8 @@ class Executor:
             # lost attempt: started without result
             if cycle["lost"] is not None:
                 lost = cycle["lost"]
+                if self.decider.attempt_in_progress(self.journal, lost):
+                    return Wait("em_andamento")
                 self.step_event("attempt_finished", frame, step, iteration,
                                 {"attempt": lost.data["attempt"], "integration": spec.name, "model": model,
                                  "observation": {"result": "falha", "reason": "tentativa_perdida",
@@ -962,6 +968,8 @@ class Executor:
                                         {"attempt": n, "integration": spec.name, "resource": spec.recurso,
                                          "inputs": inputs, "timeout": timeout, "key": key,
                                          "resume_point": cycle["resume_point"], "guardrails": [g["name"] for g in guardrails]})
+                if self.decider.attempt_in_progress(self.journal, start):
+                    return Wait("em_andamento")
                 req = ActionRequest(integration=spec, inputs=inputs, timeout=timeout, idempotency_key=key,
                                     data_mode=self.run.get("data_mode", "controlado"), actor=self.run_actor(),
                                     run_id=self.run_id, call_id=frame.call_id, step_id=step.id,
@@ -971,7 +979,6 @@ class Executor:
                                     resume_point=cycle["resume_point"], agentic=agentic or {},
                                     channel=self.run.get("channel", "processo"), scope=sorted(frame.scope))
                 obs = await self.invoke_port(spec, req)
-            del start
             verdict = self.judge(frame, step, spec, obs, inputs, guardrails, output_type)
             data = {"attempt": n, "integration": spec.name, "model": model, "observation": obs.to_obj(), "verdict": verdict}
             ev = self.step_event("attempt_finished", frame, step, iteration, data, evidence=obs.evidence)

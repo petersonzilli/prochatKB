@@ -15,7 +15,7 @@ from aopkb.core.contracts import Contracts
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest, Functions, Observation, Revision, StepObserver
 from aopkb.core.presentations import RECEIPT_EVENTS
-from aopkb.executor.engine import Decider, Executor
+from aopkb.executor.engine import Decider, Executor, Journal
 from aopkb.trail.store import Trail
 
 OPENINGS = ("interrupt_opened", history.CONFIRMATION_REQUEST, "step_paused", "assistance_requested", "gate_opened",
@@ -228,9 +228,36 @@ class ReplayDecider(Decider):
         self.stopped = next((e for e in reversed(original) if e.type == "run_abandoned" and e.data.get("ponto_seguro")), None)
         self.started = {(e.call_id, e.step_id, e.iteration) for e in original if e.type == "step_started"}
         self.released = False
+        self.in_progress: dict[tuple[str | None, str | None, str], tuple[Event, int]] = {}
+        self.reached_attempts: set[tuple[str | None, str | None, str]] = set()
+        if history.run_state(original) in ("em_andamento", "aguardando"):
+            finished_calls = {e.call_id for e in original if e.type == "call_finished"}
+            starts: dict[tuple[str | None, str | None, str], int] = defaultdict(int)
+            for event in original:
+                if event.call_id in finished_calls:
+                    continue
+                if event.type == "attempt_started":
+                    starts[event.address] += 1
+                    self.in_progress[event.address] = (event, starts[event.address])
+                elif event.type in ("attempt_finished", "step_finished", "step_paused", "retry_requested",
+                                    "assistance_requested", "failure_classified"):
+                    self.in_progress.pop(event.address, None)
 
     def gate_recorded(self, addr: tuple[Any, ...]) -> bool:
         return tuple(addr) in self.gates
+
+    def attempt_in_progress(self, journal: Journal, attempt: Event) -> bool:
+        frontier = self.in_progress.get(attempt.address)
+        if frontier is None:
+            return False
+        recorded, occurrence = frontier
+        if occurrence != len(journal.at(attempt.address, "attempt_started")):
+            return False
+        fields = ("attempt", "integration", "inputs", "key")
+        if any(attempt.data.get(field) != recorded.data.get(field) for field in fields):
+            return False
+        self.reached_attempts.add(attempt.address)
+        return True
 
     def abandonment(self, ex: Any, addr: tuple[Any, ...]) -> Event | None:
         if self.stopped is None or tuple(addr) in self.started:
@@ -264,10 +291,11 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
     contracts = Contracts.from_obj(jsonutil.loads(original.read_evidence(started.data["contracts"]).decode()))
     rtrail = ReplayTrail(original, run_id)
     port = RecordedPort(events)
+    decider = ReplayDecider(events)
     source = _Source(original)
     ex = Executor(trail=rtrail, source=source, contracts=contracts, ports={v: port for v in
                   ("gateway", "skill", "navegador", "modelo", "local", "conhecimento")}, functions=functions,
-                  decider=ReplayDecider(events), observer=observer, poll_interval=0, agency=ReplayAgency(events))
+                  decider=decider, observer=observer, poll_interval=0, agency=ReplayAgency(events))
     root = next(e for e in events if e.type == "call_started" and not e.data.get("parent_call"))
     input_meta = {k: v["m"] for k, v in root.data["inputs"].items()}
     admitted_only = history.run_state(events) == "admitida"   # never conducted: replay admits and stops
@@ -282,6 +310,10 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
         result.error = f"{type(exc).__name__}: {exc}"
     replayed = rtrail.events(run_id)
     compare(events, replayed, result)
+    for address, (attempt, _) in decider.in_progress.items():
+        if address not in decider.reached_attempts:
+            result.steps.append(StepCompare(attempt.call_id or "", attempt.step_id or "", attempt.iteration,
+                                            attempt.line, "diverge", "replay não alcançou a tentativa em aberto"))
     if port.missing:
         for key in port.missing:
             _, call, step, it = (key.split(":") + ["", "", "", ""])[:4]

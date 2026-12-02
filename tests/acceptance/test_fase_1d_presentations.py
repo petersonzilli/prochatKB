@@ -268,6 +268,80 @@ def test_nonspeech_interrupt_does_not_create_a_turn_and_restores_the_confirmatio
     assert run(verify_conversation(st.trail, cv, st.functions)).matches
 
 
+@pytest.mark.parametrize("after_retry", [False, True])
+def test_replay_stops_at_the_in_flight_attempt_of_an_interrupted_voice_turn(
+    st: Any, monkeypatch: pytest.MonkeyPatch, after_retry: bool,
+) -> None:
+    from aopkb.core.ports import Observation
+    from aopkb.executor.engine import Executor
+    from aopkb.harness.conversation.session import ConversationSession
+    from aopkb.replay.engine import replay
+
+    conv, cv = setup(st, "voz")
+
+    async def scenario() -> None:
+        await conv.turn(cv, REQUEST)
+        completed_router = next(row["run_id"] for row in st.trail.conversation_runs(cv)
+                                if row["aop"] == "atendimento.roteamento/rotear")
+        original_events = st.trail.events
+        with monkeypatch.context() as patch:
+            def without_observation(run_id: str, after: int = 0) -> list[Any]:
+                events = original_events(run_id, after)
+                return [e for e in events if e.type != "attempt_finished"] if run_id == completed_router else events
+
+            patch.setattr(st.trail, "events", without_observation)
+            damaged = await replay(st.trail, completed_router, st.functions)
+            assert not damaged.matches
+            assert any("sem observação gravada" in step.detail for step in damaged.steps)
+
+        pending = asyncio.Event()
+        original_invoke = Executor.invoke_port
+        failed_once = False
+
+        async def invoke(executor: Executor, spec: Any, request: Any) -> Observation:
+            nonlocal failed_once
+            if executor.decider.replaying():
+                return await original_invoke(executor, spec, request)
+            assert spec.name == "agente.interpretar"
+            if after_retry and not failed_once:
+                failed_once = True
+                return Observation("falha", reason="indisponibilidade temporária", error_kind="falha")
+            pending.set()
+            await asyncio.Future()
+            raise AssertionError("a sessão deveria ser interrompida")
+
+        async def inputs() -> AsyncIterator[ChannelInput]:
+            yield ChannelInput("onset")
+            yield ChannelInput("final", "Como está o meu pedido?")
+
+        async def play(text: str, mark: Callable[[Position], None]) -> None:
+            mark(1.0)
+
+        monkeypatch.setattr(Executor, "invoke_port", invoke)
+        session = ConversationSession(conv, cv, play)
+        task = asyncio.create_task(session.run(inputs()))
+        try:
+            await asyncio.wait_for(pending.wait(), timeout=5)
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+        check = await verify_conversation(st.trail, cv, st.functions)
+        interrupted = next(row["run_id"] for row in st.trail.conversation_runs(cv)
+                           if row["aop"] == "atendimento.roteamento/rotear" and row["run_id"] != completed_router)
+        events = st.trail.events(interrupted)
+        assert events[-1].type == "attempt_started"
+        assert events[-1].data["attempt"] == (2 if after_retry else 1)
+        assert check.runs[completed_router].matches
+        unfinished = check.runs[interrupted]
+        assert check.matches, unfinished.steps
+        assert (unfinished.state_recorded, unfinished.state_replayed) == ("em_andamento", "em_andamento")
+        assert unfinished.counts() == {"em_aberto": 1}
+
+    run(scenario())
+
+
 def test_s1d_23_unknown_delivery_after_restart_requires_a_complete_presentation(st: Any) -> None:
     conv, cv = setup(st, "chat")
 
