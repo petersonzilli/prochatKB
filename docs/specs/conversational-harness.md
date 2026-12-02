@@ -24,6 +24,11 @@ For each customer turn:
 
 1. **Record** the turn (§11).
 2. **Route.** Run the router AOP `atendimento.roteamento/rotear` with the message; the pending item as the customer sees it (its kind, the question, its fields and their types, the options with their numbers, labels and values, what a confirmation shows); the **candidate AOPs** retrieved for the message (§3.1); the context (each entry with its identifier, field, type, value, origin and validity); and the agenda (each task with its execution, AOP, inputs, focus and what it waits for). The router is the harness's own instance: no channel starts it. Its Interpret node returns a typed `Roteamento`: the social message that came with the turn (`saudacao`, `agradecimento`, `despedida`) and one to four commands in the customer's order (§15.1), each with its dialogue act, the chosen AOP (or the candidates, when several fit) and the values, each a `ValorExtraido` naming its field and carrying the customer's text, a number, an option number, a reference to a context entry or a derivation. The harness validates every command before applying any (§15.1). Each candidate AOP comes with its name, description and inputs with their types, so the router chooses by what the procedure does and values name the right input; an enumerated field of a pending question comes as numbered options with the labels the customer sees, so an option said in other words ("agenda tudo") is an answer to what is pending and not a new intent.
+
+   When a turn only names one account from the last delivered question, the harness can produce a local `resposta_pendente`. It records the displayed label and `origem: escolha_local` in `dialogue_routed`, validates the command, and checks the choice against the current accounts before submitting the answer. The router handles ambiguous and compound turns.
+
+   A literal “Confirmo” or “Confirmo o Pix” can produce a local `confirmacao` for a Pix transfer with a complete delivery receipt and a pending code requirement. The routed command records the execution, confirmation opening, and receipt. The harness validates the current terms and the receipt before requesting the code. The transfer still requires the code to be verified.
+
 3. **Act** on the dialogue act:
 
 | Act | Harness behavior |
@@ -223,7 +228,7 @@ For “Yes, but what is the fee?” during a Pix confirmation, keep the operatio
 
 The router emits `termos` for this question. The text harness checks the quote through the executor and answers from `termos.<aop>` in the channel policy. An outstanding challenge is dropped when asked about the terms or when its opening is superseded. The bank verifies the code against the challenge issued for that opening, and the trail links a successful check to the confirmation act it authorized.
 
-The text and voice transports use the same presentation receipts and interruption handling. An interim utterance can stop output. Only a final transcript enters the turn pipeline. An unfinished presentation recovered on restart has an unknown boundary and material terms are presented again.
+The text and voice transports use the same presentation receipts and interruption handling. An interim utterance can stop output. Only recognized speech from a final transcript enters the turn pipeline. The local voice adapter removes sound annotations from the transcript. If sound detection stops a pending prompt and the capture contains only non-speech, the channel presents the pending question again using the current state. An unfinished presentation recovered on restart has an unknown boundary and material terms are presented again.
 
 ### 15.6 Informational requests and acceptance
 

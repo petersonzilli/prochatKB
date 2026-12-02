@@ -1,6 +1,6 @@
 """Conversational harness (spec conversational-harness.md): the same published AOPs in a dialogue.
 
-Each customer turn is recorded, routed by the router AOP, acted on (answer, new intent, correction,
+Each customer turn is recorded, routed, acted on (answer, new intent, correction,
 cancellation, confirmation, information, small talk) and rendered under the channel's policies. Instances
 run through the process harness with deferred inputs; the conversation keeps its own events: turns,
 routing, focus, context entries, derivations, goal recovery, handoff and renderings."""
@@ -20,7 +20,7 @@ from aopkb.core.durations import to_seconds
 from aopkb.core.errors import AopkbError, ContractError, Refused
 from aopkb.core.events import Actor, Event
 from aopkb.core.ports import ActionRequest
-from aopkb.core.presentations import PRESENTATION_ENDS, confirmation_delivery, presentation_id
+from aopkb.core.presentations import PRESENTATION_ENDS, confirmation_delivery, presentation_id, presentations
 from aopkb.core.types import validate
 from aopkb.harness.process import ProcessHarness
 from aopkb.knowledge.answers import Answers
@@ -58,6 +58,21 @@ ROUTER_CANDIDATES = 5   # AOPs retrieved for the router per message (§3.1)
 
 def _plain(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+
+
+def _account_label(text: str, labels: list[str]) -> str | None:
+    """Resolve a literal account choice against the labels the channel displayed."""
+    said = " ".join(_plain(text.strip().removesuffix(".")).split())
+    match = re.fullmatch(r"(?:da |a )?(conta [a-z]+(?: final [0-9]{4})?)", said)
+    if match is None:
+        return None
+    name = match[1]
+    found = []
+    for label_text in labels:
+        full = _plain(label_text)
+        if name in (full, re.sub(r" final [0-9]{4}$", "", full)):
+            found.append(label_text)
+    return found[0] if len(found) == 1 else None
 
 
 def _when(text: str) -> str | None:
@@ -299,10 +314,22 @@ class ConversationalHarness:
         return out
 
     async def commands_of_turn(self, cv: str, cs: ConvState, text: str, pend: Pend, pol: Policies) -> list[Say]:
-        """Interpret, validate, record, conduct (§15.1): the router proposes an ordered command sequence; the
-        harness validates all of it before applying any command, records it, and applies each in order."""
-        router_run, view, rot = await self.route(cv, cs, text, pend)
+        """Interpret, validate and record the whole command sequence before applying it (§15.1)."""
+        rot: dict[str, Any] | None
+        source = None
+        if (account := self.offered_account(cv, text, pend)) is not None:
+            router_run, view = None, self.router_view(cs, pend)
+            rot = {"comandos": [{"ato": "resposta_pendente", "valores": [account]}]}
+            source = "escolha_local"
+        elif (confirmation := self.delivered_pix_confirmation(text, pend)) is not None:
+            router_run, view = None, self.router_view(cs, pend)
+            rot = {"comandos": [{"ato": "confirmacao", "confirmacao_local": confirmation}]}
+            source = "confirmacao_local"
+        else:
+            router_run, view, rot = await self.route(cv, cs, text, pend)
         base = {"turno": cs.turns, "execucao": router_run, "pendencia": view}
+        if source:
+            base["origem"] = source
         if pend.kind == "escolha":   # the customer described the option instead of naming its number or position
             base["escolha_descrita"] = not POSITION.search(_plain(text))
         if rot is None:
@@ -361,10 +388,10 @@ class ConversationalHarness:
         dropped = [id(c) for c, _ in ignored]
         return [c for c in commands if id(c) not in dropped], ignored, None
 
-    async def pump(self, cv: str) -> list[str]:
+    async def pump(self, cv: str, *, quiet_wait: bool = True) -> list[str]:
         """Picks up acts recorded elsewhere (an attendant's answer) and renders what changed."""
         async with self.lock(cv):
-            return self.speak(cv, await self.advance(cv, quiet_wait=True))
+            return self.speak(cv, await self.advance(cv, quiet_wait=quiet_wait))
 
     # -- long tasks in the background (§15.4) ----------------------------------------------------------
     def progress_cfg(self, cs: ConvState, run: str) -> dict[str, Any] | None:
@@ -620,6 +647,36 @@ class ConversationalHarness:
         bp = self.st.registry.get(aop, self.st.registry.latest(aop))
         return {i: str(vocab.fields[i].tipo) for i in (bp.inputs if bp else []) if i in vocab.fields and i != "cliente_id"}
 
+    def offered_account(self, cv: str, text: str, pend: Pend) -> dict[str, Any] | None:
+        """Return a literal choice tied to the last delivered question and the current wait."""
+        if pend.kind not in ("entradas", "escolha", "pergunta"):
+            return None
+        events = self.events(cv)
+        rendered = next((e for e in reversed(events) if e.type == "turn_rendered"), None)
+        if rendered is None:
+            return None
+        offer = rendered.data.get("contas_oferecidas") or {}
+        if offer.get("pendencia") != [*pend.key, pend.iteration] or offer.get("campo") not in pend.fields:
+            return None
+        chosen = _account_label(text, offer.get("rotulos") or [])
+        if chosen is None:
+            return None
+        if rendered.data.get("apresentar") and presentation_id(rendered) not in presentations(events).delivered:
+            return None
+        return {"campo": offer["campo"], "texto": text, "rotulo_exibido": chosen}
+
+    def delivered_pix_confirmation(self, text: str, pend: Pend) -> dict[str, Any] | None:
+        """Bind a literal acceptance to a delivered Pix confirmation requiring a code."""
+        if pend.kind != "confirmacao" or pend.aop != "pagamentos.pix/enviar_pix" or not pend.data.get("authenticate"):
+            return None
+        said = " ".join(text.strip().removesuffix(".").casefold().split())
+        if said not in {"confirmo", "confirmo o pix", 'confirmo o "pix"', "confirmo o “pix”"}:
+            return None
+        receipt = self.presentation_receipt(pend)
+        if not receipt:
+            return None
+        return {"execucao": pend.run, "aberto": pend.data.get("aberto"), "apresentacao": receipt}
+
     async def route(self, cv: str, cs: ConvState, text: str, pend: Pend) -> tuple[str | None, dict[str, Any], dict[str, Any] | None]:
         vocab = self.st.catalog().vocab
         entries = []
@@ -688,7 +745,7 @@ class ConversationalHarness:
                     return await self.correct(cv, cs, rot, pol)
                 return await self.answer(cv, cs, rot, pend, pol, correcting=ato == "correcao")
             if ato in ("confirmacao", "recusa"):
-                return await self.confirm(cv, cs, pend, ato == "recusa", pol)
+                return await self.confirm(cv, cs, pend, ato == "recusa", pol, expected=rot.get("confirmacao_local"))
             if ato == "termos":
                 return await self.terms(cv, cs, pend, pol)
             if ato == "informacao":
@@ -1150,7 +1207,15 @@ class ConversationalHarness:
                     self.emit(cv, "input_values_held", {"execucao": pend.run, "chamada": "*", "passo": "*", "valores": early})
                     cs.held[(pend.run or "", "*", "*")] = early
                 continue
-            value = await self.value(cv, cs, v, await self.candidates_async(cs, pend, f), self.show(pol, f))
+            cands, show = await self.candidates_async(cs, pend, f), self.show(pol, f)
+            shown = v.get("rotulo_exibido")
+            if shown is None:
+                value = await self.value(cv, cs, v, cands, show)
+            else:
+                labels = [label(c, show) for c in cands]
+                if _account_label(v["texto"], labels) != shown:
+                    raise ValueProblem("as opções de conta mudaram; escolha novamente")
+                value = cands[labels.index(shown)]
             try:
                 held[f] = validate(value, vocab.field_type(f), vocab, f)
             except ContractError as exc:
@@ -1177,7 +1242,8 @@ class ConversationalHarness:
             self.emit(cv, "focus_changed", {"acao": "enfileirada", "aop": c["aop"], "entradas": c["entradas"], "motivo": "opcao"})
         return await self.start_instance(cv, cs, first["aop"], dict(first["entradas"]), "opcao")
 
-    async def confirm(self, cv: str, cs: ConvState, pend: Pend, refuse: bool, pol: Policies) -> list[Say]:
+    async def confirm(self, cv: str, cs: ConvState, pend: Pend, refuse: bool, pol: Policies, *,
+                      expected: dict[str, Any] | None = None) -> list[Say]:
         if pend.kind not in ("confirmacao", "codigo"):
             return [Say(self.text(pol, "conversa_social", "nada_a_confirmar"))]
         who = self.customer(cs)
@@ -1188,6 +1254,11 @@ class ConversationalHarness:
         if not await self.confirmation_current(cv, pend):
             return []
         presentation = self.presentation_receipt(pend)
+        if expected is not None and expected != {
+            "execucao": pend.run, "aberto": pend.data.get("aberto"), "apresentacao": presentation,
+        }:
+            self.emit(cv, "confirmation_ignored", {"motivo": "apresentação substituída"})
+            return []
         if self.presentations_managed(cv) and not presentation:
             self.emit(cv, "confirmation_ignored", {"motivo": "apresentação incompleta"})
             return []
@@ -1468,7 +1539,11 @@ class ConversationalHarness:
         source = {"politica": pol.owner_of("perguntas", f), "campo": f, "aop": pend.aop}
         if pol.mode("perguntas") == "modelo" and "{opcoes}" not in str(template):
             return await self.reworded(cv, cs, pol, str(template), {}, source, question=None)
-        return Say(text, "literal", source)
+        extra = {}
+        fdef = self.st.catalog().vocab.fields.get(f)
+        if len(labels) > 1 and "{opcoes}" in str(template) and fdef is not None and fdef.tipo.name == "Conta":
+            extra["contas_oferecidas"] = {"campo": f, "pendencia": [*pend.key, pend.iteration], "rotulos": labels}
+        return Say(text, "literal", source, extra)
 
     def confirmation_text(self, pol: Policies, pend: Pend) -> Say:
         if not pend.data.get("terms_available", True):

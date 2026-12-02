@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from collections.abc import AsyncIterator, Callable
+from contextlib import suppress
 from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -40,6 +44,140 @@ async def send(stream: PresentationStream, text: str) -> None:
     await stream.input(ChannelInput("final", text))
     if stream.pending is not None:
         await stream.pending
+
+
+@pytest.mark.parametrize(("transcription", "expected"), [
+    ("0, 3, 7, 4, 2, 1,", "037421"),
+    ("[ruído] 0, 3, 7, 4, 2, 1,", "037421"),
+    ("O valor é 123,456 reais.", "O valor é 123,456 reais."),
+    ("[música de encerramento]", ""),
+    ("[MÚSICA DE FUNDO] [ruído].", ""),
+    ("Na verdade,[ruído]são R$ 200.", "Na verdade, são R$ 200."),
+    ("♪ ♪ ♪", ""),
+])
+def test_mac_voice_filters_sound_annotations_and_keeps_spoken_text(
+    monkeypatch: pytest.MonkeyPatch, transcription: str, expected: str
+) -> None:
+    from aopkb.harness.conversation.channels import MacVoice
+
+    async def scenario() -> None:
+        microphone = asyncio.StreamReader()
+        microphone.feed_data(b"\x00\x04" * 320 + bytes(640 * 25))
+
+        async def capture(*args: Any, **kwargs: Any) -> Any:
+            return SimpleNamespace(stdout=microphone, returncode=0)
+
+        async def transcribe(pcm: bytes) -> str:
+            return transcription
+
+        voice = MacVoice.__new__(MacVoice)
+        voice.microphone = ":0"
+        voice.aec = None
+        monkeypatch.setattr(asyncio, "create_subprocess_exec", capture)
+        monkeypatch.setattr(voice, "transcribe", transcribe)
+        inputs = voice.inputs()
+        try:
+            assert (await anext(inputs)).kind == "ready"
+            assert (await anext(inputs)).kind == "onset"
+            assert (await anext(inputs)).kind == "transcribing"
+            result = await anext(inputs)
+            assert result.kind == "final"
+            assert result.text == expected
+        finally:
+            await inputs.aclose()
+
+    run(scenario())
+
+
+def test_aec_filters_playback_peaks_and_keeps_the_start_of_speech(monkeypatch: pytest.MonkeyPatch) -> None:
+    from aopkb.harness.conversation.channels import MacVoice
+
+    quiet = bytes(640)
+    consonant = b"\x50\x00" * 320
+    vowel = b"\x00\x04" * 320
+    echo_peak = b"\x00\x07" * 320
+    user_speech = [consonant, vowel, consonant, vowel, vowel]
+    frames = iter([echo_peak, echo_peak] + [quiet] * 15 + user_speech + [quiet] * 25)
+    read = 0
+
+    async def read_frame() -> bytes:
+        nonlocal read
+        read += 1
+        return next(frames)
+
+    async def transcribe(pcm: bytes) -> str:
+        assert pcm == quiet * 6 + b"".join(user_speech) + quiet * 25
+        return "Tiago."
+
+    async def scenario() -> None:
+        voice = MacVoice.__new__(MacVoice)
+        monkeypatch.setattr(voice, "transcribe", transcribe)
+        events = voice._recognize(read_frame, preroll=10, playback_active=lambda: True)
+        try:
+            assert await anext(events) == ChannelInput("ready")
+            assert await anext(events) == ChannelInput("onset")
+            assert read == 22
+            assert await anext(events) == ChannelInput("transcribing")
+            assert await anext(events) == ChannelInput("final", "Tiago.")
+        finally:
+            await events.aclose()
+
+    run(scenario())
+
+
+def test_aec_stop_records_partial_playback_and_requires_fresh_completion(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    from aopkb.harness.conversation.macos_audio import MacAec
+
+    async def scenario() -> None:
+        transport = MacAec()
+        wire = asyncio.StreamReader()
+        reader = asyncio.create_task(transport._read(wire))
+        submitted = asyncio.Event()
+        commands = []
+
+        def packet(kind: str, id: int, frames: int) -> None:
+            wire.feed_data(json.dumps({"kind": kind, "id": id, "frames": frames}).encode() + b"\n")
+
+        async def send(kind: str, **fields: Any) -> None:
+            commands.append((kind, fields.get("id")))
+            if kind == "end":
+                submitted.set()
+            if kind == "stop":
+                packet("stopped", fields["id"], 2400)
+
+        async def blocks() -> AsyncIterator[bytes]:
+            yield bytes(15360)
+
+        monkeypatch.setattr(transport, "_send", send)
+        positions: list[Position] = []
+        try:
+            speech = asyncio.create_task(transport.play(blocks(), positions.append))
+            await submitted.wait()
+            packet("played", 1, 7680)
+            await asyncio.sleep(0)
+            assert not speech.done()
+            speech.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await speech
+            assert commands[-1] == ("stop", 1)
+            assert positions == [0.1]
+            submitted.clear()
+            speech = asyncio.create_task(transport.play(blocks(), positions.append))
+            await submitted.wait()
+            packet("done", 1, 7680)
+            await asyncio.sleep(0)
+            assert not speech.done()
+            packet("done", 2, 7680)
+            await speech
+            assert positions == [0.1, 0.32]
+        finally:
+            reader.cancel()
+            with suppress(asyncio.CancelledError):
+                await reader
+
+    run(scenario())
 
 
 @pytest.mark.parametrize("channel", ["chat", "voz"])
@@ -82,11 +220,51 @@ def test_s1d_20_to_22_interrupting_a_confirmation(channel: str, st: Any) -> None
         assert any("Confirma um Pix de R$ 200" in text for text in heard)
         assert not any("Confirma um Pix de R$ 100" in text for text in heard)
         await send(stream, "Confirmo.")
+        route = [e for e in conv.events(cv) if e.type == "dialogue_routed"][-1]
+        assert route.data["origem"] == "confirmacao_local" and route.data["execucao"] is None
+        assert not _controlado(st).state().get("transferencias")
         await send(stream, _controlado(st).last_code("C-1001"))
         assert [row["valor"] for row in _controlado(st).state()["transferencias"]] == [200]
     run(scenario())
     assert {"interrupcao", "primeira_resposta"} <= {
         e.data["medida"] for e in conv.events(cv) if e.type == "channel_measurement"}
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+def test_nonspeech_interrupt_does_not_create_a_turn_and_restores_the_confirmation(st: Any) -> None:
+    conv, cv = setup(st, "voz")
+
+    async def scenario() -> None:
+        started = asyncio.Event()
+
+        async def play(text: str, mark: Callable[[Position], None]) -> None:
+            if text.startswith("Confirma um Pix de R$ 100") and not started.is_set():
+                mark(0.12)
+                started.set()
+                await asyncio.Future()
+            mark(1.0)
+
+        stream = PresentationStream(conv, cv, play, channel="voz")
+        await send(stream, REQUEST)
+        await stream.input(ChannelInput("onset"))
+        await stream.input(ChannelInput("final", ACCOUNT))
+        await asyncio.wait_for(started.wait(), timeout=5)
+
+        await stream.input(ChannelInput("onset"))
+        await stream.input(ChannelInput("final"))
+        assert stream.pending is not None
+        await stream.pending
+
+        assert conv.state(cv).turns == 2
+        events = conv.events(cv)
+        interrupted = [e for e in events if e.type == "presentation_interrupted"][-1]
+        delivered = [e for e in events if e.type == "presentation_delivered"][-1]
+        assert delivered.data["texto_entregue"].startswith("Confirma um Pix de R$ 100")
+        assert interrupted.data["confirmacao"] == delivered.data["confirmacao"]
+        assert interrupted.data["id"] != delivered.data["id"]
+        assert not _controlado(st).state().get("transferencias")
+
+    run(scenario())
     assert run(verify_conversation(st.trail, cv, st.functions)).matches
 
 
@@ -105,11 +283,83 @@ def test_s1d_23_unknown_delivery_after_restart_requires_a_complete_presentation(
         assert any(e.type == "presentation_interrupted" and e.data["parte"] == "desconhecido" for e in recovered.events(cv))
         await send(second, "Confirmo.")
         assert _controlado(st).last_code("C-1001") is None
+        route = [e for e in recovered.events(cv) if e.type == "dialogue_routed"][-1]
+        assert route.data["execucao"] and "origem" not in route.data
         await send(second, "Confirmo.")
         code = _controlado(st).last_code("C-1001")
         assert code
         await send(second, code)
         assert len(_controlado(st).state()["transferencias"]) == 1
+
+    run(scenario())
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+def test_local_pix_confirmation_rechecks_terms_and_routes_a_mixed_turn(st: Any) -> None:
+    conv, cv = setup(st, "voz")
+    mixed = "Confirmo, mas tem tarifa?"
+    _routes(st, {mixed: [{"ato": "termos"}]})
+
+    async def full(text: str, mark: Callable[[Position], None]) -> None:
+        mark(1.0)
+
+    async def scenario() -> None:
+        stream = PresentationStream(conv, cv, full, channel="voz")
+        await send(stream, REQUEST)
+        await send(stream, ACCOUNT)
+        await send(stream, mixed)
+        routes = [e for e in conv.events(cv) if e.type == "dialogue_routed"]
+        assert routes[-1].data["execucao"] and "origem" not in routes[-1].data
+        assert _controlado(st).last_code("C-1001") is None
+        before = conv.pending(conv.state(cv))
+        receipt = conv.presentation_receipt(before)
+        assert receipt
+        _controlado(st).set_clock("2026-11-30T10:03:00-03:00")
+        await send(stream, 'Confirmo o "Pix".')
+        route = [e for e in conv.events(cv) if e.type == "dialogue_routed"][-1]
+        assert route.data["origem"] == "confirmacao_local"
+        assert route.data["aplicar"][0]["confirmacao_local"]["apresentacao"] == receipt
+        assert _controlado(st).last_code("C-1001") is None
+        assert not _controlado(st).state()["transferencias"]
+        assert conv.presentation_receipt(conv.pending(conv.state(cv))) != receipt
+        await send(stream, "Confirmo.")
+        assert _controlado(st).last_code("C-1001")
+
+    run(scenario())
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+def test_redelivered_local_pix_confirmation_cannot_use_a_new_receipt(
+    st: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conv, cv = setup(st, "voz")
+    repeat = "Repita a confirmação."
+    _routes(st, {repeat: [{"ato": "repeticao"}]})
+
+    async def full(text: str, mark: Callable[[Position], None]) -> None:
+        mark(1.0)
+
+    async def stop_before_apply(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("interrompida antes de aplicar")
+
+    async def scenario() -> None:
+        stream = PresentationStream(conv, cv, full, channel="voz")
+        await send(stream, REQUEST)
+        await send(stream, ACCOUNT)
+        old_receipt = conv.presentation_receipt(conv.pending(conv.state(cv)))
+        with monkeypatch.context() as patch:
+            patch.setattr(conv, "apply", stop_before_apply)
+            with pytest.raises(RuntimeError, match="interrompida antes de aplicar"):
+                await conv.turn(cv, "Confirmo o Pix.", turn_id="confirma-1")
+        recovered = ConversationalHarness(st)
+        stream = PresentationStream(recovered, cv, full, channel="voz")
+        await send(stream, repeat)
+        assert recovered.presentation_receipt(recovered.pending(recovered.state(cv))) not in (None, old_receipt)
+        await recovered.turn(cv, "Confirmo o Pix.", turn_id="confirma-1")
+        assert any(e.type == "confirmation_ignored" and e.data["motivo"] == "apresentação substituída"
+                   for e in recovered.events(cv))
+        assert _controlado(st).last_code("C-1001") is None
+        assert not _controlado(st).state()["transferencias"]
 
     run(scenario())
     assert run(verify_conversation(st.trail, cv, st.functions)).matches
@@ -162,15 +412,25 @@ def test_cli_session_reaches_the_same_pending_confirmation(
     elif mode == "voz":
         class Voice:
             def __init__(self, model: Path, microphone: str) -> None:
-                pass
+                self.prepared = False
+
+            async def prepare(self) -> None:
+                self.prepared = True
+
+            async def close(self) -> None:
+                self.prepared = False
 
             async def play(self, text: str, mark: Callable[[Position], None]) -> None:
+                assert self.prepared
                 spoken.append(text)
                 mark(0.25)
 
             async def inputs(self) -> AsyncIterator[ChannelInput]:
-                for text in (REQUEST, ACCOUNT):
+                assert self.prepared
+                yield ChannelInput("ready")
+                for text in ("", REQUEST, ACCOUNT):
                     yield ChannelInput("onset")
+                    yield ChannelInput("transcribing")
                     yield ChannelInput("final", text)
                     await asyncio.sleep(0)
 
@@ -186,4 +446,125 @@ def test_cli_session_reaches_the_same_pending_confirmation(
         assert "banco> Confirma um Pix de R$ 100" in result.output
     elif mode == "voz":
         assert any(text.startswith("Confirma um Pix de R$ 100") for text in spoken)
+        statuses = ("Preparando a voz", "Microfone ativo · Pode falar", "Ouvindo…", "Transcrevendo…",
+                    "Nenhuma fala reconhecida.", "Entendendo seu pedido…", "Banco respondendo…")
+        positions = [result.output.index(status) for status in statuses]
+        assert positions == sorted(positions)
     assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+def test_kokoro_pronounces_pix_confirmation_with_correct_digits_and_name() -> None:
+    pytest.importorskip("num2words")
+    from aopkb.harness.conversation.kokoro import spoken_text
+
+    assert spoken_text(
+        "Confirma um Pix de R$ 1.200,50 da conta corrente final 0042 "
+        "para Thiago Moreira (+55 11 9****-4321)?"
+    ) == (
+        "Confirma um Pix de mil e duzentos reais e cinquenta centavos da conta corrente final zero, zero, quatro, dois "
+        "para Tiago Moreira (telefone mais cinquenta e cinco, DDD onze, começa com nove, quatro dígitos ocultos, "
+        "final quatro três dois um)?"
+    )
+
+
+def test_mac_voice_prepares_qwen_by_default_once(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from aopkb.harness.conversation import channels, qwen
+
+    voice = qwen.QwenParaiba.__new__(qwen.QwenParaiba)
+    voice._prepared = False
+    warmups = []
+
+    def chunks(text: str):
+        warmups.append(text)
+        yield b"\x01\x00"
+
+    monkeypatch.setattr(voice, "_chunks", chunks)
+    monkeypatch.setattr(qwen, "QwenParaiba", lambda: voice)
+    monkeypatch.delenv("AOPKB_TTS", raising=False)
+    monkeypatch.delenv("AOPKB_KOKORO_VOICE", raising=False)
+    with monkeypatch.context() as system:
+        system.setattr(channels.sys, "platform", "darwin")
+        system.setattr(channels.platform, "machine", lambda: "arm64")
+        channel = channels.MacVoice(tmp_path / "whisper.bin")
+
+    async def scenario() -> None:
+        assert channel.qwen is voice
+        await channel.prepare()
+        await channel.prepare()
+
+    run(scenario())
+    assert len(warmups) == 1
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_qwen_plays_before_finishing_synthesis(monkeypatch: pytest.MonkeyPatch, interrupt: bool) -> None:
+    from aopkb.harness.conversation.qwen import QwenParaiba
+
+    finish_generation = Event()
+    actions = []
+
+    class EndOfAudio(Exception):
+        pass
+
+    class Output:
+        def __init__(self, *, callback: Callable[..., None], finished_callback: Callable[[], None], **_: Any):
+            self.render = callback
+            self.finished = finished_callback
+
+        def start(self) -> None:
+            self.task = asyncio.create_task(self.play_buffers())
+
+        async def play_buffers(self) -> None:
+            while True:
+                try:
+                    self.render(bytearray(960), 480, None, None)
+                except EndOfAudio:
+                    actions.append("delivered")
+                    self.finished()
+                    return
+                await asyncio.sleep(0.002)
+
+        def abort(self) -> None:
+            self.task.cancel()
+            actions.append("aborted")
+
+        def close(self) -> None:
+            actions.append("closed")
+
+    def chunks(_: str):
+        yield b"\x01\x00" * 480
+        assert finish_generation.wait(5)
+        yield b"\x01\x00" * 480
+
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(RawOutputStream=Output, CallbackStop=EndOfAudio))
+    voice = QwenParaiba.__new__(QwenParaiba)
+    monkeypatch.setattr(voice, "_chunks", chunks)
+
+    async def scenario() -> None:
+        first_audio = asyncio.Event()
+        positions = []
+
+        def mark(value: Position) -> None:
+            positions.append(value)
+            first_audio.set()
+
+        task = asyncio.create_task(voice.play("Confirma o Pix?", mark))
+        try:
+            async with asyncio.timeout(5):
+                await first_audio.wait()
+                assert not task.done()
+                if interrupt:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+                    assert "delivered" not in actions
+                else:
+                    finish_generation.set()
+                    await task
+                    assert actions[0] == "delivered"
+                    assert positions[-1] == 0.04
+        finally:
+            finish_generation.set()
+        assert actions[-2:] == ["aborted", "closed"]
+
+    run(scenario())

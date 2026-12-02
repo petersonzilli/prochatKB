@@ -43,19 +43,47 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
     current = conv.state(cv)
     channel_name = current.channel
     pace = conv.policies(current).get("apresentacao", "segundos_por_palavra", 0.035)
+    scripted = turnos is not None
+    live_voice = not scripted and channel_name == "voz"
     channel: MacVoice | TextChannel
-    if turnos is None and channel_name == "voz":
+    if live_voice:
         model = Path(os.environ.get("AOPKB_WHISPER_MODEL") or c.st.home / "cache" / "whisper" / "ggml-base.bin")
         if not model.is_file():
             fail(f"modelo de voz ausente em {model}. Defina AOPKB_WHISPER_MODEL ou instale o arquivo no cache.")
         channel = MacVoice(model, microphone=os.environ.get("AOPKB_MICROFONE", ":0"))
+        typer.echo("Preparando a voz do atendimento…")
+        await channel.prepare()
     else:
         channel = TextChannel(float(pace) if turnos is None else 0.0, lambda text: typer.echo(text, nl=False))
-    session = ConversationSession(conv, cv, channel.play)
-    scripted = turnos is not None
+
+    mic_ready = False
+    ready_message = "Microfone ativo · Pode falar."
+
+    def voice_status(message: str) -> None:
+        typer.secho(f"Voz · {message}", fg=typer.colors.BRIGHT_CYAN, bold=True, err=True)
+
+    def output_status(active: bool) -> None:
+        if active:
+            voice_status("Banco respondendo…")
+        elif mic_ready:
+            voice_status(ready_message)
+
+    session = ConversationSession(conv, cv, channel.play, on_output=output_status if live_voice else None)
 
     async def turns(source: AsyncIterator[ChannelInput]) -> AsyncIterator[ChannelInput]:
+        nonlocal mic_ready
         async for item in source:
+            if live_voice:
+                if item.kind == "ready":
+                    mic_ready = True
+                    if session.stream.pending is None or session.stream.pending.done():
+                        voice_status(ready_message)
+                    continue
+                if item.kind == "transcribing":
+                    voice_status("Transcrevendo…")
+                    continue
+                if item.kind == "onset":
+                    voice_status("Ouvindo…")
             if item.kind == "final":
                 if scripted:
                     text = item.text
@@ -65,14 +93,22 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
                         conv.end(cv, c.actor)
                         typer.echo(f"{cv} encerrada")
                     return
+                elif live_voice:
+                    voice_status("Entendendo seu pedido…" if item.text else "Nenhuma fala reconhecida.")
             yield item
+            if live_voice and item.kind == "final" and session.stream.pending is None:
+                voice_status(ready_message)
 
     if not scripted:
         typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"
-                   else "Microfone ativo. Use Ctrl-C para deixar a conversa aberta.")
+                   else "Use Ctrl-C para deixar a conversa aberta.")
     source = file_inputs(turnos) if turnos is not None else channel.inputs()
-    async with aclosing(source):
-        await session.run(turns(source), scripted=scripted, resume=pump_first)
+    try:
+        async with aclosing(source):
+            await session.run(turns(source), scripted=scripted, resume=pump_first)
+    finally:
+        if isinstance(channel, MacVoice):
+            await channel.close()
 
 
 def _dialogue(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool = False) -> None:
@@ -160,7 +196,7 @@ def register(app: typer.Typer) -> None:
                 cmds = d.get("comandos") or []
                 lines.append({"em": e.at, "quem": "roteador", "ato": ", ".join(str(c.get("ato")) for c in cmds),
                               "aop": ", ".join(str(c["aop"]) for c in cmds if c.get("aop")) or None,
-                              "execucao": d.get("execucao")})
+                              "execucao": d.get("execucao"), **({"origem": d["origem"]} if d.get("origem") else {})})
             elif e.type in ("focus_changed", "goal_recovery_offered", "goal_recovery_chosen", "handoff_requested",
                             "attendant_message", "derivation_computed", "confirmation_code_checked",
                             "confirmation_code_dropped", "terms_question_answered", "circumvention_refused",
@@ -188,7 +224,9 @@ def register(app: typer.Typer) -> None:
             elif x["quem"] == "banco":
                 typer.echo(f"  {show_time(x['em'])} banco>   {x['texto']}" + (f"   [{x['entregue']}]" if x.get("entregue") else ""))
             elif x["quem"] == "roteador":
-                typer.echo(f"  {'':22}   ato {x['ato']}" + (f" → {x['aop']}" if x.get("aop") else "") + f" ({x['execucao']})")
+                origins = {"escolha_local": "escolha local", "confirmacao_local": "confirmação local"}
+                origin = origins.get(x.get("origem"), x["execucao"])
+                typer.echo(f"  {'':22}   ato {x['ato']}" + (f" → {x['aop']}" if x.get("aop") else "") + f" ({origin})")
             else:
                 typer.echo(f"  {'':22}   {x['quem']}: {x['dados']}")
         for finding in out["achados"]:

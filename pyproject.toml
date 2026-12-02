@@ -21,6 +21,16 @@ aopkb = "aopkb.cli.app:main"
 simbanco = "simbanco.cli:main"
 cnpjota = "cnpjota.cli:main"
 
+[project.optional-dependencies]
+voz = [
+    "espeakng-loader==0.2.4 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "misaki==0.9.4 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "mlx-audio==0.6.1 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "num2words==0.5.14 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "phonemizer-fork==3.3.2 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+    "sounddevice==0.5.6 ; platform_machine == 'arm64' and sys_platform == 'darwin'",
+]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

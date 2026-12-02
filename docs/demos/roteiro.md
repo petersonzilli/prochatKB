@@ -565,14 +565,16 @@ como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal chat
 
 Ask `O que é essa cobrança do Spotify? Nunca assinei.` Expect three charges in September through November, the first observed charge on 10/05/2026 and a question about a possible trial near 10/04/2026. Reply `Sim, lembro do teste em abril.` Expect the approved cancellation guidance. In a new conversation reply `Não fiz esse teste.` instead and use `atendimento pendencias` to inspect the records shared with the attendant. With `C-1002`, ask `O que é essa cobrança da Lumo?` and verify the handoff explains the lack of documentary evidence. Use `conversa ver` to inspect transaction, document version and testimony separately. Verify the conversation with `aopkb replay --conversa <CV> --verificar`. (S1D-16 to S1D-19)
 
+<a id="caso-16"></a>
+
 ## 16. Interrupt a confirmation in text and voice
 
 In text mode, start a R$ 100 immediate Pix and send `Pera, são R$ 200.` as the first confirmation is being printed. The terminal stops the first response and presents the revised confirmation. Complete the new confirmation with its own code. Repeat in voice mode with headphones to keep the microphone from picking up the response.
 
-The voice channel uses the multilingual [whisper.cpp model](https://github.com/ggml-org/whisper.cpp/blob/master/models/README.md). Put `ggml-base.bin` in the station's `cache/whisper` folder, or set `AOPKB_WHISPER_MODEL` to its path. The default input is AVFoundation audio device `:0`. Use `AOPKB_MICROFONE` to select another device.
+Follow the [voice validation guide](validacao-entrega-5-voz.md#1-preparar-os-fones-e-o-modelo) to set up Qwen Paraíba, Whisper Small and the microphone.
 
 ```bash
-como ana && uv run aopkb conversa iniciar --cliente C-1001 --canal voz
+como ana && uv run --extra voz aopkb conversa iniciar --cliente C-1001 --canal voz
 uv run aopkb conversa ver <CV>
 uv run aopkb conversa latencias
 uv run aopkb replay --conversa <CV> --verificar

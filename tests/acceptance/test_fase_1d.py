@@ -136,9 +136,68 @@ def test_s1d_01_one_turn_starts_a_pix_with_amount_and_recipient(st: Any) -> None
     assert run(conv.turn(cv, "Thiago com H.")) == ["De qual conta? Conta corrente final 4321 ou conta digital final 8765?"]
     confirm = run(conv.turn(cv, "Da conta corrente."))  # the amount given in the first turn is kept, never asked
     assert confirm == ["Confirma um Pix de R$ 55,00 da conta corrente final 4321 para Thiago Moreira (+55 11 9****-4321)?"]
+    choice = _routed(conv, cv)[-1].data
+    assert choice["origem"] == "escolha_local" and choice["execucao"] is None
+    assert choice["validacao"]["aceita"]
     assert not _controlado(st).state().get("transferencias")          # the transfer still needs its confirmation
     started = [e for e in st.trail.events(_pix_runs(st, cv)[0]) if e.type == "run_started"][0]
     assert started.data["admission"]["comando"] == "T1.1"
+
+
+@pytest.mark.parametrize("second_current", [False, True])
+def test_local_account_choice_rechecks_current_options(st: Any, monkeypatch: pytest.MonkeyPatch,
+                                                       second_current: bool) -> None:
+    from aopkb.replay.conversation import verify_conversation
+
+    request = "Pix de 100 para o Thiago Moreira."
+    _routes(st, {request: [{"ato": "nova_intencao", "aop": PIX, "valores": [
+        {"campo": "destinatario_informado", "texto": "Thiago Moreira"}, {"campo": "valor", "numero": 100}]}]})
+    conv, cv = _day(st)
+    assert run(conv.turn(cv, request)) == ["De qual conta? Conta corrente final 4321 ou conta digital final 8765?"]
+    # Recover from the recorded question in a new harness and read the accounts again.
+    conv = _conversations(st)
+    candidates = conv.candidates_async
+
+    async def changed(cs: Any, pend: Any, field: str) -> list[Any]:
+        items = await candidates(cs, pend, field)
+        if field == "conta_origem":
+            if second_current:
+                items.append(dict(items[0], id="CC-2468", final="2468", apelido="conta corrente final 2468"))
+            return list(reversed(items))
+        return items
+
+    monkeypatch.setattr(conv, "candidates_async", changed)
+    result = run(conv.turn(cv, "Da conta corrente.", turn_id="conta-1"))
+    if second_current:
+        assert any("as opções de conta mudaram" in item for item in result)
+        assert conv.pending(conv.state(cv)).kind == "entradas"
+        assert "conta_origem" not in conv.given_inputs(_pix_runs(st, cv)[0])
+    else:
+        assert result[0].startswith("Confirma um Pix de R$ 100,00 da conta corrente final 4321")
+        run(conv.turn(cv, "Da conta corrente.", turn_id="conta-1"))
+        submitted = [e for e in st.trail.events(_pix_runs(st, cv)[0]) if e.type == "answer_submitted"]
+        assert len(submitted) == 1 and submitted[0].data["values"]["conta_origem"]["id"] == "CC-4321"
+    assert _routed(conv, cv)[-1].data["origem"] == "escolha_local"
+    assert not _controlado(st).state().get("transferencias")
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+def test_local_account_choice_defers_compound_turns_to_the_router(st: Any) -> None:
+    request = "Pix de 100 para o Thiago Moreira."
+    turn = "Da conta corrente e repita o que está pendente."
+    _routes(st, {
+        request: [{"ato": "nova_intencao", "aop": PIX, "valores": [
+            {"campo": "destinatario_informado", "texto": "Thiago Moreira"}, {"campo": "valor", "numero": 100}]}],
+        turn: [{"ato": "resposta_pendente", "valores": [{"campo": "conta_origem", "opcao": 1}]},
+               {"ato": "repeticao"}],
+    })
+    conv, cv = _day(st)
+    run(conv.turn(cv, request))
+    run(conv.turn(cv, turn))
+    route = _routed(conv, cv)[-1].data
+    assert route["execucao"] and route.get("origem") is None
+    assert [c["ato"] for c in route["comandos"]] == ["resposta_pendente", "repeticao"]
+    assert not _controlado(st).state().get("transferencias")
 
 
 def test_s1d_01_a_sequence_with_an_ineligible_aop_applies_no_command(st: Any) -> None:

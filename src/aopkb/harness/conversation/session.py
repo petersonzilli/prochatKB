@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from contextlib import suppress
 from pathlib import Path
 
@@ -24,9 +24,10 @@ async def file_inputs(path: Path) -> AsyncGenerator[ChannelInput]:
 
 
 class ConversationSession:
-    def __init__(self, harness: ConversationalHarness, cv: str, play: Player) -> None:
+    def __init__(self, harness: ConversationalHarness, cv: str, play: Player, *,
+                 on_output: Callable[[bool], None] | None = None) -> None:
         self.harness, self.cv = harness, cv
-        self.stream = PresentationStream(harness, cv, play, channel=harness.state(cv).channel)
+        self.stream = PresentationStream(harness, cv, play, channel=harness.state(cv).channel, on_output=on_output)
 
     async def refresh(self) -> bool:
         """Render progress or a new attendant response if there is work to collect."""
