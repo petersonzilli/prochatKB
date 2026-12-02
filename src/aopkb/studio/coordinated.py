@@ -18,11 +18,9 @@ from typing import Any
 import httpx
 
 from aopkb.catalog.loader import validate as validate_catalog
-from aopkb.compiler.compiler import compile_text
 from aopkb.core import jsonutil
 from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.events import Actor
-from aopkb.language.printer import print_text
 from aopkb.learning.proposals import Proposals
 from aopkb.registry.publication import Publisher
 
@@ -184,8 +182,7 @@ async def _validate(station: Any, p: dict[str, Any], changes: list[Change], acto
             for published_bp in published:
                 if any(c.aop == published_bp.aop for c in candidates):
                     continue
-                res = compile_text(print_text(published_bp)[0], cat, src, published=[b for b in published if b.aop != published_bp.aop],
-                                   distinct=tst.registry.distinct_codes())
+                res = studio.recompile_published(published_bp, src, published)
                 report["compilacao"].append({"aop": published_bp.ref, "ok": res.blueprint is not None, "erros": res.render()})
             impacted = {a.rsplit(".v", 1)[0] for imp in p["impacto"].values() for a in imp.get("aops", [])}
             impacted |= {c.aop for c in candidates}
@@ -283,14 +280,11 @@ async def _publish(station: Any, pid: str, actor: Actor, pub: Publisher) -> list
             done.append(_publish_files(station, pub, change, owner, pid))
         elif change.draft is not None:
             _write_draft(station, change, change.draft)
-            res = await studio.publish(change.draft, owner, proposals=[pid], via_proposal=True)
+            res = await studio._publish(change.draft, owner, pub, proposals=[pid], via_proposal=True)
             done.append({"artefato": change.artifact, "versao": res.blueprint.ref, "commit": res.commit, "por": owner.user,
                          "homologacoes": res.homologations})
-    for artifact in done:
-        published = {"versao": artifact.get("versao") or artifact["artefato"], "commit": artifact.get("commit") or ""}
-        if published not in p["publicacoes"]:
-            props._event(pid, "publicacao", actor, published)
-    props._event(pid, "estado", actor, {"para": "publicada"})
+    props.complete_publication(pid, [{"versao": a.get("versao") or a["artefato"], "commit": a.get("commit") or ""}
+                                     for a in done], actor)
     return done
 
 
@@ -299,17 +293,18 @@ def _publish_files(station: Any, pub: Publisher, change: Change, owner: Actor, p
     message = f"{change.kind}: {change.artifact}"
     full = pub.file_message(message, user, role, [pid])
     commit = pub.find_commit(change.files, full, user)
-    if commit is not None:
-        # The Git commit can outlive an interrupted write to the publication index.
-        pub.record_publication(change.kind, change.artifact, commit, user, role, [pid], full)
-        return {"artefato": change.artifact, "commit": commit, "por": owner.user, "ja_publicado": True}
-    change.write_files(station.base)
-    if "arquivo" in change.data and pub.includes_files(pub.git.head(), change.files):
-        prior = pub.git.last_commit_of(change.data["arquivo"])
-        return {"artefato": change.artifact, "commit": prior, "por": owner.user, "ja_publicado": True}
+    resumed = commit is not None
+    if not resumed:
+        change.write_files(station.base)
+        if "arquivo" in change.data and pub.includes_files(pub.git.head(), change.files):
+            prior = pub.git.last_commit_of(change.data["arquivo"])
+            return {"artefato": change.artifact, "commit": prior, "por": owner.user, "ja_publicado": True}
     commit = pub.commit_files(list(change.files), message, user=user, role=role, kind=change.kind,
-                              ref=change.artifact, proposals=[pid])
-    return {"artefato": change.artifact, "commit": commit, "por": owner.user}
+                              ref=change.artifact, proposals=[pid], commit=commit)
+    result: dict[str, Any] = {"artefato": change.artifact, "commit": commit, "por": owner.user}
+    if resumed:
+        result["ja_publicado"] = True
+    return result
 
 
 def _cr(station: Any, cid: str) -> dict[str, Any]:

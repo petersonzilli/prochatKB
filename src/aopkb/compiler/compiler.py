@@ -162,23 +162,18 @@ class Compiler:
             self.data_classes(bp, callees)
             if self.errors:
                 raise _Stop
-            ext = []
             within_limits, bp.limits_computed = self.bounded(bp, callees)
-            if within_limits:
-                ext.append("B")
-            if self.optimized(bp, callees):
-                ext.append("O")
-            if self.contracted(bp):
-                ext.append("C")
-            if self.transactional(bp, callees):
-                ext.append("T")
-            if self.reachable(bp):
-                ext.append("R")
-            order = ["O", "B", "C", "T", "R"]
+            extensions = {
+                "O": self.optimized(bp, callees),
+                "B": within_limits,
+                "C": self.contracted(bp),
+                "T": self.transactional(bp, callees),
+                "R": self.reachable(bp),
+            }
             bp.signature = {
                 "fnf": 4,
                 "fnf3_search": "exact_and_near",
-                "extensions": [e for e in order if e in ext],
+                "extensions": [name for name, passed in extensions.items() if passed],
                 "ai_level": self.ai_level(bp, callees),
                 "emergent_ai_level": self.emergent_ai_level(bp),
                 "proven_conditions": [],

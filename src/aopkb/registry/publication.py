@@ -33,7 +33,7 @@ class Publisher:
             yield
 
     def publish_aop(self, bp: Blueprint, *, user: str, role: str, proposals: list[str] | None = None,
-                    summary: str = "", resume: bool = False) -> str:
+                    summary: str = "") -> str:
         if self.reg.row(bp.aop, bp.version) is not None:
             raise ValueError(f"{bp.ref} já está publicada; uma versão publicada nunca é reescrita")
         rel = self.reg.path_for(bp.aop, bp.version)
@@ -43,22 +43,25 @@ class Publisher:
         props = proposals or []
         message = f"aop: publica {bp.ref}\n\n{summary or bp.description}\n\nPropostas: {', '.join(props) or 'nenhuma'}\n" \
                   f"Publicado por: {user} ({role})"
-        commit = self.find_commit({rel: y}, message, user) if resume else None
-        if commit is None:
+        commit = self.git.last_commit_of(rel)
+        if commit:
+            if not self.matches_author(commit, message, user) or not self.includes_files(commit, {rel: y}):
+                raise AopkbError(f"o commit de {bp.ref} não corresponde ao rascunho e à autoria desta publicação")
+        else:
             path.write_text(y, encoding="utf-8")
             commit = self.git.commit([rel], message, (user, f"{user}@estacao.local"))
         self.index(bp, rel, commit, user, role, props)
-        self.record_publication("aop", bp.ref, commit, user, role, props, message)
         return commit
+
+    def matches_author(self, commit: str, message: str, user: str) -> bool:
+        return self.git.run("show", "-s", "--format=%an%n%B", commit) == f"{user}\n{message}".strip()
 
     def find_commit(self, files: dict[str, str], message: str, user: str) -> str | None:
         """Locate an earlier commit by its authorship, publication message and file contents."""
         commits = self.git.run("log", "--format=%H", "--fixed-strings", f"--grep={message.splitlines()[0]}",
                                "--", *files).splitlines()
         for commit in commits:
-            if self.git.run("show", "-s", "--format=%an%n%B", commit) != f"{user}\n{message}".strip():
-                continue
-            if self.includes_files(commit, files):
+            if self.matches_author(commit, message, user) and self.includes_files(commit, files):
                 return commit
         return None
 
@@ -67,10 +70,13 @@ class Publisher:
         return set(files) <= set(paths) and all(
             self.git.run("show", f"{commit}:{path}", strip=False) == content for path, content in files.items())
 
+    def publication_recorded(self, kind: str, ref: str, commit: str) -> bool:
+        return bool(self.reg.trail.select("SELECT id FROM registro_publicacoes WHERE kind=? AND ref=? AND commit_ref=?",
+                                          (kind, ref, commit)))
+
     def record_publication(self, kind: str, ref: str, commit: str, user: str, role: str,
                            proposals: list[str], message: str) -> None:
-        if not self.reg.trail.select("SELECT id FROM registro_publicacoes WHERE kind=? AND ref=? AND commit_ref=?",
-                                     (kind, ref, commit)):
+        if not self.publication_recorded(kind, ref, commit):
             self.reg.trail.insert("registro_publicacoes", {"kind": kind, "ref": ref, "commit_ref": commit, "user": user,
                                                            "role": role, "proposals": proposals, "message": message,
                                                            "at": utcnow()})
@@ -97,12 +103,25 @@ class Publisher:
                                                      "at": utcnow()})
 
     def commit_files(self, paths: list[str], message: str, *, user: str, role: str, kind: str, ref: str,
-                     proposals: list[str] | None = None) -> str:
+                     proposals: list[str] | None = None, commit: str | None = None) -> str:
         props = proposals or []
         full = self.file_message(message, user, role, props)
-        commit = self.git.commit(paths, full, (user, f"{user}@estacao.local"))
+        commit = commit or self.git.commit(paths, full, (user, f"{user}@estacao.local"))
         self.record_publication(kind, ref, commit, user, role, props, full)
         return commit
+
+    def pending_catalog_commit(self, message: str, *, user: str, role: str,
+                               proposals: list[str]) -> tuple[str, list[str]] | None:
+        """Recover the latest catalog commit if Git finished before the publication was recorded."""
+        commit = self.git.last_commit_of("catalogos")
+        if not commit or not self.matches_author(commit, self.file_message(message, user, role, proposals), user):
+            return None
+        paths = sorted(self.git.run("diff-tree", "--no-commit-id", "--name-only", "-r", commit).splitlines())
+        if not paths or any(not path.startswith("catalogos/") for path in paths):
+            return None
+        if self.publication_recorded("catalogo", ", ".join(paths), commit):
+            return None
+        return commit, paths
 
     @staticmethod
     def file_message(message: str, user: str, role: str, proposals: list[str]) -> str:

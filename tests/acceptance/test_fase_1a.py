@@ -17,9 +17,10 @@ from aopkb.cli.app import app
 from aopkb.compiler.compiler import compile_text
 from aopkb.core import history, jsonutil
 from aopkb.core.blueprint import to_yaml
-from aopkb.core.errors import Refused
+from aopkb.core.errors import AopkbError, Refused
 from aopkb.language.printer import print_text
 from aopkb.learning.proposals import Proposals
+from aopkb.registry.publication import Publisher
 from aopkb.replay.engine import replay
 from aopkb.station.reading import audit_revisions, audit_summary, audit_trail
 from aopkb.studio.studio import CandidateSource, Studio
@@ -41,7 +42,13 @@ def pending_by_reason(rep: Any, word: str) -> Any:
     return next(p for p in rep.pending if word in p.reason)
 
 
-def test_catalog_publication_commits_only_files_owned_by_the_active_role(st: Any, cli: CliRunner) -> None:
+class PublicationInterrupted(Exception):
+    pass
+
+
+def test_catalog_publication_commits_only_files_owned_by_the_active_role(
+    st: Any, cli: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
     vocabulary = "catalogos/contas/campos.yaml"
     integration = "catalogos/contas/integracoes.yaml"
     for rel in (vocabulary, integration):
@@ -58,6 +65,19 @@ def test_catalog_publication_commits_only_files_owned_by_the_active_role(st: Any
     assert git.head() == before
     login = cli.invoke(app, ["entrar", "arq"], env={"AOPKB_SENHA": "senha-inicial-1"})
     assert login.exit_code == 0, login.output
+
+    def interrupt(*args: Any, **kwargs: Any) -> None:
+        raise PublicationInterrupted
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Publisher, "record_publication", interrupt)
+        stopped = cli.invoke(app, command)
+    assert isinstance(stopped.exception, PublicationInterrupted), stopped.output
+    commit = git.head()
+    assert commit != before and not Publisher(st.registry).publication_recorded("catalogo", vocabulary, commit)
+
+    wrong_message = cli.invoke(app, ["catalogo", "publicar", "--mensagem", "Outra revisão"])
+    assert wrong_message.exit_code == 1 and git.head() == commit
     published = cli.invoke(app, command)
     assert published.exit_code == 0, published.output
     assert f"Publicado: {vocabulary}" in published.stdout and integration in published.stdout
@@ -65,6 +85,53 @@ def test_catalog_publication_commits_only_files_owned_by_the_active_role(st: Any
     assert git.run("diff", "--cached", "--name-only") == integration
     rows = st.trail.select("SELECT * FROM registro_publicacoes WHERE kind='catalogo'")
     assert [(row["user"], row["role"], row["ref"]) for row in rows] == [("arq", "arquiteto", vocabulary)]
+    assert rows[0]["commit_ref"] == git.head() == commit
+    repeated = cli.invoke(app, command)
+    assert repeated.exit_code == 1 and git.head() == commit
+
+
+@pytest.mark.parametrize("stop_at", ["index", "record_homologation"])
+def test_direct_aop_publication_resumes_the_same_commit(st: Any, monkeypatch: pytest.MonkeyPatch, stop_at: str) -> None:
+    studio = Studio(st)
+    name = "validar_cliente_pj"
+    studio.open_version(f"{VAL}.v1", new_version=True)
+    before = st.registry.git.head()
+    original = getattr(Publisher, stop_at)
+
+    def interrupt(publisher: Publisher, *args: Any, **kwargs: Any) -> None:
+        if stop_at == "record_homologation":
+            original(publisher, *args, **kwargs)
+        raise PublicationInterrupted
+
+    with monkeypatch.context() as patch, pytest.raises(PublicationInterrupted):
+        patch.setattr(Publisher, stop_at, interrupt)
+        run(studio.publish(name, ARQ))
+    commit = st.registry.git.head()
+    assert commit != before
+    assert st.registry.latest(VAL) == (1 if stop_at == "index" else 2)
+    earlier = [h for h in st.registry.homologations(VAL) if h["commit_ref"] == commit]
+    assert len(earlier) == (0 if stop_at == "index" else 1)
+
+    reopened = open_station(st.home)
+    try:
+        retry = Studio(reopened)
+        with Publisher(st.registry).locked(), pytest.raises(AopkbError, match="publicação em andamento"):
+            run(retry.publish(name, ARQ))
+        with pytest.raises(AopkbError):
+            run(retry.publish(name, actor("outro", "arquiteto")))
+        result = run(retry.publish(name, ARQ))
+        assert result.commit == commit == reopened.registry.git.head()
+        assert result.compatible and {h["chamador"] for h in result.homologations} == {
+            f"{CAD}.v1", "transacional.capital_giro/conferir_boleta.v1",
+        }
+        homologations = [h for h in reopened.registry.homologations(VAL) if h["commit_ref"] == commit]
+        assert len(homologations) == 2 and homologations[:len(earlier)] == earlier
+        rows = reopened.trail.select("SELECT user, role, commit_ref FROM registro_publicacoes WHERE ref=?", (f"{VAL}.v2",))
+        assert rows == [{"user": "arq", "role": "arquiteto", "commit_ref": commit}]
+        with pytest.raises(AopkbError, match="a próxima versão"):
+            run(retry.publish(name, ARQ))
+    finally:
+        reopened.close()
 
 
 # --- S1A-03 ------------------------------------------------------------------------------------------
@@ -122,7 +189,7 @@ def test_s1a_05_06_queue_parallel_waits_only_items_with_questions(st: Any) -> No
 # --- S1A-07 --------------------------------------------------------------------------------------------------
 
 
-def test_s1a_07_case_decision_becomes_proposal_and_v2_routes_without_asking(st: Any) -> None:
+def test_s1a_07_case_decision_becomes_proposal_and_v2_routes_without_asking(st: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     sol = solicitacao("2026-11-30", 2)  # Construtora Atlântico, 205-4
     rep = run(harness(st).start(CAD, None, {"solicitacao": sol}, ANA))
     q = pending_by_reason(rep, "checklist")
@@ -144,9 +211,20 @@ def test_s1a_07_case_decision_becomes_proposal_and_v2_routes_without_asking(st: 
         '    quando "213-5":  # Empresário (Individual)\n      checklist = empresario_individual\n'
         '    quando "205-4":  # Sociedade Anônima Fechada\n      checklist = sociedade_anonima\n')
     path.write_text(text)
+
+    def interrupt(*args: Any, **kwargs: Any) -> None:
+        raise PublicationInterrupted
+
+    with monkeypatch.context() as patch, pytest.raises(PublicationInterrupted):
+        patch.setattr(Publisher, "record_publication", interrupt)
+        run(studio.publish("cadastrar_cliente_pj", ARQ, proposals=[pid]))
+    commit = st.registry.git.head()
     res = run(studio.publish("cadastrar_cliente_pj", ARQ, proposals=[pid]))
     assert res.blueprint.version == 2 and res.compatible
-    assert props.get(pid)["estado"] == "publicada"
+    published_proposal = props.get(pid)
+    assert published_proposal["estado"] == "publicada"
+    assert published_proposal["publicacoes"] == [{"versao": f"{CAD}.v2", "commit": res.commit}]
+    assert res.commit == st.registry.git.head() == commit
     # the queue (compatible caller) is homologated for v2
     hom = [h for h in res.homologations if h["chamador"].startswith(FILA)]
     assert hom and hom[0]["ok"]

@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import difflib
 import json
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -121,6 +120,11 @@ class Studio:
         return compile_text(text, catalog or self.st.catalog(), CandidateSource(reg, self.st.trail),
                             published=reg.all_latest(), distinct=reg.distinct_codes())
 
+    def recompile_published(self, bp: Blueprint, source: CandidateSource, published: list[Blueprint]) -> CompileResult:
+        """Check a published caller against candidate artifacts or version overrides."""
+        return compile_text(print_text(bp)[0], self.st.catalog(), source, published=[b for b in published if b.aop != bp.aop],
+                            distinct=self.st.registry.distinct_codes())
+
     def fit_recovery_time(self, text: str, catalog: Any) -> str | None:
         """Set the draft's declared time to its computed bound for the owner's review."""
         result = self.compile_candidate(text, catalog)
@@ -148,9 +152,7 @@ class Studio:
         if not path.exists():
             raise AopkbError(f"rascunho não encontrado: {path}")
         text = path.read_text(encoding="utf-8")
-        reg = self.st.registry
-        res = compile_text(text, self.st.catalog(), CandidateSource(reg, self.st.trail),
-                           published=reg.all_latest(), distinct=reg.distinct_codes())
+        res = self.compile_candidate(text)
         if write and res.text is not None and res.text != text:
             path.write_text(res.text, encoding="utf-8")
         cand = path.with_suffix(".candidato.blueprint.yaml")
@@ -270,36 +272,44 @@ class Studio:
     async def publish_catalog(self, message: str, actor: Actor, *, proposals: list[str] | None = None) -> CatalogPublication:
         reg = self.st.registry
         publisher = Publisher(reg)
+        user, role = actor.user or "", actor.role or ""
+        summary = f"catalogo: {message}"
         with publisher.locked():
             cat = self.st.catalog()
             problems = validate_catalog(cat, functions_in_code=self.st.functions.names(), skill_exists=self.st.skills.exists)
             if problems:
                 raise AopkbError("catálogo inconsistente:\n" + "\n".join(f"- {p}" for p in problems))
-            owned = set(cat.files_owned_by(actor.role or ""))
+            owned = {f"catalogos/{path}" for path in cat.files_owned_by(role)}
             changed = reg.git.run("diff", "--name-only", "HEAD", "--", "catalogos").splitlines()
             added = reg.git.run("ls-files", "--others", "--exclude-standard", "--", "catalogos").splitlines()
             paths = sorted(set(changed + added))
-            files = [path for path in paths if path.removeprefix("catalogos/") in owned]
-            others = [path for path in paths if path not in files]
-            if not files:
-                detail = f"; alterados: {', '.join(others)}" if others else ""
-                raise AopkbError(f"nenhum arquivo alterado pertence ao papel {actor.role}{detail}")
-            source = CandidateSource(reg, self.st.trail)
-            for bp in reg.all_latest():
-                for result in await self.run_cases(bp, source, actor):
-                    if not result.ok:
-                        raise AopkbError(f"regressão falhou em {bp.ref} · {result.case}: {result.detail}")
-            commit = publisher.commit_files(files, f"catalogo: {message}", user=actor.user or "",
-                                            role=actor.role or "", kind="catalogo", ref=", ".join(files), proposals=proposals)
+            files = [path for path in paths if path in owned]
+            others = [path for path in paths if path not in owned]
+            commit = None
+            if files:
+                source = CandidateSource(reg, self.st.trail)
+                for bp in reg.all_latest():
+                    for result in await self.run_cases(bp, source, actor):
+                        if not result.ok:
+                            raise AopkbError(f"regressão falhou em {bp.ref} · {result.case}: {result.detail}")
+            else:
+                pending = publisher.pending_catalog_commit(summary, user=user, role=role, proposals=proposals or [])
+                if pending is None or not set(pending[1]) <= owned:
+                    detail = f"; alterados: {', '.join(others)}" if others else ""
+                    raise AopkbError(f"nenhum arquivo alterado pertence ao papel {actor.role}{detail}")
+                commit, files = pending
+            commit = publisher.commit_files(files, summary, user=user, role=role, kind="catalogo", ref=", ".join(files),
+                                            proposals=proposals, commit=commit)
         return CatalogPublication(commit, files, others)
 
     async def publish(self, name: str, actor: Actor, *, proposals: list[str] | None = None,
-                      open_dependents: bool = False, via_proposal: bool = False) -> PublishResult:
-        with nullcontext() if via_proposal else Publisher(self.st.registry).locked():
-            return await self._publish(name, actor, proposals, open_dependents, via_proposal)
+                      open_dependents: bool = False) -> PublishResult:
+        pub = Publisher(self.st.registry)
+        with pub.locked():
+            return await self._publish(name, actor, pub, proposals=proposals, open_dependents=open_dependents)
 
-    async def _publish(self, name: str, actor: Actor, proposals: list[str] | None,
-                       open_dependents: bool, via_proposal: bool) -> PublishResult:
+    async def _publish(self, name: str, actor: Actor, pub: Publisher, *, proposals: list[str] | None = None,
+                       open_dependents: bool = False, via_proposal: bool = False) -> PublishResult:
         self._require(actor, "arquiteto", "publicar uma AOP")
         res = self.compile(name)
         if res.blueprint is None:
@@ -308,14 +318,15 @@ class Studio:
         reg = self.st.registry
         props = list(proposals or [])
         user, role = actor.user or "", actor.role or ""
-        pub = Publisher(reg)
-        existing = reg.row(bp.aop, bp.version) if via_proposal and props else None
+        latest = reg.latest(bp.aop)
+        existing = reg.row(bp.aop, bp.version)
         if existing is not None and not (
             existing["text"] == res.text and existing["publisher"] == user and existing["role"] == role
             and json.loads(existing["proposals"]) == props
+            and ((via_proposal and props) or (bp.version == latest and not pub.publication_recorded(
+                "aop", bp.ref, existing["commit_ref"])))
         ):
             existing = None
-        latest = reg.latest(bp.aop)
         expected = (latest or 0) + 1
         if existing is None and bp.version != expected:
             raise AopkbError(f"a próxima versão de {bp.aop} é {expected}; o rascunho declara {bp.version}")
@@ -337,20 +348,15 @@ class Studio:
         failed = [c for c in cases if not c.ok]
         if failed:
             raise AopkbError("casos de regressão falharam:\n" + "\n".join(f"- {c.case}: {c.detail}" for c in failed))
-        summary = f"{bp.name} — versão {bp.version}"
-        if existing is None:
-            commit = pub.publish_aop(bp, user=user, role=role, proposals=props, summary=summary, resume=via_proposal)
-        else:
-            commit = existing["commit_ref"]
-            message = reg.git.run("show", "-s", "--format=%B", commit)
-            pub.record_publication("aop", bp.ref, commit, user, role, props, message)
+        commit = existing["commit_ref"] if existing else pub.publish_aop(
+            bp, user=user, role=role, proposals=props, summary=f"{bp.name} — versão {bp.version}")
         result = PublishResult(bp, commit, compatible, why, cases)
         # the publisher's own compatible calls resolve as the compiler resolved them
         for c in bp.calls:
             if c["compatible"]:
                 recorded = next((h for h in reg.homologations(c["aop"])
                                  if h["commit_ref"] == commit and h["caller"] == bp.aop
-                                 and h["caller_version"] == bp.version), None) if existing else None
+                                 and h["caller_version"] == bp.version and h["resolved"] >= c["version"]), None) if existing else None
                 v = recorded["resolved"] if recorded else reg.resolve_compatible(bp.aop, c["aop"], c["version"])
                 if recorded is None:
                     pub.record_homologation(bp, c["aop"], v, True, [x.case for x in cases], "publicação do chamador", commit=commit)
@@ -367,6 +373,8 @@ class Studio:
                     text = path.read_text(encoding="utf-8").replace(f"{bp.aop}.v{latest}", f"{bp.aop}.v{bp.version}")
                     path.write_text(text, encoding="utf-8")
                     result.dependents_opened.append(str(path))
+        message = reg.git.run("show", "-s", "--format=%B", commit)
+        pub.record_publication("aop", bp.ref, commit, user, role, props, message)
         return result
 
     async def homologate(self, callee: Blueprint, actor: Actor, pub: Publisher, *, commit: str | None = None) -> list[dict[str, Any]]:
@@ -390,9 +398,7 @@ class Studio:
                 out.append(item)
                 continue
             src = CandidateSource(reg, self.st.trail, [], resolve_override={callee.aop: callee.version})
-            text = print_text(caller)[0]
-            comp = compile_text(text, self.st.catalog(), src, published=[b for b in reg.all_latest() if b.aop != caller.aop],
-                                distinct=reg.distinct_codes())
+            comp = self.recompile_published(caller, src, reg.all_latest())
             if comp.blueprint is None:
                 detail = "o chamador não compila com a nova versão"
                 pub.record_homologation(caller, callee.aop, callee.version, False, [], detail, commit=commit)

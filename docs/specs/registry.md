@@ -23,9 +23,13 @@ Steps:
 1. `studio` checks the role and recompiles the draft.
 2. If a previous version exists, the compiler's compatibility check runs ([compiler.md](compiler.md) §3.12).
 3. The regression cases of the AOP run against the candidate (§5).
-4. `registry.publication` writes `<nome>.v<N>.blueprint.yaml`, commits with a message carrying AOP, version, summary of the change, proposals served, user and role, and updates the index.
+4. `registry.publication` writes `<nome>.v<N>.blueprint.yaml`, commits with a message carrying AOP, version, summary of the change, proposals served, user and role, and indexes the version.
 5. If the version is compatible, homologation runs for every compatible caller (§3).
-6. `studio` informs `learning`, which marks the served proposals as `publicada` with version and commit.
+6. `studio` records the served proposals with their version and commit and writes the AOP's publication record when the work finishes.
+
+### 2.1 Resuming publication
+
+The station serializes publications with a lock released when the process exits. After an interruption, repeat the publication command with the same draft, active user and role, and proposal references. If Git already has the version, the Studio checks the commit's authorship and content before reusing it. If the version was indexed, a retry of the latest incomplete version reuses it and its recorded homologations. A completed direct publication still requires the next version.
 
 ## 3. Compatible calls and homologation
 
@@ -73,6 +77,7 @@ origem: P-0004          # the proposal that created the case, when there is one
 ## 6. Catalog, answer, policy and skill publication
 
 - `aopkb catalogo publicar` validates the catalogs and commits only the files the active role owns; the commit message carries user, role and proposals served.
+- If a catalog commit finishes before its publication record is written, run the command again with the same message, user, role and proposal references. With no further edits to publish for that role, the Studio can recover the latest matching catalog commit and record it once.
 - Changing a type, a field, an integration contract or a skill version runs the impact analysis and the regression cases of every affected AOP first. A failure blocks publication and lists what failed.
 - Approved answers and conversation policies are published by their owners with the same rules; a new version serves new conversations.
 - A skill version is deployable only after its change request is approved ([learning.md](learning.md)); the catalog change that pins it is then published by the technical owner, alone or within the proposal's coordinated publication.

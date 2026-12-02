@@ -4,6 +4,7 @@ Learning never changes the base (R4)."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from aopkb.core import jsonutil
@@ -236,7 +237,14 @@ class Proposals:
 
     def mark_published(self, pids: list[str], ref: str, commit: str, actor: Actor) -> None:
         for pid in pids:
-            self._event(pid, "publicacao", actor, {"versao": ref, "commit": commit})
+            self.complete_publication(pid, [{"versao": ref, "commit": commit}], actor)
+
+    def complete_publication(self, pid: str, artifacts: Sequence[dict[str, str]], actor: Actor) -> None:
+        proposal = self.get(pid)
+        missing = [artifact for artifact in artifacts if artifact not in proposal["publicacoes"]]
+        for artifact in missing:
+            self._event(pid, "publicacao", actor, artifact)
+        if missing or proposal["estado"] != "publicada":
             self._event(pid, "estado", actor, {"para": "publicada"})
 
 
