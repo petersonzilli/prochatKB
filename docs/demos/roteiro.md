@@ -446,7 +446,7 @@ Rode o cenário em uma estação de teste criada pelo comando. A consulta de con
 uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_02 -q
 ```
 
-**Confira.** O cenário exige duas autorizações de Transacional e verifica as revisões e evidências no replay. A proposta aparece para Cadastros. Depois da revisão e publicação, a decisão e a versão aparecem como avisos para quem abriu a proposta, em `proposta listar --minhas` e `proposta ver`.
+**Confira.** O cenário exige duas autorizações de Transacional e verifica as revisões e evidências no replay. A proposta aparece para Cadastros. Para consultar a decisão e a versão publicada, use `aopkb proposta ver <id>`. Acrescente `--json` para ver o histórico da proposta.
 
 <a id="caso-5"></a>
 

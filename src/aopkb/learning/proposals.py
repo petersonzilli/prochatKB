@@ -63,9 +63,6 @@ class Proposals:
             if m["tipo"] == "skill" and m["estado"] == "aprovada":
                 m["aprovada_pelo_pedido"] = True
         p["estado"], p["publicacoes"] = state, pubs
-        if p.get("dominio_curadoria"):
-            p["notificacoes"] = [dict(e["data"], tipo=e["type"], dominio=p["dominio_origem"], em=e["at"])
-                                 for e in p["historico"] if e["type"] in ("decisao", "publicacao")]
         return p
 
     def list(self, state: str | None = None, mine: Actor | None = None, *, reviewer: Actor | None = None) -> list[dict[str, Any]]:

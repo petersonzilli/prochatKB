@@ -181,7 +181,7 @@ The [conversational harness specification](specs/conversational-harness.md) desc
 | ID | Scenario | Requirements |
 |---|---|---|
 | S2-01 | Cadastros owns and shares the client-validation sub-AOP; Transacional calls it; an unshared AOP cannot be called. | DEP-04, DEP-07 |
-| S2-02 | Transacional authorizes a contingency path when the borrowed validator encounters a gap. The first and second boletas have separate authorizations and auditable revisions. The first case goes to Cadastros' curation while Transacional continues. Transacional sees the decision and the version published by Cadastros. | DEP-05, DEP-06 |
+| S2-02 | Transacional authorizes a contingency path when the borrowed validator encounters a gap. The first and second boletas have separate authorizations and auditable revisions. The first case goes to Cadastros' curation while Transacional continues. The proposal history records Cadastros' decision and the published version. | DEP-05, DEP-06 |
 | S2-03 | A user with grants in multiple domains acts with the role granted in the active domain and sees only the executions their domain and role allow. Audit sees all domains. An AOP owner sees only the evidence linked to a proposal from another domain. | DEP-02, DEP-08 |
 | S2-04 | Secrets and browser profiles are scoped to domains. Domain and platform engineering manage their respective items. | DEP-10 |
 | S2-05 | Indicators are per domain and track each calling domain's use of shared AOPs. | DEP-11 |
@@ -190,7 +190,7 @@ The [conversational harness specification](specs/conversational-harness.md) desc
 
 The controlled regression suite passed 231 tests, including the CLI inventory. All 33 executions in the archived voice acceptance conversations replayed successfully.
 
-**S2-02 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) uses a simulated contingency query. It verifies that an operator granted only in Cadastros cannot authorize a plan for Transacional, that each boleta requires a fresh act, and that the extension, evidence and authorization are replayable. It also verifies owner-domain curation and the notices shown in the originator's proposals. [Demonstration guide](demos/roteiro.md#caso-contingencia-por-boleta)
+**S2-02 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) uses a simulated contingency query. It verifies that an operator granted only in Cadastros cannot authorize a plan for Transacional, that each boleta requires a fresh act, and that the extension, evidence and authorization are replayable. It also verifies owner-domain curation and the decision and version recorded in the proposal history. [Demonstration guide](demos/roteiro.md#caso-contingencia-por-boleta)
 
 The controlled regression suite passed 232 tests, including the CLI inventory.
 

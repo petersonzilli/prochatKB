@@ -229,12 +229,18 @@ passos:
     command("aop", "publicar", official.stem, "--proposta", pid)
 
     command("entrar", "op_trans")
-    assert "há aviso" in command("proposta", "listar", "--minhas")
+    listing = command("proposta", "listar", "--minhas")
+    assert f"{pid} · publicada" in listing and "há aviso" not in listing
+    details = command("proposta", "ver", pid)
+    assert "aprovada" in details and f"Publicada em {VALIDATOR}.v3" in details
+    assert "Aviso para" not in details
     proposal = json.loads(command("proposta", "ver", pid, "--json"))
     assert (proposal["dominio_origem"], proposal["dominio_curadoria"]) == ("transacional", "cadastros")
     assert proposal["evidencias"] and proposal["aop"] == VALIDATOR
-    assert [n["tipo"] for n in proposal["notificacoes"]] == ["decisao", "publicacao"]
-    assert proposal["notificacoes"][-1]["versao"] == f"{VALIDATOR}.v3"
+    assert "notificacoes" not in proposal
+    decision, publication = [event for event in proposal["historico"] if event["type"] in ("decisao", "publicacao")]
+    assert decision["data"]["decisao"] == "aprovada" and decision["actor"]["domain"] == "cadastros"
+    assert publication["data"]["versao"] == f"{VALIDATOR}.v3"
 
     official_run = run(harness(st).start(BOLETA, 1, {"boleta": boletas[0]}, actor("op_trans", "operador")))
     assert official_run.state == "concluida" and official_run.outcome == "concluido"

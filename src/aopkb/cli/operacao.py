@@ -445,8 +445,7 @@ def register(app: typer.Typer) -> None:
             return out_json(props)
         for p in props:
             destination = f" · curadoria {p['dominio_curadoria']}" if p.get("dominio_curadoria") else ""
-            notices = " · há aviso" if minhas and p.get("notificacoes") else ""
-            typer.echo(f"{p['proposta_id']} · {p['estado']} · {_target(p)} · {_author(p)} · {show_time(p['aberta_em'])}{destination}{notices}")
+            typer.echo(f"{p['proposta_id']} · {p['estado']} · {_target(p)} · {_author(p)} · {show_time(p['aberta_em'])}{destination}")
 
     @proposta.command("ver")
     @guard
@@ -653,7 +652,3 @@ def _print_proposal(p: dict[str, Any]) -> None:
         typer.echo(f"  Autor: {a.get('user')} ({a.get('role')})")
     for pub in p.get("publicacoes", []):
         typer.echo(f"  Publicada em {pub['versao']} · commit {pub['commit'][:10]}")
-    for notice in p.get("notificacoes", []):
-        message = (f"decisão {notice['decisao']} · {notice['justificativa']}" if notice["tipo"] == "decisao"
-                   else f"versão publicada {notice['versao']}")
-        typer.echo(f"  Aviso para {notice['dominio']}: {message}")

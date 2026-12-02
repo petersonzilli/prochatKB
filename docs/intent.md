@@ -237,7 +237,7 @@ AOPs follow the FAOP formalism (Functional Agent Operating Procedures, arXiv 261
 - **DEP-03 [2]** An operator may start an AOP only with the operator role in its owning domain. That domain owns the execution, including calls to AOPs owned by other domains.
 - **DEP-04 [2]** An AOP or catalog item of another domain is used only if marked shared in the version used. Unsharing applies to later versions. Data exchanged through a shared contract remains subject to its access and data-class controls.
 - **DEP-05 [2]** The domain responsible for the execution handles questions, local adjustments and instance extensions inside a borrowed AOP.
-- **DEP-06 [2]** A proposal originating in an AOP goes to the domain that owns that AOP for review. The proposer is notified of the decision and of the version that implements it.
+- **DEP-06 [2]** A proposal originating in an AOP goes to the domain that owns that AOP for review. The proposal history records the decision and the version that implements it for later consultation.
 - **DEP-07 [2]** Only the architect of the owning domain publishes an AOP and decides whether it is shared.
 - **DEP-08 [2]** Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
 - **DEP-09 [2]** Vocabulary is stored in one folder per domain plus a common folder. Each folder states its owner and publisher. For data shared across domains, the contract identifies the authoritative source where applicable and defines the data the consumer receives. The source retains authority over the data it publishes.
