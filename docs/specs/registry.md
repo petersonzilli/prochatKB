@@ -36,7 +36,7 @@ A caller that writes `chamar x/y.v1+` follows compatible versions of `x/y` from 
 - A caller that fails keeps resolving v1. The failure is reported to the caller's architect, who migrates explicitly by publishing a new version of the caller.
 - An incompatible v2 is never resolved by compatible calls; callers migrate explicitly.
 - A pinned call (`.v1`) always uses v1.
-- The executor resolves compatible calls when an instance starts and records the resolution in the trail; running instances never change version.
+- At admission, the registry walks the call tree, including compatible calls nested under pinned calls. The Studio uses the same traversal with the candidate blueprints and overrides for its checks. The instance records the resulting version map in the trail and uses it throughout execution.
 
 ## 4. Impact analysis
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,34 @@ from aopkb.core.ports import Revision
 from aopkb.language.printer import print_text
 
 from .git import Git
+
+
+def compatible_resolutions(
+    root: Blueprint,
+    lookup: Callable[[str, int], Blueprint | None],
+    resolve: Callable[[str, str, int, int], int],
+) -> dict[str, int]:
+    """Record compatible versions throughout the call tree of a new instance."""
+    versions: dict[str, int] = {}
+    seen: set[tuple[str, int]] = set()
+
+    def visit(blueprint: Blueprint) -> None:
+        key = (blueprint.aop, blueprint.version)
+        if key in seen:
+            return
+        seen.add(key)
+        for call in blueprint.calls:
+            callee_name = call["aop"]
+            version = call["version"]
+            if call["compatible"]:
+                version = resolve(blueprint.aop, callee_name, version, blueprint.version)
+                versions[f"{blueprint.ref}>{callee_name}"] = version
+            callee = lookup(callee_name, version)
+            if callee is not None:
+                visit(callee)
+
+    visit(root)
+    return versions
 
 
 class Registry:
@@ -69,25 +97,7 @@ class Registry:
         return best
 
     def resolutions(self, bp: Blueprint) -> dict[str, int]:
-        """Compatible calls of the whole call tree, resolved for a new instance."""
-        out: dict[str, int] = {}
-        seen: set[tuple[str, int]] = set()
-
-        def go(b: Blueprint) -> None:
-            if (b.aop, b.version) in seen:
-                return
-            seen.add((b.aop, b.version))
-            for c in b.calls:
-                v = c["version"]
-                if c["compatible"]:
-                    v = self.resolve_compatible(b.aop, c["aop"], c["version"], b.version)
-                    out[f"{b.aop}.v{b.version}>{c['aop']}"] = v
-                callee = self.get(c["aop"], v)
-                if callee is not None:
-                    go(callee)
-
-        go(bp)
-        return out
+        return compatible_resolutions(bp, self.get, self.resolve_compatible)
 
     # -- dependents and impact ---------------------------------------------------------------
     def callers(self, aop: str, version: int | None = None) -> list[dict[str, Any]]:

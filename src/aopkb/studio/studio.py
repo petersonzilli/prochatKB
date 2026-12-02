@@ -25,6 +25,7 @@ from aopkb.core.types import parse_type
 from aopkb.language.errors import AopSyntaxError
 from aopkb.language.parser import read
 from aopkb.language.printer import print_text
+from aopkb.registry.index import compatible_resolutions
 from aopkb.registry.publication import Publisher
 
 
@@ -65,24 +66,7 @@ class CandidateSource:
         return self.reg.revision(rid)
 
     def resolutions(self, bp: Blueprint) -> dict[str, int]:
-        out: dict[str, int] = {}
-        seen: set[tuple[str, int]] = set()
-
-        def go(b: Blueprint) -> None:
-            if (b.aop, b.version) in seen:
-                return
-            seen.add((b.aop, b.version))
-            for c in b.calls:
-                v = c["version"]
-                if c["compatible"]:
-                    v = self.resolve_compatible(b.aop, c["aop"], c["version"], b.version)
-                    out[f"{b.aop}.v{b.version}>{c['aop']}"] = v
-                callee = self.get(c["aop"], v)
-                if callee is not None:
-                    go(callee)
-
-        go(bp)
-        return out
+        return compatible_resolutions(bp, self.get, self.resolve_compatible)
 
 
 @dataclass

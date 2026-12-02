@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -205,6 +206,15 @@ def test_s1a_04_compatible_version_homologated_per_caller(st: Any, cli: CliRunne
     reg = st.registry
     assert reg.resolve_compatible("cadastros.pj/chamador_compativel", VAL, 1, 1) == 1
     assert reg.resolve_compatible(CAD, VAL, 1, 1) == 2
+    queue = reg.get(FILA, 1)
+    registration = reg.get(CAD, 1)
+    assert queue is not None and registration is not None
+    assert reg.resolutions(queue) == {f"{queue.ref}>{CAD}": 1, f"{registration.ref}>{VAL}": 2}
+    pinned = replace(queue, calls=[{**call, "compatible": False} for call in queue.calls])
+    assert reg.resolutions(pinned) == {f"{registration.ref}>{VAL}": 2}
+    candidate = replace(registration, version=2)
+    source = CandidateSource(reg, st.trail, [candidate], resolve_override={CAD: 2, VAL: 1})
+    assert source.resolutions(queue) == {f"{queue.ref}>{CAD}": 2, f"{candidate.ref}>{VAL}": 1}
     login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
     assert login.exit_code == 0, login.output
     listed = cli.invoke(app, ["aop", "homologacoes", VAL])
