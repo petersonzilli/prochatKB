@@ -168,6 +168,7 @@ A failed validation blocks approval of the affected changes.
 - An owner may also publish an approved change alone (`aop publicar`, `catalogo publicar`) when it does not depend on the others.
 - Publication of a shared artifact runs the impact list's regression cases first; for AOPs, compatible callers are homologated ([registry.md](registry.md) §3).
 - The proposal records every publication (versions and commits); it becomes `publicada` when all its approved changes are published.
+- When an intervention in a borrowed AOP originates a proposal, the proposal records the execution's domain and the owning domain. An extension proposal links both the gap in the borrowed AOP and the revision applied to the execution. The owning architect reviews the change. `aopkb proposta listar --minhas` flags available notices, and `aopkb proposta ver` shows the review decision and the published version.
 - If coordinated publication is interrupted, an approver can repeat `aopkb proposta publicar <id>`. The Studio revalidates the approved set, reuses the identified commits and recorded homologations, and finishes recording the proposal's publications.
 - Rollback publishes the previous version again (or reverts a catalog pin) through the same flow; effects already performed are never reversed automatically.
 

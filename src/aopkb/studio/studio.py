@@ -457,7 +457,9 @@ class Studio:
             raise Refused("a execução já terminou", "estado")
         from aopkb.harness.process import ProcessHarness
 
-        calls = ProcessHarness(self.st).subtree(run_id, call_id)
+        harness = ProcessHarness(self.st)
+        actor = harness.execution_actor(run_id, actor, "ajustar", call_id)
+        calls = harness.subtree(run_id, call_id)
         target_call, step = None, None
         for cid in sorted(calls):
             started = [e for e in events if e.type == "call_started" and e.call_id == cid]

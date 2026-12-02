@@ -294,8 +294,10 @@ def register(app: typer.Typer) -> None:
         props = Proposals(c.st)
         p = props.get(pid)
         m = p["mudancas"][mudanca - 1]
-        if m["dono"] != c.actor.role:  # type: ignore[union-attr]
+        assert c.actor is not None
+        if m["dono"] != c.actor.role:
             fail(f"a mudança {mudanca} pertence a {m['dono']}", 3)
+        actor = props.curation_actor(p, c.actor, m.get("domain"))
         ext = ".aop" if m["tipo"] == "aop" else ".yaml"
         path = c.st.drafts / f"{pid}-mudanca-{mudanca}{ext}"
         if not aplicar:
@@ -317,7 +319,7 @@ def register(app: typer.Typer) -> None:
             fields = {"novo": content}
         else:
             fields = {"arquivos": yaml.safe_load(content)}
-        props._event(pid, "edicao", c.actor, {"mudanca": mudanca, "campos": fields})  # type: ignore[arg-type]
+        props._event(pid, "edicao", actor, {"mudanca": mudanca, "campos": fields})
         typer.echo(f"Mudança {mudanca} de {pid} atualizada; valide de novo: aopkb proposta validar {pid}")
 
     @proposta.command("validar")

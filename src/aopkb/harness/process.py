@@ -7,7 +7,7 @@ import asyncio
 import csv
 import json
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -247,6 +247,19 @@ class ProcessHarness:
                                         data={"act": act, "reason": reason}))
         return Refused(reason)
 
+    def execution_actor(self, run_id: str, actor: Actor, act: str, call_id: str | None = None) -> Actor:
+        if actor.kind != "usuario" or actor.role not in ("operador", "gerente"):
+            return actor
+        row = self.station.trail.run_row(run_id)
+        if row is None:
+            raise AopkbError(f"execução não encontrada: {run_id}")
+        domain = row.get("domain") or row["aop"].split(".", 1)[0]
+        scoped = replace(actor, domain=actor.domain or domain)
+        user = self.station.users.get(actor.user or "")
+        if scoped.domain != domain or user is None or not user.active or not user.can_operate_in(actor.role, domain):
+            raise self.refuse(run_id, scoped, act, f"{act} pede o papel {actor.role} no domínio da execução ({domain})", call_id)
+        return scoped
+
     def record(self, run_id: str, type_: str, actor: Actor, item: Event | None, data: dict[str, Any],
                call_id: str | None = None) -> Event:
         ev = Event(type_, run_id=run_id, call_id=item.call_id if item else call_id, step_id=item.step_id if item else None,
@@ -267,6 +280,7 @@ class ProcessHarness:
         return items[0]
 
     def answer(self, run_id: str, call_id: str, actor: Actor, values: dict[str, Any]) -> Event:
+        actor = self.execution_actor(run_id, actor, "responder", call_id)
         items = self.open_items(run_id, call_id, "interrupt")
         if not items:
             raise self.refuse(run_id, actor, "responder", f"não há pergunta aberta em {call_id}", call_id)
@@ -340,6 +354,7 @@ class ProcessHarness:
     # -- agency acts (process-harness §7) ----------------------------------------------------------
     def authorize(self, run_id: str, call_id: str, actor: Actor, justification: str, agreement: str | None = None,
                   refuse: bool = False) -> Event:
+        actor = self.execution_actor(run_id, actor, "autorizar plano", call_id)
         items = self.open_items(run_id, call_id, "authorize")
         if not items:
             raise self.refuse(run_id, actor, "autorizar plano", f"não há plano aguardando autorização em {call_id}", call_id)
@@ -360,6 +375,7 @@ class ProcessHarness:
                             "alcada": item.data.get("alcada")})
 
     def request_revision(self, run_id: str, call_id: str, actor: Actor, request: str) -> Event:
+        actor = self.execution_actor(run_id, actor, "revisar plano", call_id)
         items = self.open_items(run_id, call_id, "authorize")
         if not items:
             raise AopkbError(f"não há plano aguardando autorização em {call_id}")
@@ -369,6 +385,7 @@ class ProcessHarness:
                                                                                 "revisao": items[0].data.get("revisao")})
 
     def diagnose_gap(self, run_id: str, call_id: str, actor: Actor, guidance: str | None) -> Event:
+        actor = self.execution_actor(run_id, actor, "diagnosticar lacuna", call_id)
         items = self.open_items(run_id, call_id, "pause") + self.open_items(run_id, call_id, "interrupt")
         if not items:
             raise AopkbError(f"não há chamada pausada ou aguardando resposta em {call_id}")

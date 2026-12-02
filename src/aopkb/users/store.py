@@ -19,6 +19,7 @@ from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.ids import NAME_RE
 
 ROLES = ("operador", "gerente", "arquiteto", "engenharia", "politica", "canal", "atendente", "auditoria")
+SCOPED_ROLES = ("arquiteto", "operador", "gerente")
 SESSION_IDLE = timedelta(minutes=30)
 MIN_PASSWORD = 8
 
@@ -38,6 +39,9 @@ class User:
 
     def has_domain_role(self, role: str, domain: str) -> bool:
         return f"{role}@{domain}" in self.grants
+
+    def can_operate_in(self, role: str, domain: str) -> bool:
+        return role in self.grants or self.has_domain_role(role, domain)
 
 
 def _now() -> datetime:
@@ -142,9 +146,11 @@ class Users:
     def _check_roles(roles: Sequence[str]) -> None:
         if "arquiteto" in roles:
             raise AuthError("informe o domínio do arquiteto com arquiteto@<dominio>")
-        bad = [g for g in roles if g not in ROLES and not (
-            g.startswith("arquiteto@") and NAME_RE.fullmatch(g.removeprefix("arquiteto@"))
-        )]
+        bad = []
+        for grant in roles:
+            role, _, domain = grant.partition("@")
+            if grant not in ROLES and (role not in SCOPED_ROLES or not NAME_RE.fullmatch(domain)):
+                bad.append(grant)
         if bad or not roles:
             raise AuthError(f"papéis desconhecidos: {', '.join(bad) or 'nenhum'}. Papéis: {', '.join(ROLES)}")
 

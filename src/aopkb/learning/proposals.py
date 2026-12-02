@@ -5,6 +5,7 @@ Learning never changes the base (R4)."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from aopkb.core import jsonutil
@@ -17,6 +18,12 @@ OWNER = {"aop": "arquiteto", "vocabulario": "arquiteto", "fonte": "arquiteto", "
          "guardrail": "politica", "regra": "politica", "supervisao": "politica", "resposta": "politica",
          "politica_conversa": "canal"}
 INTERVENTIONS = ("answer_accepted", "local_adjustment", "retry_requested", "assistance_finished", "interrupt_expired")
+
+
+def applied_extension_gap(event: Event) -> tuple[Any, ...]:
+    if event.type == "extension_applied" and event.data.get("kind") == "extensao":
+        return tuple(event.data.get("gap") or ())
+    return ()
 
 
 class Proposals:
@@ -56,15 +63,23 @@ class Proposals:
             if m["tipo"] == "skill" and m["estado"] == "aprovada":
                 m["aprovada_pelo_pedido"] = True
         p["estado"], p["publicacoes"] = state, pubs
+        if p.get("dominio_curadoria"):
+            p["notificacoes"] = [dict(e["data"], tipo=e["type"], dominio=p["dominio_origem"], em=e["at"])
+                                 for e in p["historico"] if e["type"] in ("decisao", "publicacao")]
         return p
 
-    def list(self, state: str | None = None, mine: Actor | None = None) -> list[dict[str, Any]]:
+    def list(self, state: str | None = None, mine: Actor | None = None, *, reviewer: Actor | None = None) -> list[dict[str, Any]]:
         out = []
+        architect = self.st.users.get(reviewer.user or "") if reviewer and reviewer.role == "arquiteto" else None
         for r in self.trail.select("SELECT proposta_id FROM propostas ORDER BY seq"):
             p = self.get(r["proposta_id"])
             if state and p["estado"] != state:
                 continue
-            if mine and p["autor"].get("user") != mine.user:
+            author = p["autor"]
+            if mine and (author.get("user") or (author.get("gerado_por") or {}).get("user")) != mine.user:
+                continue
+            curation = p.get("dominio_curadoria")
+            if curation and not mine and architect is not None and not architect.has_domain_role("arquiteto", curation):
                 continue
             out.append(p)
         return out
@@ -73,6 +88,20 @@ class Proposals:
         self.trail.insert("proposta_eventos", {"proposta_id": pid, "at": utcnow(), "type": type_,
                                                "actor": jsonutil.dumps(actor.to_obj()), "data": jsonutil.dumps(data)})
 
+    def curation_actor(self, proposal: dict[str, Any], actor: Actor, domain: str | None = None) -> Actor:
+        curation = proposal.get("dominio_curadoria")
+        if not curation:
+            return actor
+        if not any(change["dono"] == actor.role for change in proposal["mudancas"]):
+            raise Refused("a curadoria é dos donos das mudanças", "papel")
+        if actor.role != "arquiteto":
+            return actor
+        scope = domain or curation
+        user = self.st.users.get(actor.user or "")
+        if actor.domain not in (None, scope) or user is None or not user.active or not user.has_domain_role("arquiteto", scope):
+            raise Refused(f"a curadoria pede o papel arquiteto no domínio {scope}", "dominio")
+        return replace(actor, domain=scope)
+
     # -- opening ------------------------------------------------------------------------------------
     def open_from_run(self, run_id: str, call_id: str, actor: Actor, *, step: str | None = None, ocorrido: str | None = None,
                       solucao: str | None = None, aplica_se_a: str | None = None, mudanca: str | None = None) -> str:
@@ -80,34 +109,49 @@ class Proposals:
             raise Refused("abrir uma proposta pede o papel operador", "papel")
         from aopkb.harness.process import ProcessHarness
 
-        calls = ProcessHarness(self.st).subtree(run_id, call_id)
+        harness = ProcessHarness(self.st)
+        actor = harness.execution_actor(run_id, actor, "abrir proposta", call_id)
+        calls = harness.subtree(run_id, call_id)
         events = self.trail.events(run_id)
         cands = [e for e in events if e.type in INTERVENTIONS and e.call_id in calls and (step is None or e.step_id == step)]
+        cands.extend(e for e in events if (gap := applied_extension_gap(e)) and (gap[0] in calls or e.call_id in calls)
+                     and (step is None or step in (gap[1], e.step_id)))
         if not cands:
             raise AopkbError(f"não há intervenção em {call_id} para originar uma proposta")
-        ev = cands[-1]
-        started = next(e for e in events if e.type == "call_started" and e.call_id == ev.call_id)
+        ev = max(cands, key=lambda candidate: candidate.event_id or 0)
+        gap_addr = applied_extension_gap(ev)
+        source = next((e for e in events if e.type in ("gap_detected", "gap_diagnosis_requested") and e.address == gap_addr), ev)
+        started = next(e for e in events if e.type == "call_started" and e.call_id == source.call_id)
         aop, version = started.data["aop"], started.data["version"]
-        rev = self.trail.get_revision(ev.revision_id or started.revision_id)
+        rev = self.trail.get_revision(source.revision_id or started.revision_id)
         bp = rev.blueprint if rev else None
-        stp = bp.step(ev.step_id) if bp and ev.step_id else None
-        line = stp.line if stp else ev.line
+        stp = bp.step(source.step_id) if bp and source.step_id else None
+        line = stp.line if stp else source.line
         draft = self._draft(events, ev, bp, stp)
         origins = [{"execucao": run_id, "chamada": ev.call_id, "evento": ev.event_id, "tipo": ev.type}]
+        if gap_addr:
+            applied = next(e for e in events if e.type == "call_started" and e.call_id == ev.call_id)
+            origins[0].update(tipo="extensao", aop=applied.data["aop"], versao=applied.data["version"])
+            origins.append({"execucao": run_id, "chamada": source.call_id, "evento": source.event_id, "tipo": "lacuna"})
         if ev.type == "answer_accepted":
             ans = next((e for e in events if e.event_id == ev.data.get("answer")), None)
             if ans:
                 origins.append({"execucao": run_id, "chamada": ans.call_id, "evento": ans.event_id, "tipo": ans.type})
+        owner_domain = aop.split(".", 1)[0]
         data = {
             "dominio_de_aprendizado": "procedimental",
-            "aop": aop, "versao": version, "passo": ev.step_id, "linha": line,
+            "aop": aop, "versao": version, "passo": source.step_id, "linha": line,
             "origens": origins,
             "ocorrido": ocorrido or draft["ocorrido"], "solucao": solucao or draft["solucao"],
             "aplicabilidade": aplica_se_a or draft["aplica_se_a"],
-            "mudancas": [{"artefato": f"aop:{aop}", "tipo": "aop", "dono": OWNER["aop"], "domain": aop.split(".", 1)[0],
+            "mudancas": [{"artefato": f"aop:{aop}", "tipo": "aop", "dono": OWNER["aop"], "domain": owner_domain,
                           "diff": mudanca or draft["mudanca"], "justificativa": draft["justificativa"]}],
             "testes": [], "impacto": {}, "autor": actor.to_obj(),
         }
+        if actor.domain and actor.domain != owner_domain:
+            data.update(dominio_origem=actor.domain, dominio_curadoria=owner_domain)
+        if gap_addr:
+            data["evidencias"] = [e["sha256"] for e in (ev.data.get("diagnostico") or {}).get("evidencias", [])]
         seq = self.trail.next_seq("propostas")
         pid = f"P-{seq:04d}"
         self.trail.insert("propostas", {"proposta_id": pid, "seq": seq, "at": utcnow(), "data": jsonutil.dumps(data)})
@@ -141,6 +185,10 @@ class Proposals:
             out["solucao"] = ev.data.get("after", "")
             out["mudanca"] = f"Linha {ev.line}: instrucao: \"{ev.data.get('after', '')}\""
             out["justificativa"] = ev.data.get("justification", "")
+        elif applied_extension_gap(ev):
+            out["ocorrido"] = (ev.data.get("diagnostico") or {}).get("lacuna") or "Lacuna tratada por uma extensão autorizada."
+            out["solucao"] = f"Caminho aplicado em {ev.data['aop']}."
+            out["mudanca"] = f"Avaliar o caminho aplicado na revisão {ev.data['revision_id']} da execução."
         return out
 
     @staticmethod
@@ -178,6 +226,10 @@ class Proposals:
         p = self.get(pid)
         if p["estado"] not in ("aberta", "devolvida"):
             raise AopkbError(f"{pid} está {p['estado']}; só uma proposta aberta ou devolvida é encaminhada")
+        if p.get("dominio_curadoria") and (run_id := p["origens"][0].get("execucao")):
+            from aopkb.harness.process import ProcessHarness
+
+            actor = ProcessHarness(self.st).execution_actor(run_id, actor, "encaminhar proposta")
         self._event(pid, "estado", actor, {"para": "em_curadoria"})
         self._event(pid, "estado", actor, {"para": "em_revisao"})
 
@@ -202,6 +254,7 @@ class Proposals:
         idxs = [change] if change else [i for i, m in enumerate(p["mudancas"], 1) if m["dono"] == actor.role]
         if not idxs:
             raise Refused(f"o papel {actor.role} não é dono de nenhuma mudança de {pid}", "papel")
+        decisions = []
         for i in idxs:
             m = p["mudancas"][i - 1]
             if m["dono"] != actor.role:
@@ -210,7 +263,9 @@ class Proposals:
                 raise Refused(f"a mudança {i} é o pedido {m.get('mudanca_id')}: aprove-o com aopkb mudanca aprovar", "fluxo")
             if decision == "mantida_individual" and m["dono"] != "arquiteto":
                 raise Refused("só o arquiteto mantém um caso individual", "papel")
-            self._event(pid, "decisao", actor, {"mudanca": i, "decisao": decision, "justificativa": justification})
+            decisions.append((i, self.curation_actor(p, actor, m.get("domain"))))
+        for i, scoped in decisions:
+            self._event(pid, "decisao", scoped, {"mudanca": i, "decisao": decision, "justificativa": justification})
         p = self.get(pid)
         states = [m["estado"] for m in p["mudancas"]]
         if decision == "rejeitada":
@@ -225,6 +280,7 @@ class Proposals:
         p = self.get(pid)
         if p["estado"] != "em_revisao":
             raise AopkbError(f"{pid} está {p['estado']}")
+        actor = self.curation_actor(p, actor)
         self._event(pid, "estado", actor, {"para": "devolvida", "pergunta": question})
 
     def check_publishable(self, pids: list[str], bp: Any) -> None:

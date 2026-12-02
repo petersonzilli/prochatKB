@@ -16,7 +16,7 @@ from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.events import Actor, Event
 from aopkb.trail.store import utcnow
 
-from .proposals import OWNER, Proposals
+from .proposals import OWNER, Proposals, applied_extension_gap
 
 CheckAop = Callable[[str, Any], str]  # (AOP text, catalog) → rendered compile errors ('' when it compiles); given by the interface
 
@@ -486,13 +486,15 @@ class Candidates:
             raise Refused("gerar um candidato pede o papel operador", "papel")
         from aopkb.harness.process import ProcessHarness
 
-        calls = ProcessHarness(self.st).subtree(run_id, call_id)
+        harness = ProcessHarness(self.st)
+        actor = harness.execution_actor(run_id, actor, "gerar proposta", call_id)
+        calls = harness.subtree(run_id, call_id)
         events = self.st.trail.events(run_id)
-        ext = next((e for e in events if e.type == "extension_applied" and e.call_id in calls and e.data.get("kind") == "extensao"), None)
+        ext = next((e for e in events if (address := applied_extension_gap(e)) and (e.call_id in calls or address[0] in calls)), None)
         if ext is None:
             raise AopkbError(f"não há extensão autorizada em {call_id}")
         gap_addr = tuple(ext.data["gap"])
-        gap = next(e for e in events if e.type == "gap_detected" and (e.call_id, e.step_id, e.iteration) == gap_addr)
+        gap = next(e for e in events if e.type in ("gap_detected", "gap_diagnosis_requested") and e.address == gap_addr)
         diag = next(e for e in events if e.type == "diagnosis_finished" and (e.call_id, e.step_id, e.iteration) == gap_addr)
         plan = self.st.trail.get_revision(ext.data["revision_id"])
         splice_call = next(e for e in events if e.type == "call_started" and e.call_id == ext.call_id)
@@ -504,11 +506,14 @@ class Candidates:
                          if f.endswith(".py") or f == "skill.yaml"}
             del name
         gap_call = next(e for e in events if e.type == "call_started" and e.call_id == gap.call_id)
+        gap_domain = gap_call.data["aop"].split(".", 1)[0]
+        borrowed = actor.domain is not None and actor.domain != gap_domain
+        target = gap_call if borrowed else splice_call
         context = {"lacuna": gap.data, "diagnostico": diag.data["diagnostico"], "plano": plan.text if plan else None,
                    "desfecho": next((e.data.get("outcome") for e in events if e.type == "call_finished"
                                      and e.call_id == ext.call_id), None),
                    "artefatos": {"integracao": _spec_view(spec), "skill": skill_src},
-                   "aop": splice_call.data.get("aop"),
+                   "aop": target.data["aop"],
                    "textos": self._current_texts(spec, [str(gap_call.data.get("aop")), str(splice_call.data.get("aop"))])}
         draft = await self._draft(context, self.st.trail.run_row(run_id)["data_mode"], check_aop)
         agent = {"kind": "agente", "gerado_por": actor.to_obj(), "modelo": "deterministico" if
@@ -517,8 +522,9 @@ class Candidates:
         pid = f"P-{seq:04d}"
         changes, impact = await self._changes(pid, draft, actor)
         data = {
-            "dominio_de_aprendizado": "procedimental", "aop": gap.data.get("integration") and splice_call.data["aop"],
-            "versao": splice_call.data.get("version"), "passo": ext.step_id, "linha": ext.line,
+            "dominio_de_aprendizado": "procedimental", "aop": target.data["aop"],
+            "versao": target.data.get("version"), "passo": gap.step_id if borrowed else ext.step_id,
+            "linha": gap.line if borrowed else ext.line,
             "origens": [{"execucao": run_id, "chamada": ext.call_id, "evento": ext.event_id, "tipo": "extensao",
                          "aop": splice_call.data["aop"], "versao": splice_call.data.get("version")},
                         {"execucao": run_id, "chamada": gap.call_id, "evento": gap.event_id, "tipo": "lacuna",
@@ -529,6 +535,8 @@ class Candidates:
             "impacto": impact, "autor": agent,
             "evidencias": [e["sha256"] for e in diag.data["diagnostico"].get("evidencias", [])],
         }
+        if borrowed:
+            data.update(dominio_origem=actor.domain, dominio_curadoria=gap_domain)
         self.st.trail.insert("propostas", {"proposta_id": pid, "seq": seq, "at": utcnow(), "data": jsonutil.dumps(data)})
         props = Proposals(self.st)
         props._event(pid, "estado", Actor("agente"), {"para": "aberta"})

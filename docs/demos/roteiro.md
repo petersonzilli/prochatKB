@@ -13,6 +13,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§3. Correção do validador](#caso-3) | Uma solução pontual vira uma mudança testada e publicada, com aprovação de cada responsável. | §2 |
 | [§4. Boletas de capital de giro](#caso-4) | Outra área aproveita o novo validador. Um CNPJ válido passa e outro, com dígito errado, é recusado. | §3 |
 | [§4.1. Autoria e compartilhamento entre domínios](#caso-dominios) | Cadastros decide quais versões compartilha. Transacional só usa as versões compartilhadas. | Pasta do projeto |
+| [§4.2. Contingência por boleta](#caso-contingencia-por-boleta) | Transacional autoriza uma consulta alternativa em cada boleta e envia o aprendizado para Cadastros. | Pasta do projeto |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -432,6 +433,20 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_01 -q
 ```
 
 **Confira.** O teste passa quando o arquiteto de Transacional recebe uma recusa ao tentar publicar o validador, a boleta continua usando a versão compartilhada anterior e o compilador recusa uma chamada à versão privada. Depois que o arquiteto de Cadastros publica uma nova versão compartilhada, a boleta passa a usá-la. O teste também confere o replay das execuções.
+
+<a id="caso-contingencia-por-boleta"></a>
+
+### 4.2 Concluir duas boletas com decisões locais
+
+O validador compartilhado recebe uma resposta inválida da consulta principal. Transacional pode autorizar uma consulta de contingência para concluir a conferência daquela boleta. Enquanto Cadastros revisa a proposta de melhoria, outra boleta ainda exige sua própria decisão.
+
+Rode o cenário em uma estação de teste criada pelo comando. A consulta de contingência é simulada. Reserve **cerca de 10 a 20 segundos** com as dependências instaladas.
+
+```bash
+uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_02 -q
+```
+
+**Confira.** O cenário exige duas autorizações de Transacional e verifica as revisões e evidências no replay. A proposta aparece para Cadastros. Depois da revisão e publicação, a decisão e a versão aparecem como avisos para quem abriu a proposta, em `proposta listar --minhas` e `proposta ver`.
 
 <a id="caso-5"></a>
 

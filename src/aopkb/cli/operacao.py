@@ -440,11 +440,13 @@ def register(app: typer.Typer) -> None:
     def proposta_listar(estado: str = typer.Option(None, "--estado"), minhas: bool = typer.Option(False, "--minhas"),
                         papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
-        props = _props(c).list(estado, c.actor if minhas else None)
+        props = _props(c).list(estado, c.actor if minhas else None, reviewer=c.actor)
         if json_:
             return out_json(props)
         for p in props:
-            typer.echo(f"{p['proposta_id']} · {p['estado']} · {_target(p)} · {_author(p)} · {show_time(p['aberta_em'])}")
+            destination = f" · curadoria {p['dominio_curadoria']}" if p.get("dominio_curadoria") else ""
+            notices = " · há aviso" if minhas and p.get("notificacoes") else ""
+            typer.echo(f"{p['proposta_id']} · {p['estado']} · {_target(p)} · {_author(p)} · {show_time(p['aberta_em'])}{destination}{notices}")
 
     @proposta.command("ver")
     @guard
@@ -632,6 +634,8 @@ def _author(p: dict[str, Any]) -> str:
 def _print_proposal(p: dict[str, Any]) -> None:
     typer.echo(f"Proposta {p['proposta_id']} · {p['estado']} · {p['dominio_de_aprendizado']}")
     typer.echo(f"  {_target(p, full=True)}")
+    if p.get("dominio_curadoria"):
+        typer.echo(f"  Domínio de origem: {p['dominio_origem']} · Curadoria: {p['dominio_curadoria']}")
     typer.echo(f"  Ocorrido: {p['ocorrido']}")
     typer.echo(f"  Solução: {p['solucao']}")
     typer.echo(f"  Aplica-se a: {p['aplicabilidade']}")
@@ -649,3 +653,7 @@ def _print_proposal(p: dict[str, Any]) -> None:
         typer.echo(f"  Autor: {a.get('user')} ({a.get('role')})")
     for pub in p.get("publicacoes", []):
         typer.echo(f"  Publicada em {pub['versao']} · commit {pub['commit'][:10]}")
+    for notice in p.get("notificacoes", []):
+        message = (f"decisão {notice['decisao']} · {notice['justificativa']}" if notice["tipo"] == "decisao"
+                   else f"versão publicada {notice['versao']}")
+        typer.echo(f"  Aviso para {notice['dominio']}: {message}")

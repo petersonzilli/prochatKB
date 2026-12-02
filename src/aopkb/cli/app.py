@@ -304,14 +304,14 @@ def usuario_ver(nome: str, papel: str = PAPEL) -> None:
 
 
 def _check_grant_domains(st: Station, grants: list[str]) -> None:
-    domains = {grant.removeprefix("arquiteto@") for grant in grants if grant.startswith("arquiteto@")}
+    domains = {grant.partition("@")[2] for grant in grants if "@" in grant}
     if domains and (unknown := domains - st.catalog().domains.keys()):
         fail(f"domínios desconhecidos: {', '.join(sorted(unknown))}")
 
 
 @usuario.command("criar")
 @guard
-def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Para arquitetura, use arquiteto@dominio."),
+def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Concessão de papel, por exemplo operador@transacional."),
                   nome_exibicao: str = typer.Option(None, "--nome"),
                   papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="criar usuário")
@@ -323,7 +323,7 @@ def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-pap
 
 @usuario.command("papeis")
 @guard
-def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Para arquitetura, use arquiteto@dominio."),
+def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Concessão de papel, por exemplo operador@transacional."),
                    papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="papéis de usuário")
     _check_grant_domains(c.st, com_papel)

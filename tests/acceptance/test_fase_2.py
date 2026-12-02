@@ -1,15 +1,18 @@
-"""Domain ownership and versioned sharing (S2-01)."""
+"""Domain ownership, versioned sharing and per-execution extensions (S2-01 and S2-02)."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import replace
+from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
 from aopkb.cli.app import app
+from aopkb.gateway.common import Reply, fail
+from aopkb.gateway.controlado import Controlado
 from aopkb.language.printer import print_text
 from aopkb.station.station import SEED, Station
 from aopkb.studio.studio import Studio
@@ -106,3 +109,134 @@ def test_existing_architects_keep_configured_domains_only(st: Station) -> None:
         assert [log["action"] for log in reopened.users.history("arq")].count("papeis") == 1
     finally:
         reopened.close()
+
+
+def test_s2_02_two_boletas_need_separate_local_extensions(st: Station, cli: CliRunner, monkeypatch: pytest.MonkeyPatch) -> None:
+    primary = "receita.consultar_cnpj"
+    fallback = "receita.consultar_cnpj_contingencia"
+    catalog = st.base / "catalogos/cadastros/integracoes.yaml"
+    integrations = yaml.safe_load(catalog.read_text())
+    integrations[fallback] = integrations[primary]
+    catalog.write_text(yaml.safe_dump(integrations, allow_unicode=True))
+    studio = Studio(st)
+    draft = studio.open_version(f"{VALIDATOR}.v1", new_version=True)
+    draft.write_text(draft.read_text().replace("limites:\n", f"""alcadas:
+  autorizar_contingencia: operador
+agencia:
+  emergente: permitida
+  capacidades: {fallback}
+  autorizacao: autorizar_contingencia
+  investigacao: tempo_maquina 2min, chamadas_de_modelo 4, acoes 2
+limites:
+""", 1))
+    run(studio.publish(draft.stem, actor("arq")))
+    assert st.registry.resolve_compatible(BOLETA, VALIDATOR, 1, 1) == 2
+    for name, grant in (("op_trans", "operador@transacional"), ("op_cad", "operador@cadastros"),
+                        ("arq_trans", "arquiteto@transacional"), ("arq_cad", "arquiteto@cadastros")):
+        st.users.create(name, [grant], PASSWORD, by="eng", must_change=False)
+
+    data_file = st.home / "controlado/dados.yaml"
+    controlled = yaml.safe_load(data_file.read_text())
+    boletas = [json.loads((SEED / "demo" / f"boleta_CG-2026-{number}.json").read_text()) for number in ("0457", "0458")]
+    for boleta, cnpj in zip(boletas, ("31.415.926/0001-71", "27.182.818/0001-29"), strict=True):
+        boleta["cnpj_cliente"] = cnpj
+        next(row for row in controlled["operacoes"] if row["numero"] == boleta["numero_operacao"])["cnpj_cliente"] = cnpj
+    data_file.write_text(yaml.safe_dump(controlled, allow_unicode=True))
+    agency_file = st.home / "controlado/agencia.yaml"
+    agency_file.write_text(yaml.safe_dump({
+        "investigacoes": [{"quando": {"integracao": primary}, "acoes": [
+            {"acao": "consultar", "alvo": fallback, "hipotese": "H1", "args": {"cnpj": "{cnpj}"}},
+        ], "conclusao": {"hipoteses": [{"descricao": "A consulta de contingência confirmou a ficha.",
+                                        "evidencias": [1], "confirmada": True}],
+                         "lacuna": "A consulta primária devolveu um resultado fora do contrato.", "conclusivo": True}}],
+        "planos": [{"quando": {"integracao": primary}, "revisoes": [{"texto": f"""aop: inst/{{run}}/ext-1
+versao: 1
+nome: Consultar a ficha pela contingência
+descricao: Obtém a ficha do mesmo CNPJ pela consulta de contingência autorizada.
+entradas: cnpj
+saidas: ficha
+recursos: receita.cnpjota
+limites:
+  tempo_maquina: 45s
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+passos:
+  ficha = executar {fallback}:
+    com: cnpj = cnpj
+    pos_condicao: nao ficha.encontrado ou ficha.cnpj == cnpj
+    tentativas: 1
+    prazo: 45s
+  devolver ficha
+"""}]}],
+    }, allow_unicode=True))
+
+    handle = Controlado.handle
+
+    def contingency(self: Controlado, integration: str, resource: str, writes: bool,
+                    inputs: dict[str, Any], key: str) -> Reply:
+        if integration == primary:
+            return fail("contrato", "A consulta primária devolveu uma ficha fora do contrato.")
+        if integration == fallback:
+            return self.h_receita__consultar_cnpj(inputs, key)
+        return handle(self, integration, resource, writes, inputs, key)
+
+    monkeypatch.setattr(Controlado, "handle", contingency)
+
+    def command(*args: str, code: int = 0) -> str:
+        result = cli.invoke(app, list(args), env={"AOPKB_SENHA": PASSWORD})
+        assert result.exit_code == code, result.output
+        return result.output
+
+    proposals = []
+    revisions = []
+    for i, boleta in enumerate(boletas):
+        report = run(harness(st).start(BOLETA, 1, {"boleta": boleta}, actor("op_trans", "operador")))
+        events = st.trail.events(report.run_id)
+        assert not any(e.type == "extension_applied" for e in events)
+        target = next(p.call_id for p in report.pending if p.state == "aguardando_autorizacao")
+        command("entrar", "op_cad")
+        assert "domínio da execução (transacional)" in command(
+            "plano", "autorizar", report.run_id, target, "--justificativa", "Consulta de contingência.", code=3)
+        command("entrar", "op_trans")
+        assert "concluida" in command("plano", "autorizar", report.run_id, target, "--justificativa",
+                                      f"Boleta {boleta['numero']}: ficha do mesmo CNPJ na consulta de contingência.")
+        events = st.trail.events(report.run_id)
+        grant, = [e for e in events if e.type == "authorization_granted"]
+        assert grant.actor and grant.actor["domain"] == "transacional"
+        applied, = [e for e in events if e.type == "extension_applied"]
+        revisions.append(applied.revision_id)
+        assert (diagnosis := applied.data["diagnostico"]) and diagnosis["evidencias"]
+        assert st.registry.latest(VALIDATOR) == 2
+        if i == 0:
+            proposal = command("proposta", "abrir", "--execucao", report.run_id, "--chamada", target)
+            pid = proposal.split()[1]
+            proposals.append(pid)
+            command("proposta", "encaminhar", pid)
+
+    assert len(set(revisions)) == 2
+    pid, = proposals
+    command("entrar", "arq_trans")
+    assert pid not in command("proposta", "listar", "--estado", "em_revisao")
+    assert "domínio cadastros" in command("proposta", "editar", pid, "--mudanca", "1", code=3)
+    assert "domínio cadastros" in command("proposta", "devolver", pid, "--pergunta", "Revise a evidência.", code=3)
+    decide = ("proposta", "decidir", pid, "--decisao", "aprovada", "--justificativa", "A consulta de contingência é válida.")
+    assert "domínio cadastros" in command(*decide, code=3)
+    command("entrar", "arq_cad")
+    assert "curadoria cadastros" in command("proposta", "listar", "--estado", "em_revisao")
+    command(*decide)
+    official = studio.open_version(f"{VALIDATOR}.v2", new_version=True)
+    official.write_text(official.read_text().replace(f"executar {primary}:", f"executar {fallback}:"))
+    command("aop", "publicar", official.stem, "--proposta", pid)
+
+    command("entrar", "op_trans")
+    assert "há aviso" in command("proposta", "listar", "--minhas")
+    proposal = json.loads(command("proposta", "ver", pid, "--json"))
+    assert (proposal["dominio_origem"], proposal["dominio_curadoria"]) == ("transacional", "cadastros")
+    assert proposal["evidencias"] and proposal["aop"] == VALIDATOR
+    assert [n["tipo"] for n in proposal["notificacoes"]] == ["decisao", "publicacao"]
+    assert proposal["notificacoes"][-1]["versao"] == f"{VALIDATOR}.v3"
+
+    official_run = run(harness(st).start(BOLETA, 1, {"boleta": boletas[0]}, actor("op_trans", "operador")))
+    assert official_run.state == "concluida" and official_run.outcome == "concluido"
+    assert st.trail.call_rows(official_run.run_id)[1]["version"] == 3
+    assert not any(e.type == "extension_applied" for e in st.trail.events(official_run.run_id))

@@ -37,8 +37,8 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | `aopkb entrar [<usuario>]` | Opens the CLI session; with an initial password, asks for a new one first. |
 | `aopkb sair` / `aopkb quem` / `aopkb senha` | Ends the session / shows user, roles, expiry / changes own password. |
 | `aopkb usuario listar \| ver <u>` | Users and their history (never passwords). |
-| `aopkb usuario criar <u> --com-papel <p> ... [--nome "<nome>"]` | Creates a user with an initial password. Use `--com-papel arquiteto@cadastros` to grant architecture in Cadastros. `engenharia`. |
-| `aopkb usuario papeis <u> --com-papel <p> ...` | Replaces the user's grants. Repeat `--com-papel` for each role or architecture domain to keep. `engenharia`. |
+| `aopkb usuario criar <u> --com-papel <p> ... [--nome "<nome>"]` | Creates a user with an initial password. Example grants are `arquiteto@cadastros`, `operador@transacional` and `gerente@transacional`. `engenharia`. |
+| `aopkb usuario papeis <u> --com-papel <p> ...` | Replaces the user's grants. Repeat `--com-papel` for each grant to keep. `engenharia`. |
 | `aopkb usuario redefinir-senha <u>` / `desativar <u>` / `reativar <u>` | `engenharia`. |
 | `aopkb usuario recuperar <u>` | Without a session, by the owner of the station folder. |
 
