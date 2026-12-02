@@ -47,6 +47,65 @@ async def send(stream: PresentationStream, text: str) -> None:
 
 
 @pytest.mark.parametrize(("transcription", "expected"), [
+    ("1, 2, 3, 4, 5, 6", "123456"),
+    ("12/34/56", "123456"),
+    ("O código é 123 456.", "123456"),
+    ("doze, trinta e quatro, cinquenta e seis", "123456"),
+    ("cento e vinte e três quatrocentos e cinquenta e seis", "123456"),
+    ("zero sete vinte e quatro noventa e três", "072493"),
+    ("zero, setecentos e vinte e quatro, noventa e três", "072493"),
+    ("7/24/93", None),
+    ("vinte e quatro, noventa e três", None),
+    ("123/456/7", None),
+    ("C1-23-4-5", None),
+    ("o código é 12a34 56", None),
+    ("o código é dois mil", None),
+])
+def test_spoken_confirmation_code_requires_exactly_six_digits(transcription: str, expected: str | None) -> None:
+    from aopkb.harness.conversation.confirmation_code import CodeInput, code_input
+
+    assert code_input(transcription, spoken=True) == CodeInput(expected)
+    assert code_input(transcription) is None
+
+
+@pytest.mark.parametrize("text", ["Quero cancelar o Pix.", "Qual é a tarifa?", "Muda para R$ 123456."])
+def test_spoken_code_keeps_other_requests_in_general_routing(text: str) -> None:
+    from aopkb.harness.conversation.confirmation_code import code_input
+
+    assert code_input(text, spoken=True) is None
+
+
+@pytest.mark.parametrize("pending", [False, True])
+def test_only_a_code_can_span_a_long_pause_between_spoken_groups(monkeypatch: pytest.MonkeyPatch, pending: bool) -> None:
+    from aopkb.harness.conversation.channels import MacVoice
+
+    silence = bytes(640)
+    voice_frame = b"\x00\x04" * 320
+    frames = iter([voice_frame] + [silence] * 35 + [voice_frame] + [silence] * 60)
+
+    async def read_frame() -> bytes:
+        return next(frames)
+
+    async def transcribe(pcm: bytes) -> str:
+        expected = voice_frame + silence * 25
+        if pending:
+            expected = voice_frame + silence * 35 + voice_frame + silence * 60
+        assert pcm == expected
+        return "12 34 56"
+
+    async def scenario() -> None:
+        voice = MacVoice.__new__(MacVoice)
+        monkeypatch.setattr(voice, "transcribe", transcribe)
+        events = voice._recognize(read_frame, code_pending=lambda: pending)
+        try:
+            assert [(await anext(events)).kind for _ in range(4)] == ["ready", "onset", "transcribing", "final"]
+        finally:
+            await events.aclose()
+
+    run(scenario())
+
+
+@pytest.mark.parametrize(("transcription", "expected"), [
     ("0, 3, 7, 4, 2, 1,", "037421"),
     ("[ruído] 0, 3, 7, 4, 2, 1,", "037421"),
     ("O valor é 123,456 reais.", "O valor é 123,456 reais."),
@@ -263,6 +322,48 @@ def test_nonspeech_interrupt_does_not_create_a_turn_and_restores_the_confirmatio
         assert interrupted.data["confirmacao"] == delivered.data["confirmacao"]
         assert interrupted.data["id"] != delivered.data["id"]
         assert not _controlado(st).state().get("transferencias")
+
+    run(scenario())
+    assert run(verify_conversation(st.trail, cv, st.functions)).matches
+
+
+@pytest.mark.parametrize("width", [2, 3])
+def test_voice_checks_grouped_codes_and_keeps_partial_codes_out_of_routing(st: Any, width: int) -> None:
+    conv, cv = setup(st, "voz")
+    bank = _controlado(st)
+
+    async def play(text: str, mark: Callable[[Position], None]) -> None:
+        mark(1.0)
+
+    async def scenario() -> None:
+        stream = PresentationStream(conv, cv, play, channel="voz")
+        for text in (REQUEST, ACCOUNT, "Confirmo."):
+            await send(stream, text)
+        code = bank.last_code("C-1001")
+        assert code is not None
+
+        partial = "O código é " + code[:width]
+        response = await conv.turn(cv, partial, turn_id="codigo-incompleto")
+        assert any("código completo de seis dígitos" in text for text in response)
+        assert not [event for event in conv.events(cv) if event.type == "confirmation_code_checked"]
+        assert not bank.state().get("transferencias")
+        assert await conv.turn(cv, partial, turn_id="codigo-incompleto")
+
+        wrong = str((int(code[0]) + 1) % 10) + code[1:]
+        grouped_wrong = "/".join(wrong[i:i + width] for i in range(0, 6, width))
+        await send(stream, grouped_wrong)
+        assert not bank.state().get("transferencias")
+        grouped = "/".join(code[i:i + width] for i in range(0, 6, width))
+        await conv.turn(cv, grouped, turn_id="codigo-correto")
+        await conv.turn(cv, grouped, turn_id="codigo-correto")
+        assert [row["valor"] for row in bank.state()["transferencias"]] == [100]
+
+        events = conv.events(cv)
+        turns = [event for event in events if event.type == "turn_received" and event.data.get("desafio")]
+        assert len(turns) == 3
+        assert all(st.trail.read_evidence(event.evidence[0]).decode() == "[código de confirmação]" for event in turns)
+        assert not [event for event in events if event.type == "dialogue_routed" and event.data.get("turno", 0) > 3]
+        assert [event.data["valido"] for event in events if event.type == "confirmation_code_checked"] == [False, True]
 
     run(scenario())
     assert run(verify_conversation(st.trail, cv, st.functions)).matches
@@ -499,8 +600,9 @@ def test_cli_session_reaches_the_same_pending_confirmation(
                 spoken.append(text)
                 mark(0.25)
 
-            async def inputs(self) -> AsyncIterator[ChannelInput]:
+            async def inputs(self, *, code_pending: Callable[[], bool] | None = None) -> AsyncIterator[ChannelInput]:
                 assert self.prepared
+                assert code_pending is not None and not code_pending()
                 yield ChannelInput("ready")
                 for text in ("", REQUEST, ACCOUNT):
                     yield ChannelInput("onset")

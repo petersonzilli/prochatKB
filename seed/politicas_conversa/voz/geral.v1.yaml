@@ -3,6 +3,6 @@ versao: 1
 dono: atendimento/canal
 descricao: Adaptação das políticas de conversa para voz local.
 confirmacao_forte:
-  pedir_codigo: "Qual é o código do app?"
+  pedir_codigo: "Diga o código do app. Pode falar dígito a dígito ou em grupos."
 conversa_social:
   nao_entendi: "Pode repetir?"

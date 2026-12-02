@@ -228,6 +228,8 @@ For “Yes, but what is the fee?” during a Pix confirmation, keep the operatio
 
 The router emits `termos` for this question. The text harness checks the quote through the executor and answers from `termos.<aop>` in the channel policy. An outstanding challenge is dropped when asked about the terms or when its opening is superseded. The bank verifies the code against the challenge issued for that opening, and the trail links a successful check to the confirmation act it authorized.
 
+While a voice confirmation waits for the code, the adapter allows longer pauses between groups. The harness normalizes a complete spoken code to six digits, preserving any explicit leading zeros. Incomplete code readings ask for the full code again. Code readings are masked in the trail and handled directly by the confirmation flow.
+
 The text and voice transports use the same presentation receipts and interruption handling. An interim utterance can stop output. Only recognized speech from a final transcript enters the turn pipeline. The local voice adapter removes sound annotations from the transcript. If sound detection stops a pending prompt and the capture contains only non-speech, the channel presents the pending question again using the current state. An unfinished presentation recovered on restart has an unknown boundary and material terms are presented again.
 
 ### 15.6 Informational requests and acceptance

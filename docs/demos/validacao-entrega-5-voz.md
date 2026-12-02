@@ -147,7 +147,7 @@ export SIMBANCO_HOME="/caminho/mostrado/no/terminal-1/simbanco"
 uv run simbanco codigo --cliente C-1001
 ```
 
-Volte ao **Terminal 1** e **fale os seis dígitos**, um a um. Aguarde o sistema anunciar o Pix de R$ 200 e o comprovante. Se o código for recusado, consulte-o novamente no Terminal 2 e repita os seis dígitos no microfone. Depois do comprovante, pressione **Ctrl+C** no Terminal 1 para voltar ao prompt.
+Volte ao **Terminal 1** e **fale o código completo**, dígito a dígito, em pares ou em trios. Por exemplo, `123456` pode ser lido como “doze, trinta e quatro, cinquenta e seis” ou “cento e vinte e três, quatrocentos e cinquenta e seis”. Use pausas breves entre os grupos e fale explicitamente qualquer zero inicial. Aguarde o sistema anunciar o Pix de R$ 200 e o comprovante. Se o banco pedir para repetir, consulte o código no Terminal 2 e diga-o por inteiro. Depois do comprovante, pressione **Ctrl+C** no Terminal 1 para voltar ao prompt.
 
 ## 5. Conferir o resultado e o replay
 

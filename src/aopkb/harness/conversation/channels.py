@@ -145,11 +145,11 @@ class MacVoice:
                 await _stop(process)
             return output.with_suffix(".txt").read_text().strip()
 
-    async def inputs(self) -> AsyncGenerator[ChannelInput]:
+    async def inputs(self, *, code_pending: Callable[[], bool] | None = None) -> AsyncGenerator[ChannelInput]:
         if (aec := self.aec) is not None:
             aec.reset_capture()
             async with aclosing(self._recognize(
-                aec.read_frame, preroll=10, playback_active=lambda: aec.playing,
+                aec.read_frame, preroll=10, playback_active=lambda: aec.playing, code_pending=code_pending,
             )) as source:
                 async for item in source:
                     yield item
@@ -161,7 +161,9 @@ class MacVoice:
         stream = process.stdout
         assert stream is not None
         try:
-            async with aclosing(self._recognize(lambda: stream.readexactly(FRAME_BYTES))) as source:
+            async with aclosing(self._recognize(
+                lambda: stream.readexactly(FRAME_BYTES), code_pending=code_pending,
+            )) as source:
                 async for item in source:
                     yield item
         except asyncio.IncompleteReadError as exc:
@@ -171,12 +173,13 @@ class MacVoice:
 
     async def _recognize(
         self, read_frame: Callable[[], Awaitable[bytes]], *, preroll: int = 0,
-        playback_active: Callable[[], bool] | None = None,
+        playback_active: Callable[[], bool] | None = None, code_pending: Callable[[], bool] | None = None,
     ) -> AsyncGenerator[ChannelInput]:
         before: deque[bytes] = deque(maxlen=preroll)
         recent: deque[bool] = deque(maxlen=5)
         utterance = bytearray()
         quiet = 0
+        end_silence = 25
         ready = False
         while True:
             chunk = await read_frame()
@@ -208,10 +211,11 @@ class MacVoice:
                 utterance.extend(b"".join(before))
                 before.clear()
                 recent.clear()
+                end_silence = 60 if code_pending is not None and code_pending() else 25
                 yield ChannelInput("onset")
             utterance.extend(chunk)
             quiet = 0 if voiced else quiet + 1
-            if quiet >= 25 or len(utterance) >= FRAME_BYTES * 1500:
+            if quiet >= end_silence or len(utterance) >= FRAME_BYTES * 1500:
                 yield ChannelInput("transcribing")
                 text = await self.transcribe(bytes(utterance))
                 utterance.clear()

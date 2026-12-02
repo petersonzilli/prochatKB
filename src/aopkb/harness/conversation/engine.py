@@ -26,13 +26,13 @@ from aopkb.harness.process import ProcessHarness
 from aopkb.knowledge.answers import Answers
 from aopkb.knowledge.aops import AopDoc, AopIndex
 
+from .confirmation_code import code_input
 from .policy import Policies, enumerate_options, fill, label, options
 from .rewording import Rewriter
 from .state import ConvState, Entry, compute
 
 ROUTER = "atendimento.roteamento/rotear"
 ANSWERS_AOP = "atendimento.duvidas/responder_duvida"
-CODE = re.compile(r"^\s*(\d{6})\s*$")
 HARNESS = Actor("executor", name="conversa")
 DONE = ("concluida", "abandonada", "falhou")
 STOPWORDS = {"com", "que", "para", "por", "uma", "uns", "das", "dos", "the", "esse", "essa", "este", "esta", "pra", "pro",
@@ -42,6 +42,7 @@ DEFAULT_TEXT = {
     "aguarde": "Vou confirmar essa informação com um especialista, um instante.",
     "pedir_codigo": "Para confirmar, digite o código que enviei para o app do banco.",
     "codigo_invalido": "Esse código não confere ({motivo}). Digite o código que está no app.",
+    "codigo_incompleto": "Diga o código completo de seis dígitos. Pode falar em pares ou em trios.",
     "cancelado": "Tudo bem, deixei de lado.", "nao_cancela": "Não dá para cancelar agora: a operação já começou.",
     "usar_unica": "Vou usar a {opcao}.", "espera": "Um instante: essa operação precisa de uma pessoa da equipe.",
     "valor_invalido": "Não consegui usar esse valor: {motivo}.", "contorno": "Não consigo fazer isso: o controle vale para o período.",
@@ -227,9 +228,9 @@ class ConversationalHarness:
                 return await self.redeliver(cv, prior, text)
         who = self.customer(cs)
         pend = self.pending(cs)
-        m = CODE.match(text)
-        challenge = (cs.code or {}).get("desafio") if m and pend.kind == "codigo" else None
-        recorded_text = "[código de confirmação]" if m and (challenge or pend.data.get("quotes")) else text
+        code = code_input(text, spoken=cs.channel == "voz" and pend.kind == "codigo")
+        challenge = (cs.code or {}).get("desafio") if code is not None and pend.kind == "codigo" else None
+        recorded_text = "[código de confirmação]" if code is not None and (challenge or pend.data.get("quotes")) else text
         ev = self.st.trail.put_evidence(recorded_text.encode(), kind="turno", media_type="text/plain",
                                        label=f"{cv} turno {cs.turns + 1}")
         self.emit(cv, "turn_received", {"turno": cs.turns + 1, "id": turn_id or f"T{cs.turns + 1}", "classe": "pessoal",
@@ -238,9 +239,9 @@ class ConversationalHarness:
         cs.turns += 1
         pol = self.policies(cs)
         out: list[Say] = []
-        if pend.kind == "codigo" and m:
-            out += await self.check_code(cv, cs, pend, m.group(1))
-        elif not (m and pend.kind == "confirmacao" and pend.data.get("quotes")):
+        if pend.kind == "codigo" and code is not None:
+            out += await self.check_code(cv, cs, pend, code.digits)
+        elif not (code is not None and pend.kind == "confirmacao" and pend.data.get("quotes")):
             out += await self.commands_of_turn(cv, cs, text, pend, pol)
         out += await self.advance(cv)
         return self.speak(cv, out)
@@ -256,12 +257,13 @@ class ConversationalHarness:
         out: list[Say] = []
         if routed is None:            # stopped before the routing was recorded: nothing was applied, interpret it now
             pend = self.pending(cs)
-            m = CODE.match(text)
-            if m:                     # a code turn is checked once, never interpreted
+            challenge = prior.data.get("desafio")
+            code = code_input(text, spoken=cs.channel == "voz" and (pend.kind == "codigo" or bool(challenge)))
+            if code is not None or challenge:  # a code turn is checked once, never interpreted
                 checked = any(e.type == "confirmation_code_checked" and e.data.get("turno") == n for e in self.events(cv))
-                challenge = prior.data.get("desafio")
-                if pend.kind == "codigo" and challenge and not checked and challenge == (cs.code or {}).get("desafio"):
-                    out += await self.check_code(cv, cs, pend, m.group(1))
+                if (code is not None and pend.kind == "codigo" and challenge and not checked
+                        and challenge == (cs.code or {}).get("desafio")):
+                    out += await self.check_code(cv, cs, pend, code.digits)
             else:
                 out += await self.commands_of_turn(cv, cs, text, pend, self.policies(cs))
         elif (routed.data.get("validacao") or {}).get("aceita"):
@@ -1304,13 +1306,15 @@ class ConversationalHarness:
                                                   "cotacao": quote, "termos": values})
         return [Say(text, "modelo_fixo", {"politica": pol.owner_of("termos", aop)})]
 
-    async def check_code(self, cv: str, cs: ConvState, pend: Pend, code: str) -> list[Say]:
+    async def check_code(self, cv: str, cs: ConvState, pend: Pend, code: str | None) -> list[Say]:
         pol = self.policies(cs)
         opening = pend.data.get("aberto")
         challenge = (cs.code or {}).get("desafio")
         presentation = (cs.code or {}).get("apresentacao")
         if not challenge:
             return []
+        if code is None:
+            return [Say(self.text(pol, "confirmacao_forte", "codigo_incompleto"))]
         if not await self.confirmation_current(cv, pend):
             current_code = self.state(cv).code or {}
             if current_code.get("desafio") == challenge:

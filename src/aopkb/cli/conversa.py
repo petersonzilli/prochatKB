@@ -37,6 +37,7 @@ def _mask(value: Any) -> Any:
 
 async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_first: bool) -> None:
     from aopkb.harness.conversation.channels import MacVoice, TextChannel
+    from aopkb.harness.conversation.confirmation_code import code_input
     from aopkb.harness.conversation.presentation import ChannelInput
     from aopkb.harness.conversation.session import ConversationSession, file_inputs
 
@@ -58,6 +59,9 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
 
     mic_ready = False
     ready_message = "Microfone ativo · Pode falar."
+
+    def code_pending() -> bool:
+        return conv.pending(conv.state(cv)).kind == "codigo"
 
     def voice_status(message: str) -> None:
         typer.secho(f"Voz · {message}", fg=typer.colors.BRIGHT_CYAN, bold=True, err=True)
@@ -87,7 +91,8 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
             if item.kind == "final":
                 if scripted:
                     text = item.text
-                    typer.echo(f"cliente> {'[código de confirmação]' if len(text) == 6 and text.isdigit() else text}")
+                    masked = code_input(text, spoken=channel_name == "voz" and code_pending()) is not None
+                    typer.echo(f"cliente> {'[código de confirmação]' if masked else text}")
                 elif item.text in ("/encerrar", "/sair"):
                     if item.text == "/encerrar":
                         conv.end(cv, c.actor)
@@ -102,7 +107,12 @@ async def _dialogue_async(c: Any, conv: Any, cv: str, turnos: Path | None, pump_
     if not scripted:
         typer.echo("Use /sair para deixar a conversa aberta ou /encerrar para concluí-la." if channel_name == "chat"
                    else "Use Ctrl-C para deixar a conversa aberta.")
-    source = file_inputs(turnos) if turnos is not None else channel.inputs()
+    if turnos is not None:
+        source = file_inputs(turnos)
+    elif isinstance(channel, MacVoice):
+        source = channel.inputs(code_pending=code_pending)
+    else:
+        source = channel.inputs()
     try:
         async with aclosing(source):
             await session.run(turns(source), scripted=scripted, resume=pump_first)
