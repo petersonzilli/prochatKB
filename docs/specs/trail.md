@@ -142,6 +142,8 @@ A restored station receives the origin's custody table and appends its `restore`
 
 Events of a run in order; recorded result of a step by `(call, step, iteration)`; waiting calls with reason and who must act; interventions and authorizations of a run; timeline of a call with lines; revisions used and their steps; totals of time, attempts, model calls and tokens; a conversation with its instances; masked past-case summaries for knowledge search.
 
+The execution view and audit summary use the same interpretation of a run. Each audit summary derives state, calls, revisions and interventions from one read of that run's events.
+
 ## 9. Replay
 
 Replay reapplies an execution's logic over what was recorded (AUD-04).

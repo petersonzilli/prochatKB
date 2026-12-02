@@ -21,6 +21,11 @@ def line_of(st: Station, revision_id: str | None, line: int | None) -> str:
 
 
 def run_view(st: Station, run_id: str) -> dict[str, Any]:
+    view, _ = _read_run(st, run_id)
+    return view
+
+
+def _read_run(st: Station, run_id: str) -> tuple[dict[str, Any], list[Event]]:
     run = st.trail.run_row(run_id)
     if run is None:
         raise KeyError(run_id)
@@ -31,29 +36,29 @@ def run_view(st: Station, run_id: str) -> dict[str, Any]:
         if e.type != "call_started":
             continue
         d = e.data
-        fin = next((x for x in events if x.type == "call_finished" and x.call_id == e.call_id), None)
+        call_finished = next((x for x in events if x.type == "call_finished" and x.call_id == e.call_id), None)
         last = [x for x in events if x.call_id == e.call_id and x.type in ("step_started", "step_finished")]
         current = last[-1] if last and last[-1].type == "step_started" else None
         calls.append({"chamada": e.call_id, "pai": d.get("parent_call"), "aop": d.get("aop"), "versao": d.get("version"),
                       "item": d.get("item"), "estado": states.get(e.call_id or "", "em_andamento"),
-                      "desfecho": fin.data.get("outcome") if fin else None,
+                      "desfecho": call_finished.data.get("outcome") if call_finished else None,
                       "linha": current.line if current else None,
                       "texto": line_of(st, current.revision_id, current.line) if current else ""})
-    fin = [e for e in events if e.type == "run_finished"]
+    run_finished = next((e for e in reversed(events) if e.type == "run_finished"), None)
     started = next((e for e in events if e.type == "run_started"), None)
-    return {"execucao": run_id, "aop": run["aop"], "versao": run["version"], "estado": history.run_state(events),
+    view = {"execucao": run_id, "aop": run["aop"], "versao": run["version"], "estado": history.run_state(events),
             "modo": run["data_mode"], "supervisao": run["supervision"], "ator": run["actor"], "inicio": run["at"],
             "teste": run["test"], "conversa": run["conversation_id"],
             "resolucoes": started.data.get("resolutions", {}) if started else {},
-            "desfecho": fin[-1].data.get("outcome") if fin else None,
-            "saidas": {k: v.get("v") for k, v in (fin[-1].data.get("outputs") or {}).items()} if fin else {},
+            "desfecho": run_finished.data.get("outcome") if run_finished else None,
+            "saidas": {k: v.get("v") for k, v in (run_finished.data.get("outputs") or {}).items()} if run_finished else {},
             "chamadas": calls, "pendencias": [p.__dict__ for p in history.pending(events)],
             "totais": history.totals(events)}
+    return view, events
 
 
 def audit_summary(st: Station, run_id: str) -> dict[str, Any]:
-    view = run_view(st, run_id)
-    events = st.trail.events(run_id)
+    view, events = _read_run(st, run_id)
     started = next(e for e in events if e.type == "run_started")
     revisions = sorted({e.revision_id for e in events if e.revision_id})
     revs = []

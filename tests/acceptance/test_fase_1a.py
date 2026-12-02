@@ -7,6 +7,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -14,7 +15,7 @@ from typer.testing import CliRunner
 
 from aopkb.cli.app import app
 from aopkb.compiler.compiler import compile_text
-from aopkb.core import history
+from aopkb.core import history, jsonutil
 from aopkb.core.blueprint import to_yaml
 from aopkb.core.errors import Refused
 from aopkb.language.printer import print_text
@@ -381,11 +382,18 @@ def test_s1a_12_local_adjustment_only_for_that_call(st: Any, cli: CliRunner) -> 
 # --- S1A-13 ----------------------------------------------------------------------------------------------------------
 
 
-def test_s1a_13_audit_and_replay_without_base(st: Any, tmp_path: Path) -> None:
+def test_s1a_13_audit_and_replay_without_base(st: Any, tmp_path: Path, cli: CliRunner) -> None:
     rep = run(harness(st).start(FILA, None, {"data_referencia": "2026-11-29"}, ANA))
     assert rep.state == "concluida"
-    s = audit_summary(st, rep.run_id)
+    with patch.object(st.trail, "events", wraps=st.trail.events) as read_events:
+        s = audit_summary(st, rep.run_id)
+        read_events.assert_called_once_with(rep.run_id)
     assert s["revisoes"] and s["codigo"]["pacote"] and s["contratos"]
+    login = cli.invoke(app, ["entrar", "aud"], env={"AOPKB_SENHA": "senha-inicial-1"})
+    assert login.exit_code == 0, login.output
+    result = cli.invoke(app, ["auditar", rep.run_id, "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == json.loads(jsonutil.dumps(s))
     trail = audit_trail(st, rep.run_id)
     assert any(e["texto"].startswith("resultados = para cada") for e in trail)
     ev = next(e for e in trail if e["evidencias"])
@@ -454,6 +462,7 @@ def test_s1a_14_recovery_requires_station_owner_and_engineering_user(
 
 def test_s1a_15_backup_restore_custody(st: Any, tmp_path: Path, cli: CliRunner) -> None:
     rep = run(harness(st).start(VAL, None, {"cnpj_informado": "31.415.926/0001-71"}, ANA))
+    original = audit_summary(st, rep.run_id)
     st.set_secret("cnpjota", "segredo-xyz", "demo@cnpjota.localhost")
     login = cli.invoke(app, ["entrar", "ana"], env={"AOPKB_SENHA": "senha-inicial-1"})
     assert login.exit_code == 0, login.output
@@ -475,6 +484,10 @@ def test_s1a_15_backup_restore_custody(st: Any, tmp_path: Path, cli: CliRunner) 
     try:
         kinds = [k["type"] for k in st2.trail.custody()]
         assert kinds == ["backup", "restore"]
+        restored = audit_summary(st2, rep.run_id)
+        assert {key: value for key, value in restored.items() if key != "custodia"} == {
+            key: value for key, value in original.items() if key != "custodia"
+        }
         assert run(replay(st2.trail, rep.run_id, st2.functions)).matches
         assert st2.secret("cnpjota")["valor"] == "segredo-xyz"
         from aopkb.station.lifecycle import conferir
