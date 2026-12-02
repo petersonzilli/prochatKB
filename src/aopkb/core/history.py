@@ -3,7 +3,7 @@ state and pending items with who must act."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
@@ -45,6 +45,33 @@ def confirmation(events: Iterable[Event]) -> Confirmation:
         elif e.type == CONFIRMATION_CLOSE and state.opening is not None and state.invalidated is None:
             state.closed = e
     return state
+
+
+PLAN_RESULTS = ("plan_compiled", "agency_no_plan")
+
+
+def plan_results(events: Iterable[Event]) -> Iterator[Event]:
+    """Final outcomes of plan batches, excluding individual failed compiler attempts."""
+    return (e for e in events if e.type == "agency_no_plan" or (e.type == "plan_compiled" and e.data.get("ok")))
+
+
+def plan_revisions(events: Iterable[Event], revision: int | None = None) -> tuple[Event | None, Event | None]:
+    """Latest compiled and latest failed revision at one address, in trail order."""
+    compiled = failed = None
+    for e in plan_results(events):
+        if revision is not None and e.data.get("revisao") != revision:
+            continue
+        if e.type == "plan_compiled":
+            compiled = e
+        else:
+            failed = e
+    return compiled, failed
+
+
+def failed_plan_requests(events: list[Event]) -> set[int | None]:
+    """The starts of plan batches that ultimately failed, even if acts arrived during compilation."""
+    failed = {(e.address, e.data.get("lote")) for e in events if e.type == "agency_no_plan"}
+    return {e.event_id for e in events if e.type == "plan_requested" and (e.address, e.data.get("lote")) in failed}
 
 
 @dataclass

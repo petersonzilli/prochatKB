@@ -75,13 +75,26 @@ class ReplayTrail(Trail):
         occurrences: dict[tuple[Any, ...], int] = defaultdict(int)
         last_open_in_call: dict[str | None, tuple[Any, ...]] = {}
         last_open_at: dict[tuple[Any, ...], tuple[Any, ...]] = {}
+        authorization_splice: dict[tuple[Any, ...], tuple[Any, ...]] = {}
+        failed_starts = history.failed_plan_requests(events)
+        key: tuple[Any, ...] | None
         for e in events:
-            if e.type in OPENINGS:
-                base = (e.type, e.call_id, e.step_id, e.iteration)
+            if e.type in OPENINGS or e.type == "plan_requested":
+                base = (e.type, *e.address)
                 occurrences[base] += 1
                 key = base + (occurrences[base],)
-                last_open_in_call[e.call_id] = key
-                last_open_at[(e.call_id, e.step_id, e.iteration)] = key
+                if e.type == "authorization_requested":
+                    authorization_splice[tuple(e.data.get("gap") or e.address)] = e.address
+                if e.type == "plan_requested":
+                    # A failed revision leaves the authorization open. Release later acts after
+                    # the failed attempt starts, so replay consumes each request in its own pass.
+                    splice = authorization_splice.get(e.address)
+                    if splice is None or e.event_id not in failed_starts:
+                        continue
+                else:
+                    splice = e.address
+                last_open_in_call[splice[0]] = key
+                last_open_at[splice] = key
             elif e.type in ACTS and not (e.type == "run_abandoned" and e.data.get("ponto_seguro")):
                 key = last_open_at.get((e.call_id, e.step_id, e.iteration)) if e.step_id else None
                 key = key or last_open_in_call.get(e.call_id)
@@ -125,8 +138,8 @@ class ReplayTrail(Trail):
                 super().append(_copy(e))
             return out
         out = super().append(event, evidence)
-        if event.type in OPENINGS:
-            base = (event.type, event.call_id, event.step_id, event.iteration)
+        if event.type in OPENINGS or event.type == "plan_requested":
+            base = (event.type, *event.address)
             self.seen[base] += 1
             for act in self.acts_after.get(base + (self.seen[base],), []):
                 super().append(_copy(act))
@@ -191,10 +204,8 @@ class ReplayAgency:
         return out
 
     def _result(self, evs: list[Event]) -> dict[str, Any]:
-        for e in reversed(evs):
-            if e.type == "agency_no_plan" or (e.type == "plan_compiled" and e.data.get("ok")):
-                return dict(e.data)
-        return {"ok": False, "erros": "sem lote gravado"}
+        latest = next(history.plan_results(reversed(evs)), None)
+        return dict(latest.data) if latest else {"ok": False, "erros": "sem lote gravado"}
 
     async def emergent(self, ex: Any, ctx: Any) -> dict[str, Any]:
         return self._result(self._replay(ex, ctx.addr))

@@ -1368,8 +1368,16 @@ class Executor:
         return evs[-1] if evs else None
 
     def latest_plan(self, addr: tuple[Any, ...]) -> Event | None:
-        evs = [e for e in self.journal.at(addr, "plan_compiled", "agency_no_plan") if e.data.get("ok") or e.type == "agency_no_plan"]
-        return evs[-1] if evs else None
+        compiled, failed = history.plan_revisions(self.journal.at(addr, *history.PLAN_RESULTS))
+        return compiled or failed
+
+    def pending_plan_revision(self, opened: Event, gap: tuple[Any, ...]) -> Event | None:
+        # The request was consumed when compilation began. A request submitted while the
+        # model was working is still pending if that attempt failed.
+        failed_starts = history.failed_plan_requests(self.journal.at(gap, "plan_requested", "agency_no_plan"))
+        cutoff = max([opened.event_id or 0, *(event_id or 0 for event_id in failed_starts)])
+        return next((e for e in reversed(self.journal.call_events(opened.call_id or "", "plan_revision_requested"))
+                     if (e.event_id or 0) > cutoff and (e.address == opened.address or e.step_id is None)), None)
 
     def authorization_verdict(self, splice: tuple[Any, ...], opened: Event, level: dict[str, Any], revision: int) -> str:
         """pendente | autorizado | recusado. Records refused acts with their reason."""
@@ -1452,10 +1460,9 @@ class Executor:
                     raise _Pause("lacuna", "o plano foi recusado; a chamada aguarda a operação", klass=klass)
             else:
                 assert opened is not None
-                revs = [e for e in self.journal.call_events(splice[0], "plan_revision_requested")
-                        if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, splice[1])]
-                if revs:
-                    result = await self.agency.revise(self, ctx, str(revs[-1].data.get("pedido", "")), data)
+                change = self.pending_plan_revision(opened, addr)
+                if change:
+                    result = await self.agency.revise(self, ctx, str(change.data.get("pedido", "")), data)
                     if result.get("ok"):
                         sp = result["ponto"]
                         self.request_authorization((sp["call"], sp["step"], sp["iteration"]), result, addr, level_name, level,
@@ -1562,11 +1569,9 @@ class Executor:
         closed = self.journal.last(addr, "authorization_closed")
         verdict = closed.data["result"] if closed is not None and (closed.event_id or 0) > (opened.event_id or 0) else None
         if verdict is None:
-            revs = [e for e in self.journal.call_events(frame.call_id, "plan_revision_requested")
-                    if (e.event_id or 0) > (opened.event_id or 0) and e.step_id in (None, step.id)]
-            if revs:
-                result = await self.agency.plan_node(self, ctx, step, request=str(revs[-1].data.get("pedido", "")),
-                                                     previous=data)
+            change = self.pending_plan_revision(opened, addr)
+            if change:
+                result = await self.agency.plan_node(self, ctx, step, request=str(change.data.get("pedido", "")), previous=data)
                 if result.get("ok"):
                     self.request_authorization(addr, result, addr, step.authorization or "", level, "plano", step.timeout)
                 return Wait("aguardando_autorizacao")

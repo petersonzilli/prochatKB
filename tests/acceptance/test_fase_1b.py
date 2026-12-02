@@ -10,6 +10,7 @@ import pytest
 import yaml
 from typer.testing import CliRunner
 
+from aopkb.cli.agencia import print_plan
 from aopkb.cli.app import app
 from aopkb.core import history
 from aopkb.core.errors import Refused
@@ -100,6 +101,42 @@ def test_s1b_02_gap_diagnosed_planned_authorized_and_extended(st: Any) -> None:
     # S1B-09: replay matches without contacting models or systems
     result = run(replay(st.trail, rep.run_id, st.functions))
     assert result.matches, [s for s in result.steps if s.status == "diverge"][:3]
+
+
+@pytest.mark.parametrize("revise_again", [False, True])
+def test_failed_revision_keeps_the_compiled_extension_available(
+    st: Any, revise_again: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = st.home / "controlado" / "agencia.yaml"
+    data = yaml.safe_load(path.read_text())
+    data["planos"][0]["revisoes"].insert(1, {"quando_pedido": "revisão inválida", "texto": "inválido"})
+    path.write_text(yaml.safe_dump(data, allow_unicode=True))
+    rep = act2(st)
+    h = harness(st)
+    target = item(rep, "extensão").call_id
+    h.request_revision(rep.run_id, target, ANA, "revisão inválida")
+    rep = run(h.conduct(rep.run_id))
+    assert item(rep, "extensão").call_id == target
+    assert not any(p.state == "aguardando_retomada" for p in rep.pending)
+    rep = run(h.conduct(rep.run_id))
+    assert [e.data["revisao"] for e in events(st, rep.run_id, "agency_no_plan")] == [2]
+    print_plan(st, rep.run_id, target)
+    visible = capsys.readouterr().out
+    assert "Revisão 2 rejeitada na compilação. Última revisão compilada: 1." in visible
+    assert f"plano autorizar {rep.run_id} {target}" in visible
+    print_plan(st, rep.run_id, target, revision=2)
+    rejected = capsys.readouterr().out
+    assert "Revisão 2 rejeitada na compilação" in rejected and "plano autorizar" not in rejected
+
+    if revise_again:
+        h.request_revision(rep.run_id, target, ANA, "Inclua o motivo e a referência.")
+        rep = run(h.conduct(rep.run_id))
+    h.authorize(rep.run_id, target, ANA, "Cadastro manual.")
+    h.authorize(rep.run_id, target, GIL, "De acordo.")
+    rep = run(h.conduct(rep.run_id))
+    applied = next(e for e in events(st, rep.run_id, "extension_applied") if e.call_id == target)
+    assert applied.data["revisao"] == (3 if revise_again else 1)
+    assert run(replay(st.trail, rep.run_id, st.functions)).matches
 
 
 # --- S1B-07 · notes beat ------------------------------------------------------------------------------------

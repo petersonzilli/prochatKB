@@ -10,6 +10,7 @@ import typer
 import yaml
 
 from aopkb.core import history
+from aopkb.core.events import Event
 
 from .common import USAGE, ctx, fail, fmt_value, guard, out_json, show_time
 
@@ -22,10 +23,9 @@ def _subtree(st: Any, run_id: str, call_id: str) -> set[str]:
     return ProcessHarness(st).subtree(run_id, call_id)
 
 
-def _gap(st: Any, run_id: str, call_id: str, declared: bool = False) -> tuple[list[Any], Any]:
+def _gap(st: Any, run_id: str, call_id: str, events: list[Event], *, declared: bool = False) -> tuple[list[Event], Event]:
     """Events at the address of the gap in the call's subtree; with `declared`, also a declared plan node's."""
     calls = _subtree(st, run_id, call_id)
-    events = st.trail.events(run_id)
     gaps = [e for e in events if e.type in ("gap_detected", "diagnosis_started") and e.call_id in calls]
     if not gaps:
         auth = [e for e in events if e.type == "authorization_requested" and e.call_id in calls]
@@ -37,17 +37,17 @@ def _gap(st: Any, run_id: str, call_id: str, declared: bool = False) -> tuple[li
     if not gaps:
         fail(f"não há lacuna nem diagnóstico em {call_id}" + (" nem plano declarado" if declared else ""))
     g = gaps[0]
-    addr = (g.call_id, g.step_id, g.iteration)
-    return [e for e in events if (e.call_id, e.step_id, e.iteration) == addr], g
+    return [e for e in events if e.address == g.address], g
 
 
 def print_plan(st: Any, run_id: str, call_id: str, revision: int | None = None) -> None:
-    evs, gap = _gap(st, run_id, call_id, declared=True)
     from aopkb.station.reading import line_of
 
+    events = st.trail.events(run_id)
+    evs, gap = _gap(st, run_id, call_id, events, declared=True)
     cls = next((e for e in evs if e.type == "failure_classified"), None)
     text = line_of(st, gap.revision_id, gap.line)
-    started = next((e for e in st.trail.events(run_id) if e.type == "call_started" and e.call_id == gap.call_id), None)
+    started = next((e for e in events if e.type == "call_started" and e.call_id == gap.call_id), None)
     name = started.data["aop"].rsplit("/", 1)[1] + f".v{started.data['version']}" if started else ""
     if gap.type == "plan_requested":
         typer.echo(f"Plano declarado · {run_id} · {gap.call_id} {name}\n  objetivo: {gap.data.get('objetivo')}")
@@ -64,13 +64,19 @@ def print_plan(st: Any, run_id: str, call_id: str, revision: int | None = None) 
         tiers = diag.data["por_camada"]
         typer.echo(f"  Investigação: {len(diag.data['acoes'])} ações ({' · '.join(f'{k}: {v}' for k, v in sorted(tiers.items()))}) · "
                    f"{diag.data['duracao']}s · {diag.data['chamadas_de_modelo']} chamadas de modelo")
-    plans = [e for e in evs if e.type == "plan_compiled" and e.data.get("ok")]
-    if not plans:
-        no = [e for e in evs if e.type == "agency_no_plan"]
-        typer.echo("\nNenhum plano cabe no teto." + (f"\n{no[-1].data.get('erros', '')}" if no else ""))
+    plan, failed = history.plan_revisions(evs, revision)
+    if revision is not None and plan is None and failed is None:
+        fail(f"revisão {revision} não encontrada em {call_id}")
+    if plan is None:
+        if failed:
+            typer.echo(f"\nRevisão {failed.data['revisao']} rejeitada na compilação.\n{failed.data.get('erros', '')}")
+        else:
+            typer.echo("\nNenhum plano cabe no teto.")
         return
-    plan = next((p for p in plans if p.data["revisao"] == revision), plans[-1]) if revision else plans[-1]
     d = plan.data
+    if failed and (failed.event_id or 0) > (plan.event_id or 0):
+        typer.echo(f"\nRevisão {failed.data['revisao']} rejeitada na compilação. "
+                   f"Última revisão compilada: {d['revisao']}.\n{failed.data.get('erros', '')}")
     sp = d["ponto"]
     typer.echo(f"\nPlano · revisão {d['revisao']} · substitui {sp['call']} linha {sp.get('linha')} ({sp.get('texto') or ''})")
     for i, line in enumerate((d["texto"] or "").split("\n"), 1):
@@ -86,20 +92,26 @@ def print_plan(st: Any, run_id: str, call_id: str, revision: int | None = None) 
     typer.echo(f"  assinatura: FNF-{sig['fnf']} +{'+'.join(sig['extensions'])} · IA {sig['ai_level']} · "
                f"limites: {d['limites'].get('machine_time')} de máquina")
     typer.echo(f"  a AOP oficial não muda; vale só para {sp['call']} nesta execução")
-    auth = [e for e in st.trail.events(run_id) if e.type == "authorization_requested" and e.call_id == sp["call"] and e.step_id == sp["step"]]
+    addr = (sp["call"], sp["step"], sp.get("iteration", ""))
+    auth = [e for e in events if e.type == "authorization_requested" and e.address == addr
+            and e.data.get("revision_id") == d["revision_id"]]
     if auth:
         a = auth[-1]
-        grants = [e for e in st.trail.events(run_id) if e.type == "authorization_granted" and e.call_id == sp["call"]
-                  and (e.event_id or 0) > (a.event_id or 0)]
+        rejected = {e.data.get("ato") for e in events if e.type == "authorization_rejected" and e.address == addr}
+        grants = [e for e in events if e.type == "authorization_granted" and e.call_id == a.call_id
+                  and (e.address == addr or e.step_id is None) and (e.event_id or 0) > (a.event_id or 0)
+                  and e.data.get("revisao") in (None, d["revisao"]) and e.event_id not in rejected]
         done = {(g.actor or {}).get("role") for g in grants}
         missing = [r for r in a.data.get("roles", []) if r not in done]
+        if a.data.get("mode") != "all" and any(r in done for r in a.data.get("roles", [])):
+            missing = []
         sep = " + " if a.data.get("mode") == "all" else ", "
         typer.echo(f"\nAlçada {a.data.get('alcada')}: {sep.join(a.data.get('roles', []))} · "
                    + (f"faltam: {', '.join(missing)}" if missing else "autorizações completas"))
         for g in grants:
             typer.echo(f"  autorizado por {(g.actor or {}).get('user')} ({(g.actor or {}).get('role')}) · {g.data.get('justificativa')}"
                        + (f" · acordo {g.data.get('acordo')}" if g.data.get("acordo") else ""))
-        if missing:
+        if missing and any(e.event_id == a.event_id for e, _ in history.open_items(events)):
             typer.echo(f"  aopkb plano autorizar {run_id} {call_id} --papel {missing[0]} --justificativa \"...\"")
 
 
@@ -119,7 +131,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def lacuna_ver(run_id: str, call_id: str, papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
-        evs, gap = _gap(c.st, run_id, call_id)
+        evs, gap = _gap(c.st, run_id, call_id, c.st.trail.events(run_id))
         if json_:
             return out_json([e.__dict__ for e in evs])
         cls = next((e for e in evs if e.type == "failure_classified"), None)

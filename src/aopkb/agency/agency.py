@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aopkb.compiler.compiler import PlanContext, compile_text
-from aopkb.core import jsonutil
+from aopkb.core import history, jsonutil
 from aopkb.core.blueprint import revision_id, to_yaml, walk
 from aopkb.core.durations import to_seconds
 from aopkb.core.events import Actor
@@ -92,8 +92,10 @@ literais ({...}), nulo nem aritmética: um valor composto vem de uma integraçã
 Os argumentos de 'com' são as entradas do contrato da integração; os campos escritos são as saídas dele, na ordem.
 Não há variáveis locais: todo campo lido ou escrito é um campo do vocabulário ('campos_do_vocabulario', com o tipo
 de cada um), e o valor escrito tem o tipo do campo; valores de enumeração se escrevem sem aspas.
-Laços: '<lista> = para cada <item> em <lista>, no maximo <N> itens:' com 'coletar <campo>' no fim do bloco; o teto
-'no maximo' é obrigatório."""
+Laços: '<lista> = para cada <item> em <lista>, no maximo <N> itens:' com 'coletar <campo>' na última linha dentro
+do bloco. Cada iteração só pode escrever campos novos; use a lista coletada para levar o resultado para fora.
+O cálculo do limite soma os prazos de todas as tentativas e multiplica o custo do corpo pelo 'no maximo',
+mesmo se houver uma saída antecipada. Evite colocar ações demoradas dentro de laços."""
 
 AgencyModel = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
 
@@ -172,8 +174,12 @@ class Agency:
     async def revise(self, ex: Any, ctx: GapContext, request: str, previous: dict[str, Any]) -> dict[str, Any]:
         lote = self._batch(ex, ctx.addr)
         diag = previous.get("diagnostico") or {}
-        return await self.plan(ex, ctx, lote, diag, revision=int(previous.get("revisao", 1)) + 1, request=request,
+        return await self.plan(ex, ctx, lote, diag, revision=self._next_revision(ex, ctx), request=request,
                                previous_text=previous.get("texto"))
+
+    def _next_revision(self, ex: Any, ctx: GapContext) -> int:
+        results = history.plan_results(ex.journal.at(ctx.addr, *history.PLAN_RESULTS))
+        return 1 + max((int(e.data["revisao"]) for e in results), default=0)
 
     # -- investigation ----------------------------------------------------------------------
     async def investigate(self, ex: Any, ctx: GapContext, lote: int, objective: str | None = None,
@@ -429,7 +435,7 @@ class Agency:
                         previous: dict[str, Any] | None = None) -> dict[str, Any]:
         lote = self._batch(ex, ctx.addr)
         declared = {"objetivo": step.objective, "devolve": step.returns, "limites": step.plan_limits}
-        rev = int((previous or {}).get("revisao", 0)) + 1
+        rev = self._next_revision(ex, ctx)
         return await self.plan(ex, ctx, lote, {}, revision=rev, request=request, previous_text=(previous or {}).get("texto"),
                                kind="plano", declared=declared)
 

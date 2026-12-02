@@ -85,7 +85,7 @@ The policy that governs a gap is the one of the nearest call on the route whose 
 
 ### 6.4 Revision
 
-The operator may ask for changes in natural language (AGT-08): add a check, avoid a capability, change the delivery, investigate a point. The request, with the current plan and the diagnosis, produces a new plan that is compiled again. Each revision is recorded; only the latest pending revision can be authorized.
+The operator may ask for changes in natural language (AGT-08), such as adding a check or changing the delivery. Each request uses the current plan and diagnosis to draft a numbered revision. A successful compilation creates a new pending authorization. If the compiler rejects the revision, the last compiled plan keeps its authorization opening. The operator can inspect the errors, issue another request, or authorize the compiled revision. `aopkb plano ver --revisao` selects a specific compiled or rejected revision. Replay uses the recorded start of a failed compilation batch to release requests that arrived while it was running.
 
 ### 6.5 Selection mode (λ2)
 
