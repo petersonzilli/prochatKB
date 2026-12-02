@@ -10,7 +10,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
 | 1d | Conversational evolution | 1c | done · `uv run pytest`, live acceptance and replay for deliveries 1 to 5 · fd084d2 |
-| 2 | Domains | 1d | in progress · S2-01 and S2-02 pass in controlled acceptance and replay |
+| 2 | Domains | 1d | in progress · S2-01 through S2-03 pass in controlled acceptance and replay |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
 
@@ -193,6 +193,10 @@ The controlled regression suite passed 231 tests, including the CLI inventory. A
 **S2-02 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) uses a simulated contingency query. It verifies that an operator granted only in Cadastros cannot authorize a plan for Transacional, that each boleta requires a fresh act, and that the extension, evidence and authorization are replayable. It also verifies owner-domain curation and the decision and version recorded in the proposal history. [Demonstration guide](demos/roteiro.md#caso-contingencia-por-boleta)
 
 The controlled regression suite passed 232 tests, including the CLI inventory.
+
+**S2-03 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) verifies active-domain role selection, scoped lists, refusal by execution ID and evidence hash, and unrestricted audit access. The contingency scenario also verifies that the architect of the borrowed AOP can open a linked proposal evidence item while the originating execution stays restricted. [Demonstration guide](demos/roteiro.md#caso-acesso-por-dominio)
+
+The controlled regression suite passed 233 tests, including the CLI inventory.
 
 ## Phase 3 · HTML cockpit
 

@@ -17,6 +17,7 @@ from aopkb.core.events import Actor
 from aopkb.registry.git import Git
 from aopkb.users.store import ROLES
 
+from .access import Access
 from .station import SEED, Station
 
 FOLDERS = ("base", "skills", "evidencias", "rascunhos", "sandbox", "perfis/navegador", "cache", "controlado", "manual",
@@ -148,9 +149,9 @@ def demo(folder: Path, password: str, *, publish: bool = False, secrets_from: St
         st.close()
 
 
-def estado(st: Station) -> dict[str, Any]:
+def estado(st: Station, *, access: Access | None = None) -> dict[str, Any]:
     reg = st.registry
-    runs = st.trail.runs()
+    runs = access.runs() if access else st.trail.runs()
     waiting = []
     for run in runs:
         events = st.trail.events(run["run_id"])
@@ -159,14 +160,15 @@ def estado(st: Station) -> dict[str, Any]:
                 waiting.append({"execucao": run["run_id"], "chamada": p.call_id, "quem": p.who, "motivo": p.reason,
                                 "ate": p.until})
     from aopkb.learning.proposals import Proposals
-    props = [p for p in Proposals(st).list() if p["estado"] not in ("publicada", "rejeitada", "mantida_individual")]
+    props = [p for p in Proposals(st).list() if p["estado"] not in ("publicada", "rejeitada", "mantida_individual")
+             and (access is None or access.sees_proposal(p))]
     return {
         "estacao": str(st.home),
         "aops_publicadas": [f"{r['aop']}.v{r['version']}" for r in reg.rows()],
         "execucoes": len([r for r in runs if not r["test"]]),
         "aguardando": waiting,
         "propostas_abertas": [{"proposta": p["proposta_id"], "estado": p["estado"], "aop": p["aop"]} for p in props],
-        "custodia": st.trail.custody(),
+        "custodia": st.trail.custody() if access is None or access.station_wide else [],
     }
 
 

@@ -342,7 +342,7 @@ def test_s1b_05_06_learning_cycle_and_propagation(st: Any, cli: CliRunner, monke
     architect = st.users.get("arq")
     st.users.set_roles("arq", ["arquiteto@transacional"], by="eng")
     revoked = cli.invoke(app, ["proposta", "publicar", pid])
-    assert revoked.exit_code == 3 and "papel arquiteto no domínio cadastros" in revoked.stderr
+    assert revoked.exit_code == 3 and "proposta fora do domínio ativo ou sem acesso" in revoked.stderr
     assert st.registry.git.head() == before and props.get(pid)["estado"] == "aprovada"
     st.users.set_roles("arq", architect.grants, by="eng")
 

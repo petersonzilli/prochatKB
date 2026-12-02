@@ -126,6 +126,7 @@ def register(app: typer.Typer) -> None:
                          papel: str = PAPEL) -> None:
         """Abre uma conversa como o canal, para a identidade de um cliente, e conduz o diálogo no terminal."""
         c = ctx(papel)
+        c.access.require_station_wide("iniciar conversa")
         if modo not in ("ao_vivo", "controlado"):
             fail("modo deve ser ao_vivo ou controlado")
         if canal not in ("chat", "voz"):
@@ -141,6 +142,7 @@ def register(app: typer.Typer) -> None:
                            papel: str = PAPEL) -> None:
         """Retoma no terminal uma conversa aberta: entrega o que chegou (a resposta de um atendente) e segue o diálogo."""
         c = ctx(papel)
+        c.access.require_station_wide("retomar conversa")
         conv = _conv(c)
         cs = conv.state(cv)
         if cs.status == "encerrada":
@@ -154,6 +156,7 @@ def register(app: typer.Typer) -> None:
         from aopkb.harness.conversation.state import compute
 
         c = ctx(papel)
+        c.access.require_station_wide("listar conversas")
         conv = _conv(c)
         rows = []
         for r in c.st.trail.conversations():
@@ -173,6 +176,7 @@ def register(app: typer.Typer) -> None:
     def conversa_ver(cv: str, papel: str = PAPEL, json_: bool = JSON) -> None:
         """Uma conversa: turnos, atos, instâncias e contexto (mascarados conforme o papel)."""
         c = ctx(papel)
+        c.access.require_station_wide("consultar conversa")
         conv = _conv(c)
         cs = conv.state(cv)
         full = (c.actor.role if c.actor else "") in SEE_ALL
@@ -235,6 +239,7 @@ def register(app: typer.Typer) -> None:
     def conversa_latencias(papel: str = PAPEL, json_: bool = JSON) -> None:
         """Resume as medições de apresentação por canal."""
         c = ctx(papel)
+        c.access.require_station_wide("consultar latências de conversas")
         groups: dict[tuple[str, str], list[int]] = {}
         for row in c.st.trail.conversations():
             for event in c.st.trail.conversation_events(row["conversation_id"]):
@@ -252,6 +257,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def conversa_encerrar(cv: str, papel: str = PAPEL) -> None:
         c = ctx(papel)
+        c.access.require_station_wide("encerrar conversa")
         _conv(c).end(cv, c.actor)
         typer.echo(f"{cv} encerrada")
 
@@ -260,6 +266,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def atendimento_pendencias(papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel, roles=("atendente",), act="ver pendências do atendimento")
+        c.access.require_station_wide("ver pendências do atendimento")
         items = _conv(c).attendant_items()
         if json_:
             return out_json(items)
@@ -282,6 +289,7 @@ def register(app: typer.Typer) -> None:
     def atendimento_responder(cv: str, chamada: str = typer.Argument(None), texto: str = typer.Option(..., "--texto"),
                               uso_do_rascunho: str = typer.Option(None, "--uso-do-rascunho"), papel: str = PAPEL) -> None:
         c = ctx(papel, roles=("atendente",), act="responder ao cliente")
+        c.access.require_station_wide("responder ao cliente")
         if uso_do_rascunho and uso_do_rascunho not in ("usado", "corrigido", "descartado"):
             fail("--uso-do-rascunho é usado, corrigido ou descartado", USAGE)
         asyncio.run(_conv(c).attendant_answer(cv, c.actor, texto, uso_do_rascunho, chamada))  # type: ignore[arg-type]
@@ -291,6 +299,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def atendimento_devolver(cv: str, papel: str = PAPEL) -> None:
         c = ctx(papel, roles=("atendente",), act="devolver a conversa")
+        c.access.require_station_wide("devolver a conversa")
         _conv(c).hand_back(cv, c.actor)  # type: ignore[arg-type]
         typer.echo(f"{cv} devolvida ao harness")
 

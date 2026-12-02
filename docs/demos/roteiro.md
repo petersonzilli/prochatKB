@@ -14,6 +14,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§4. Boletas de capital de giro](#caso-4) | Outra área aproveita o novo validador. Um CNPJ válido passa e outro, com dígito errado, é recusado. | §3 |
 | [§4.1. Autoria e compartilhamento entre domínios](#caso-dominios) | Cadastros decide quais versões compartilha. Transacional só usa as versões compartilhadas. | Pasta do projeto |
 | [§4.2. Contingência por boleta](#caso-contingencia-por-boleta) | Transacional autoriza uma consulta alternativa em cada boleta e envia o aprendizado para Cadastros. | Pasta do projeto |
+| [§4.3. Acesso por domínio](#caso-acesso-por-dominio) | O domínio ativo determina o papel usado e quais execuções, trilhas e evidências a pessoa pode consultar. | Pasta do projeto |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -447,6 +448,20 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_02 -q
 ```
 
 **Confira.** O cenário exige duas autorizações de Transacional e verifica as revisões e evidências no replay. A proposta aparece para Cadastros. Para consultar a decisão e a versão publicada, use `aopkb proposta ver <id>`. Acrescente `--json` para ver o histórico da proposta.
+
+<a id="caso-acesso-por-dominio"></a>
+
+### 4.3 Consultar execuções com o domínio ativo
+
+Uma mesma pessoa pode ser operadora em Transacional e arquiteta em Cadastros. Para listar as execuções de Transacional, coloque `--dominio transacional` antes de `execucao listar`. O papel é escolhido entre as concessões daquele domínio. A auditoria pode consultar os dois domínios.
+
+Rode os cenários abaixo na pasta do projeto. Eles criam uma estação de teste. Reserve **cerca de 10 a 20 segundos** com as dependências instaladas.
+
+```bash
+uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k 's2_02 or s2_03' -q
+```
+
+**Confira.** Com Transacional ativo, a consulta direta a uma execução de Cadastros é recusada, inclusive na trilha e no replay. Na sessão do arquiteto de Cadastros, use `aopkb --dominio cadastros proposta ver <id> --json` para encontrar os hashes em `evidencias`. Abra um deles com `aopkb --dominio cadastros proposta ver <id> --evidencia <hash>`. A execução de origem segue restrita a quem tem acesso a Transacional.
 
 <a id="caso-5"></a>
 

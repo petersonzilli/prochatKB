@@ -159,8 +159,8 @@ def restore(archive: Path, home: Path, *, username: str, password: str, secrets:
         users = Users(root / "usuarios.sqlite")
         user = users.authenticate(username, password, allow_must_change=True)
         users.close()
-        if not {"operador", "engenharia"} & set(user.roles):
-            raise Refused("quem restaura é um usuário do backup com operador ou engenharia", "papel")
+        if not {"operador", "engenharia"} & set(user.grants):
+            raise Refused("restaurar exige um usuário do backup com papel de operador ou engenharia na estação inteira", "papel")
         st.close()
         for d in ("sandbox", "perfis/navegador", "cache", "controlado", "manual", "conducao"):
             (root / d).mkdir(parents=True, exist_ok=True)

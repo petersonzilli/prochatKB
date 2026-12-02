@@ -15,7 +15,7 @@ Who may do what, how authority is checked, and the security controls that hold i
 | `atendente` | Answer conversations and questions handed off by the conversational harness. |
 | `auditoria` | Read every execution, trail, revision and evidence, and replay. |
 
-Every role may audit and replay, because those acts only read. A user may hold several roles; every act uses one **active role** among them, and the trail records user and active role.
+Every role may audit and replay executions within its scope. A user may hold several roles. Each act uses one **active role**, and the trail records the user and that role.
 
 ## 2. Authority levels (alçadas)
 
@@ -44,8 +44,8 @@ Every role may audit and replay, because those acts only read. A user may hold s
 | Relax a supervision preset | A role in the domain's `quem_pode_relaxar`, with progression criteria met. |
 | Answer a handed-off conversation | `atendente`. |
 | Open a conversation as the channel (simulation in the CLI) | `operador` or `canal`. |
-| Audit and replay | Any role with a session. |
-| Backup and restore | `operador` or `engenharia`; on restore, a user of the backup. |
+| Audit and replay | A role granted for the execution's domain, or a station-wide role. |
+| Backup and restore | Station-wide `operador` or `engenharia`. On restore, the user must exist in the backup. |
 | Administer users | `engenharia` (platform). |
 
 A refused act is recorded with user, role, the act and the reason.
@@ -85,6 +85,7 @@ assinatura_minima:
 - Only the architect of the owning domain publishes an AOP and decides whether it is shared.
 - Engineering grants architecture by domain, for example `arquiteto@cadastros`. A user can receive several such grants. For AOP publication, the active domain defaults to the draft's owner and an explicit `--dominio` must match it. On first use of an existing station, previous unscoped architecture grants expand to the domains already configured, with a user-history entry. A domain added later requires its own grant.
 - Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
+- Whole-conversation views and replay require a station-wide role because a conversation can span several domains. Each execution remains accessible separately under its owning domain's grant.
 - Domain owners maintain their vocabulary and publish the contracts other domains may use. The authoritative source retains authority over the data it provides. See [catalogs](catalogs.md#2-vocabulary-camposyaml) for provenance and classification.
 - Secrets and browser profiles belong to a domain. Engineering operates at platform and domain levels.
 - Indicators are per domain. A shared AOP shows its use by each calling domain.

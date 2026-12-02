@@ -131,6 +131,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def lacuna_ver(run_id: str, call_id: str, papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
+        c.access.run(run_id, "consultar lacuna")
         evs, gap = _gap(c.st, run_id, call_id, c.st.trail.events(run_id))
         if json_:
             return out_json([e.__dict__ for e in evs])
@@ -162,6 +163,7 @@ def register(app: typer.Typer) -> None:
                             papel: str = PAPEL) -> None:
         from aopkb.harness.process import ProcessHarness
         c = ctx(papel, roles=("operador",), act="diagnosticar lacuna")
+        c.acting_on(run_id, "diagnosticar lacuna")
         ProcessHarness(c.st).diagnose_gap(run_id, call_id, c.actor, orientacao)
         _after_act(c, run_id)
 
@@ -169,6 +171,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def plano_ver(run_id: str, call_id: str, revisao: int = typer.Option(None, "--revisao"), papel: str = PAPEL) -> None:
         c = ctx(papel)
+        c.access.run(run_id, "consultar plano")
         print_plan(c.st, run_id, call_id, revisao)
 
     @plano.command("revisar")
@@ -176,6 +179,7 @@ def register(app: typer.Typer) -> None:
     def plano_revisar(run_id: str, call_id: str, pedido: str = typer.Option(..., "--pedido"), papel: str = PAPEL) -> None:
         from aopkb.harness.process import ProcessHarness
         c = ctx(papel, roles=("operador", "gerente"), act="pedir revisão de plano")
+        c.acting_on(run_id, "pedir revisão de plano")
         ProcessHarness(c.st).request_revision(run_id, call_id, c.actor, pedido)
         try:
             _after_act(c, run_id)
@@ -189,6 +193,7 @@ def register(app: typer.Typer) -> None:
                         acordo: str = typer.Option(None, "--acordo"), papel: str = PAPEL) -> None:
         from aopkb.harness.process import ProcessHarness
         c = ctx(papel)
+        c.acting_on(run_id, "autorizar plano")
         ProcessHarness(c.st).authorize(run_id, call_id, c.actor, justificativa, acordo)
         _after_act(c, run_id)
 
@@ -198,6 +203,7 @@ def register(app: typer.Typer) -> None:
                       papel: str = PAPEL) -> None:
         from aopkb.harness.process import ProcessHarness
         c = ctx(papel)
+        c.acting_on(run_id, "recusar plano")
         ProcessHarness(c.st).authorize(run_id, call_id, c.actor, justificativa, refuse=True)
         _after_act(c, run_id)
 
@@ -211,13 +217,15 @@ def register(app: typer.Typer) -> None:
     def mudanca_listar(papel: str = PAPEL) -> None:
         c = ctx(papel)
         for d in _crs(c).list():
-            typer.echo(f"{d['mudanca_id']} · {d['skill']} v{d['versao']} (de {d['base']}) · {d['estado']} · proposta {d['proposta'] or '-'}")
+            if c.access.in_domain(d["skill"].split("/", 1)[0]):
+                typer.echo(f"{d['mudanca_id']} · {d['skill']} v{d['versao']} (de {d['base']}) · {d['estado']} · proposta {d['proposta'] or '-'}")
 
     @mudanca.command("ver")
     @guard
     def mudanca_ver(cid: str, papel: str = PAPEL) -> None:
         c = ctx(papel)
         d = _crs(c).get(cid)
+        c.access.acting_in(d["skill"].split("/", 1)[0], "consultar mudança")
         typer.echo(f"{cid} · {d['skill']} v{d['versao']} · ramo {d['ramo']} · {d['estado']}\n  {d['motivo']}")
         if d["testes"]:
             for t in d["testes"]["testes"]:
@@ -228,7 +236,9 @@ def register(app: typer.Typer) -> None:
     @guard
     def mudanca_testar(cid: str, papel: str = PAPEL) -> None:
         c = ctx(papel)
-        res = asyncio.run(_crs(c).test(cid, c.actor))
+        crs = _crs(c)
+        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "testar mudança")
+        res = asyncio.run(crs.test(cid, actor))
         for t in res["testes"]:
             typer.echo(f"{'ok   ' if t['ok'] else 'FALHA'} {t['teste']}" + (f" · {t.get('erro')}" if not t["ok"] else ""))
         if not res["ok"]:
@@ -239,8 +249,10 @@ def register(app: typer.Typer) -> None:
     def mudanca_aprovar(cid: str, justificativa: str = typer.Option(..., "--justificativa"), papel: str = PAPEL) -> None:
         from aopkb.learning.proposals import Proposals, record_change_request_decision
         c = ctx(papel, roles=("engenharia",), act="aprovar mudança")
-        tag = asyncio.run(_crs(c).approve(cid, c.actor, justificativa))
-        pid = record_change_request_decision(Proposals(c.st), cid, c.actor, "aprovada", justificativa)
+        crs = _crs(c)
+        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "aprovar mudança")
+        tag = asyncio.run(crs.approve(cid, actor, justificativa))
+        pid = record_change_request_decision(Proposals(c.st), cid, actor, "aprovada", justificativa)
         typer.echo(f"{cid} aprovado · versão {tag}" + (f" · decisão registrada em {pid}" if pid else ""))
 
     @mudanca.command("recusar")
@@ -248,8 +260,10 @@ def register(app: typer.Typer) -> None:
     def mudanca_recusar(cid: str, justificativa: str = typer.Option(..., "--justificativa"), papel: str = PAPEL) -> None:
         from aopkb.learning.proposals import Proposals, record_change_request_decision
         c = ctx(papel, roles=("engenharia",), act="recusar mudança")
-        _crs(c).refuse(cid, c.actor, justificativa)
-        record_change_request_decision(Proposals(c.st), cid, c.actor, "rejeitada", justificativa)
+        crs = _crs(c)
+        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "recusar mudança")
+        crs.refuse(cid, actor, justificativa)
+        record_change_request_decision(Proposals(c.st), cid, actor, "rejeitada", justificativa)
         typer.echo(f"{cid} recusado")
 
     # -- learning --------------------------------------------------------------------------------------------
@@ -269,6 +283,7 @@ def register(app: typer.Typer) -> None:
         studio = Studio(c.st)
         check = studio.check_text
         if conversa:
+            c.access.require_station_wide("gerar proposta de conversa")
             cands = Candidates(c.st, fit_recovery_time=studio.fit_recovery_time)
             pids = asyncio.run(cands.generate_from_conversation(conversa, c.actor, check_aop=check))  # type: ignore[arg-type]
             if not pids and not cands.failures:
@@ -282,6 +297,8 @@ def register(app: typer.Typer) -> None:
             return
         if not (execucao and chamada):
             fail("informe --execucao e --chamada, ou --conversa")
+        assert execucao is not None
+        c.acting_on(execucao, "gerar proposta")
         pid = asyncio.run(Candidates(c.st).generate_from_run(execucao, chamada, c.actor, check_aop=check))  # type: ignore[arg-type]
         _print_proposal(Proposals(c.st).get(pid))
 
@@ -293,6 +310,7 @@ def register(app: typer.Typer) -> None:
         c = ctx(papel)
         props = Proposals(c.st)
         p = props.get(pid)
+        c.access.proposal(p)
         m = p["mudancas"][mudanca - 1]
         assert c.actor is not None
         if m["dono"] != c.actor.role:
@@ -325,8 +343,10 @@ def register(app: typer.Typer) -> None:
     @proposta.command("validar")
     @guard
     def proposta_validar(pid: str, papel: str = PAPEL, json_: bool = JSON) -> None:
+        from aopkb.learning.proposals import Proposals
         from aopkb.studio.coordinated import _summary, validate
         c = ctx(papel)
+        c.access.proposal(Proposals(c.st).get(pid))
         report = asyncio.run(validate(c.st, pid, c.actor))
         if json_:
             return out_json(report)
@@ -349,8 +369,10 @@ def register(app: typer.Typer) -> None:
     @proposta.command("publicar")
     @guard
     def proposta_publicar(pid: str, papel: str = PAPEL) -> None:
+        from aopkb.learning.proposals import Proposals
         from aopkb.studio.coordinated import publish
         c = ctx(papel)
+        c.access.proposal(Proposals(c.st).get(pid))
         done = asyncio.run(publish(c.st, pid, c.actor))
         typer.echo(f"Publicação coordenada de {pid}:")
         for d in done:
@@ -364,7 +386,7 @@ def register(app: typer.Typer) -> None:
     def aprendizado_analisar(desde: str = typer.Option(None, "--desde"), papel: str = PAPEL) -> None:
         c = ctx(papel)
         groups: dict[tuple[str, int | None, str], list[str]] = {}
-        for run in c.st.trail.runs():
+        for run in c.access.runs():
             if run["test"] or (desde and run["at"] < desde):
                 continue
             for e in c.st.trail.events(run["run_id"]):
@@ -374,7 +396,7 @@ def register(app: typer.Typer) -> None:
         for (aop, line, kind), runs in sorted(recurring.items(), key=lambda x: -len(x[1])):
             typer.echo(f"{aop} · linha {line} · {kind} · {len(runs)} ocorrências ({', '.join(sorted(set(runs))[:5])})")
         pids = []
-        if c.actor and c.actor.role == "operador":
+        if c.actor and c.actor.role == "operador" and c.access.station_wide:
             from aopkb.learning.candidates import Candidates
             from aopkb.learning.proposals import Proposals
 
@@ -392,7 +414,7 @@ def register(app: typer.Typer) -> None:
         """Indicadores e relatório, sem execuções de teste."""
         from aopkb.learning.indicators import compute, report
         c = ctx(papel)
-        ind = compute(c.st, aop)
+        ind = compute(c.st, aop, access=c.access)
         if relatorio:
             relatorio.write_text(report(ind), encoding="utf-8")
             typer.echo(f"Relatório gravado: {relatorio}")

@@ -7,7 +7,8 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 - The command is `aopkb`. Commands and options are Portuguese without accents.
 - Whoever acts is the user of the session opened with `aopkb entrar`. Every command requires a session, including read-only ones, except `iniciar`, `estacao nova`, `estacao demo` (without `--copiar-segredos`), `entrar`, `sair`, `estacao restaurar` and `usuario recuperar`.
 - `--papel` chooses the active role from the user's grants. With a single eligible role it is optional. A role the user lacks is refused with exit `3`.
-- In `aop publicar`, `--dominio` chooses the active domain and defaults to the draft's owner. Publication checks the user's grant in that domain. In `aop rascunhar`, `--dominio` names the domain that will own the draft. Domain checks for other acts follow the [roadmap](../roadmap.md#phase-2--domains).
+- Use `aopkb --dominio <d> <comando>` to select the active domain for a command, for example `aopkb --dominio transacional execucao listar`. Roles are selected from the grants available in that domain. A command about one execution can infer its domain from the execution, subject to the selected role's grant. For execution lists, a scoped role with several domain grants must select one. A station-wide grant can list across domains when `--dominio` is omitted.
+- In `aop publicar`, `--dominio` may also follow the subcommand and defaults to the draft's owner. In `aop rascunhar`, `--dominio` names the domain that will own the draft.
 - Passwords are read without echo or from the `AOPKB_*` variables; no password ever appears in output.
 - `--json` switches to JSON output for automation.
 - Values in `--entrada campo=valor` and `--campo nome=valor` are parsed by the field's type; `campo=@arquivo` reads a file.
@@ -125,6 +126,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 | `aopkb proposta abrir --execucao <run> --manual --ocorrido ... --solucao ... --aplica-se-a ...` | From a manually completed case. |
 | `aopkb proposta gerar --execucao <run> --chamada <call>` / `--conversa <CV>` | The agent drafts a candidate from an extension, a goal recovery or an attendant answer ([learning.md](learning.md) §4.2). |
 | `aopkb proposta listar [--estado <e>] [--minhas]` / `ver <id>` | Proposals with change sets, origins, impact and evidence. |
+| `aopkb proposta ver <id> --evidencia <hash>` | Opens an explicitly linked item for the proposal's authorized participants. The hashes appear in `proposta ver <id> --json`. |
 | `aopkb proposta encaminhar <id> [--agrupar <id> ...]` | To curation and review. `operador`. |
 | `aopkb proposta editar <id> --mudanca <n> [--aplicar]` | Exports a change to `rascunhos/` for editing; with `--aplicar`, imports the edited file as a new revision of that change (compiled). Owners of the change. |
 | `aopkb proposta validar <id>` | Compilation, catalogs, sandbox tests, regression, counterfactual replay. |
@@ -142,7 +144,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 | `aopkb auditar <run> --trilha [--chamada <call>] [--classe <classe>]` | Events with lines. |
 | `aopkb auditar <run> --revisoes` | Effective revisions and their steps; diffs of adjustments and extensions with authors and levels. |
 | `aopkb auditar <run> --agencia` | Classifications, investigations, plans and revisions, authorizations, extensions. |
-| `aopkb auditar <run> --evidencia <hash>` | Opens an evidence (text shown; other types by path). |
+| `aopkb auditar <run> --evidencia <hash>` | Opens evidence linked to an accessible execution. Text is shown directly and other types by path. |
 | `aopkb auditar --conversa <CV>` | A conversation's events and instances. |
 | `aopkb replay <run> [--acompanhar]` | Replays and compares step by step. |
 | `aopkb replay <run> --verificar` | Replays everything; exits with an error on divergence. |

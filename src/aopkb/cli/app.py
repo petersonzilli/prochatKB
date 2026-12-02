@@ -21,7 +21,19 @@ from aopkb.station.station import Station
 from aopkb.station.values import parse_value
 
 from . import operacao  # noqa: F401  (registers operation commands)
-from .common import COMPILE, OK, USAGE, ctx, fail, guard, out_json, password, show_time, station
+from .common import (
+    COMPILE,
+    OK,
+    USAGE,
+    ctx,
+    fail,
+    guard,
+    out_json,
+    password,
+    select_domain,
+    show_time,
+    station,
+)
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="AOPKB: procedimentos operacionais agênticos.")
 estacao = typer.Typer(no_args_is_help=True, help="Estação: conferência, backup e restauração.")
@@ -49,6 +61,11 @@ conversa.register(app)
 
 PAPEL = typer.Option(None, "--papel", help="Papel ativo entre os papéis do usuário.")
 JSON = typer.Option(False, "--json", help="Saída em JSON.")
+
+
+@app.callback()
+def active_domain(context: typer.Context, dominio: str | None = typer.Option(None, "--dominio", help="Domínio ativo do comando.")) -> None:
+    context.with_resource(select_domain(dominio))
 
 
 # ======================================================================================
@@ -79,7 +96,7 @@ def estado(papel: str = PAPEL, json_: bool = JSON) -> None:
     from aopkb.station.lifecycle import estado as do
 
     c = ctx(papel)
-    out = do(c.st)
+    out = do(c.st, access=c.access)
     if json_:
         return out_json(out)
     typer.echo(f"Estação {out['estacao']}")
@@ -158,6 +175,7 @@ def estacao_backup(destino: Path = typer.Option(..., "--destino"), sem_segredos:
     from aopkb.station.backup import backup
 
     c = ctx(papel, roles=("operador", "engenharia"), act="backup")
+    c.access.require_station_wide("fazer backup")
     phrase = None if sem_segredos or not c.st.secrets_file.exists() else password("AOPKB_FRASE_SENHA", "Frase-senha dos segredos: ")
     out = backup(c.st, destino.expanduser(), user=c.actor.user or "", secrets=not sem_segredos, passphrase=phrase)  # type: ignore[union-attr]
     typer.echo(f"Backup gravado: {out}")
@@ -452,7 +470,7 @@ def aop_testar(rascunho: str, entrada: list[str] = typer.Option([], "--entrada")
     c = ctx(papel)
     vocab = c.st.catalog().vocab
     inputs = _inputs(entrada, None, vocab)
-    rep = asyncio.run(_studio(c).test(rascunho, inputs, c.actor, case=caso))
+    rep = asyncio.run(_studio(c).test(rascunho, inputs, c.actor, case=caso, access=c.access))
     from .operacao import print_report
     print_report(c.st, rep)
 
@@ -477,7 +495,9 @@ def aop_publicar(rascunho: str, proposta: list[str] = typer.Option([], "--propos
                  dominio: str | None = typer.Option(None, "--dominio", help="Domínio ativo. Por padrão, o dono da AOP.")) -> None:
     c = ctx(papel, roles=("arquiteto",), act="publicar AOP")
     assert c.actor is not None
-    c.actor.domain = dominio
+    if dominio is not None and c.actor.domain not in (None, dominio):
+        fail("informe o mesmo domínio nas duas opções --dominio")
+    c.actor.domain = dominio or c.actor.domain
     res = asyncio.run(_studio(c).publish(rascunho, c.actor, proposals=proposta, open_dependents=abrir_dependentes))
     bp = res.blueprint
     typer.echo(f"Publicada {bp.ref} · commit {res.commit[:10]} · FNF-{bp.signature['fnf']} "
@@ -611,7 +631,8 @@ def teste_rodar(aop_id: str = typer.Argument(..., metavar="AOP"), papel: str = P
     if bp is None:
         fail(f"AOP não publicada: {aop_id}")
     assert bp is not None
-    results = asyncio.run(_studio(c).run_cases(bp, CandidateSource(c.st.registry, c.st.trail), c.actor))
+    actor = c.access.acting_in(bp.domain, "rodar testes da AOP")
+    results = asyncio.run(_studio(c).run_cases(bp, CandidateSource(c.st.registry, c.st.trail), actor))
     for r in results:
         typer.echo(f"{'ok   ' if r.ok else 'FALHA'} {r.case}: {r.detail}" + (f" ({r.run_id})" if r.run_id else ""))
     if any(not r.ok for r in results):

@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from aopkb.station.access import Access
 
 INTERVENTIONS = ("answer_accepted", "local_adjustment", "retry_requested", "assistance_finished", "authorization_granted")
 
@@ -13,12 +16,13 @@ def _t(iso: str | None) -> datetime | None:
     return datetime.fromisoformat(iso) if iso else None
 
 
-def compute(station: Any, aop: str | None = None, since: str | None = None) -> dict[str, Any]:
+def compute(station: Any, aop: str | None = None, since: str | None = None, *, access: Access | None = None) -> dict[str, Any]:
     per: dict[str, dict[str, Any]] = defaultdict(lambda: {"execucoes": 0, "sem_lacuna": 0, "lacunas": 0, "extensoes": 0,
                                                           "intervencoes": defaultdict(int), "trabalho_manual_s": 0.0,
                                                           "tratamento_excecao_s": []})
     gaps_first: dict[str, str] = {}
-    for run in station.trail.runs():
+    runs = access.runs() if access else station.trail.runs()
+    for run in runs:
         if run["test"] or (aop and run["aop"] != aop) or (since and run["at"] < since):
             continue
         key = f"{run['aop']}.v{run['version']}"
@@ -49,7 +53,7 @@ def compute(station: Any, aop: str | None = None, since: str | None = None) -> d
                 d["tratamento_excecao_s"].append((_t(closed[0].at) - _t(g.at)).total_seconds())  # type: ignore[operator]
     from aopkb.learning.proposals import Proposals
 
-    props = Proposals(station).list()
+    props = [p for p in Proposals(station).list() if access is None or access.sees_proposal(p)]
     outcomes: dict[str, int] = defaultdict(int)
     learning = []
     for p in props:
@@ -63,7 +67,7 @@ def compute(station: Any, aop: str | None = None, since: str | None = None) -> d
                              "dias_proposta_ate_publicacao": round(((_t(pubs[-1]["at"]) - _t(p["aberta_em"])).total_seconds()  # type: ignore[operator]
                                                                     / 86400), 3), "primeira_ocorrencia": first})
     recurrence = 0
-    for run in station.trail.runs():
+    for run in runs:
         if run["test"]:
             continue
         for g in [e for e in station.trail.events(run["run_id"]) if e.type == "gap_detected"]:

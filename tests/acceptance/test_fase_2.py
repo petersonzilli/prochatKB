@@ -1,9 +1,10 @@
-"""Domain ownership, versioned sharing and per-execution extensions (S2-01 and S2-02)."""
+"""Domain ownership, sharing, per-execution extensions and access (S2-01 to S2-03)."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,6 +12,7 @@ import yaml
 from typer.testing import CliRunner
 
 from aopkb.cli.app import app
+from aopkb.core.events import Event
 from aopkb.gateway.common import Reply, fail
 from aopkb.gateway.controlado import Controlado
 from aopkb.language.printer import print_text
@@ -195,7 +197,7 @@ passos:
         assert not any(e.type == "extension_applied" for e in events)
         target = next(p.call_id for p in report.pending if p.state == "aguardando_autorizacao")
         command("entrar", "op_cad")
-        assert "domínio da execução (transacional)" in command(
+        assert "execução fora do domínio ativo" in command(
             "plano", "autorizar", report.run_id, target, "--justificativa", "Consulta de contingência.", code=3)
         command("entrar", "op_trans")
         assert "concluida" in command("plano", "autorizar", report.run_id, target, "--justificativa",
@@ -217,12 +219,19 @@ passos:
     pid, = proposals
     command("entrar", "arq_trans")
     assert pid not in command("proposta", "listar", "--estado", "em_revisao")
-    assert "domínio cadastros" in command("proposta", "editar", pid, "--mudanca", "1", code=3)
-    assert "domínio cadastros" in command("proposta", "devolver", pid, "--pergunta", "Revise a evidência.", code=3)
+    assert "proposta fora do domínio ativo" in command("proposta", "editar", pid, "--mudanca", "1", code=3)
+    assert "proposta fora do domínio ativo" in command("proposta", "devolver", pid, "--pergunta", "Revise a evidência.", code=3)
     decide = ("proposta", "decidir", pid, "--decisao", "aprovada", "--justificativa", "A consulta de contingência é válida.")
-    assert "domínio cadastros" in command(*decide, code=3)
+    assert "proposta fora do domínio ativo" in command(*decide, code=3)
     command("entrar", "arq_cad")
     assert "curadoria cadastros" in command("proposta", "listar", "--estado", "em_revisao")
+    review = json.loads(command("proposta", "ver", pid, "--json"))
+    linked = review["evidencias"][0]
+    origin_run = review["origens"][0]["execucao"]
+    assert st.trail.read_evidence(linked).decode().strip() in command("proposta", "ver", pid, "--evidencia", linked)
+    unrelated = next(e.evidence[0] for e in st.trail.events(origin_run) if e.type == "run_started")
+    assert "não está vinculada à proposta" in command("proposta", "ver", pid, "--evidencia", unrelated, code=3)
+    assert "execução fora do domínio ativo" in command("auditar", origin_run, "--evidencia", linked, code=3)
     command(*decide)
     official = studio.open_version(f"{VALIDATOR}.v2", new_version=True)
     official.write_text(official.read_text().replace(f"executar {primary}:", f"executar {fallback}:"))
@@ -246,3 +255,59 @@ passos:
     assert official_run.state == "concluida" and official_run.outcome == "concluido"
     assert st.trail.call_rows(official_run.run_id)[1]["version"] == 3
     assert not any(e.type == "extension_applied" for e in st.trail.events(official_run.run_id))
+
+
+def test_s2_03_active_domain_controls_runs_trails_and_evidence(st: Station, cli: CliRunner, tmp_path: Path) -> None:
+    st.users.create("dois_dominios", ["operador@transacional", "arquiteto@cadastros"], PASSWORD, by="eng", must_change=False)
+
+    def command(*args: str, code: int = 0) -> str:
+        result = cli.invoke(app, list(args), env={"AOPKB_SENHA": PASSWORD})
+        assert result.exit_code == code, result.output
+        return result.output
+
+    cnpj = "31.415.926/0001-71"
+    cadastro = run(harness(st).start(VALIDATOR, 1, {"cnpj_informado": cnpj}, actor("ana")))
+    boleta = json.loads((SEED / "demo" / "boleta_CG-2026-0457.json").read_text())
+    boleta["cnpj_cliente"] = cnpj
+    fixture = st.home / "controlado/dados.yaml"
+    data = yaml.safe_load(fixture.read_text())
+    next(op for op in data["operacoes"] if op["numero"] == boleta["numero_operacao"])["cnpj_cliente"] = cnpj
+    fixture.write_text(yaml.safe_dump(data, allow_unicode=True))
+    boleta_file = tmp_path / "boleta.json"
+    boleta_file.write_text(json.dumps(boleta))
+
+    command("entrar", "dois_dominios")
+    trans = ("--dominio", "transacional")
+    cad = ("--dominio", "cadastros")
+    result = json.loads(command(*trans, "executar", BOLETA, "--entrada", f"boleta=@{boleta_file}", "--json"))
+    trans_run = result["execucao"]
+    assert (result["ator"]["role"], result["ator"]["domain"]) == ("operador", "transacional")
+    assert result["estado"] == "concluida"
+    assert "pede o papel operador" in command(*cad, "executar", VALIDATOR, "--papel", "operador", code=3)
+    assert "exige uma concessão no domínio cadastros" in command(*trans, "executar", VALIDATOR, code=3)
+
+    for scope, visible, hidden in ((trans, trans_run, cadastro.run_id), (cad, cadastro.run_id, trans_run)):
+        listed = {item["execucao"] for item in json.loads(command(*scope, "execucao", "listar", "--json"))}
+        assert visible in listed and hidden not in listed
+        assert "execução fora do domínio ativo" in command(*scope, "execucao", "ver", hidden, code=3)
+        assert "execução fora do domínio ativo" in command(*scope, "execucao", "pendencias", hidden, code=3)
+        assert "execução fora do domínio ativo" in command(*scope, "auditar", hidden, "--trilha", code=3)
+        assert "execução fora do domínio ativo" in command(*scope, "replay", hidden, code=3)
+        assert visible in command(*scope, "execucao", "ver", visible)
+
+    own = st.trail.put_evidence(b"evidencia visivel em transacional", kind="teste", media_type="text/plain")
+    foreign = st.trail.put_evidence(b"evidencia reservada de cadastros", kind="teste", media_type="text/plain")
+    st.trail.append(Event("auditoria_teste", run_id=trans_run, evidence=[own.sha256]))
+    st.trail.append(Event("auditoria_teste", run_id=cadastro.run_id, evidence=[foreign.sha256]))
+    assert "evidencia visivel" in command(*trans, "auditar", trans_run, "--evidencia", own.sha256)
+    assert "não está vinculada" in command(*trans, "auditar", trans_run, "--evidencia", foreign.sha256, code=3)
+    assert "acesso à estação inteira" in command(*trans, "conversa", "listar", code=3)
+    assert "acesso à estação inteira" in command(*trans, "estacao", "backup", "--destino", str(tmp_path / "backup"), code=3)
+    st.users.set_roles("dois_dominios", ["operador@transacional", "operador@cadastros"], by="eng")
+    assert "escolha o domínio ativo" in command("execucao", "listar", code=1)
+
+    command("entrar", "aud")
+    listed = {item["execucao"] for item in json.loads(command("execucao", "listar", "--json"))}
+    assert {trans_run, cadastro.run_id} <= listed
+    assert "evidencia reservada" in command("auditar", cadastro.run_id, "--evidencia", foreign.sha256)
+    assert "confere" in command("replay", trans_run, "--verificar")

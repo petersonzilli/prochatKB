@@ -43,6 +43,10 @@ class User:
     def can_operate_in(self, role: str, domain: str) -> bool:
         return role in self.grants or self.has_domain_role(role, domain)
 
+    def domains_for(self, role: str) -> list[str]:
+        prefix = f"{role}@"
+        return sorted({grant.removeprefix(prefix) for grant in self.grants if grant.startswith(prefix)})
+
 
 def _now() -> datetime:
     return datetime.now(UTC)

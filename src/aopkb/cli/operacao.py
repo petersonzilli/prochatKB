@@ -11,7 +11,7 @@ from typing import Any
 import typer
 
 from aopkb.core import history
-from aopkb.core.ids import REF_RE
+from aopkb.core.ids import REF_RE, domain_of
 from aopkb.core.ports import StepView
 from aopkb.station.reading import audit_revisions, audit_summary, audit_trail, line_of, run_view
 from aopkb.station.values import parse_value
@@ -235,6 +235,17 @@ def _audit_conversation(st: Any, cv: str, as_json: bool) -> None:
         typer.echo(f"  {r['execucao']} · {r['aop']}.v{r['versao']} · {r['estado']}" + (f" · {r['desfecho']}" if r["desfecho"] else ""))
 
 
+def _print_evidence(st: Any, digest: str) -> None:
+    row = st.trail.evidence_row(digest)
+    if row is None:
+        fail(f"evidência desconhecida: {digest}")
+    assert row is not None
+    if row["media_type"].startswith(("text/", "application/json")):
+        typer.echo(st.trail.read_evidence(digest).decode("utf-8", "replace"))
+    else:
+        typer.echo(f"{row['kind']} · {row['media_type']} · {row['size']} bytes · {st.trail.evidence_path(digest)}")
+
+
 def register(app: typer.Typer) -> None:
     execucao = typer.Typer(no_args_is_help=True, help="Execuções.")
     proposta = typer.Typer(no_args_is_help=True, help="Propostas de aprendizado.")
@@ -255,6 +266,7 @@ def register(app: typer.Typer) -> None:
             fail("modo: ao_vivo ou controlado")
         m = REF_RE.match(aop)
         aop_id, version = (m["aop"], int(m["version"])) if m else (aop, None)
+        c.actor = c.access.acting_in(domain_of(aop_id), "executar")
         vocab = c.st.catalog().vocab
         h = _harness(c.st, acompanhar)
         if sys.stdin.isatty() and not json_:
@@ -298,7 +310,7 @@ def register(app: typer.Typer) -> None:
                         papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
         rows = []
-        for run in c.st.trail.runs():
+        for run in c.access.runs():
             events = c.st.trail.events(run["run_id"])
             state = history.run_state(events)
             pend = history.pending(events)
@@ -321,6 +333,7 @@ def register(app: typer.Typer) -> None:
         c = ctx(papel)
         from aopkb.executor.engine import RunReport
 
+        c.access.run(run_id, "consultar execução")
         try:
             print_report(c.st, RunReport(run_id, history.run_state(c.st.trail.events(run_id))), json_)
         except typer.Exit as e:
@@ -331,6 +344,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def execucao_pendencias(run_id: str, papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
+        c.access.run(run_id, "consultar pendências")
         pend = [p.__dict__ for p in history.pending(c.st.trail.events(run_id))]
         if json_:
             return out_json(pend)
@@ -344,6 +358,7 @@ def register(app: typer.Typer) -> None:
                   papel: str = PAPEL, json_: bool = JSON) -> None:
         """Responde uma pergunta; confere a alçada; retoma."""
         c = ctx(papel)
+        c.acting_on(run_id, "responder")
         vocab = c.st.catalog().vocab
         values = {}
         for item in campo:
@@ -358,6 +373,7 @@ def register(app: typer.Typer) -> None:
                   aberto: str | None = typer.Option(None, "--aberto"), papel: str = PAPEL) -> None:
         """Confirmação explícita do operador como solicitante."""
         c = ctx(papel)
+        c.acting_on(run_id, "confirmar")
         _harness(c.st).confirm(run_id, call_id, c.actor, refuse=recusar, opening=aberto)
         _after_act(c, run_id)
 
@@ -367,6 +383,7 @@ def register(app: typer.Typer) -> None:
                 acompanhar: bool = typer.Option(False, "--acompanhar"), papel: str = PAPEL) -> None:
         """Libera passos aguardando supervisão."""
         c = ctx(papel, roles=("operador",), act="liberar passo")
+        c.acting_on(run_id, "liberar passo")
         _harness(c.st).release(run_id, call_id, c.actor, until=ate)
         _after_act(c, run_id, follow=acompanhar)
 
@@ -375,6 +392,7 @@ def register(app: typer.Typer) -> None:
     def supervisao(run_id: str, modo: str = typer.Option(..., "--modo"), papel: str = PAPEL) -> None:
         """Muda o modo de supervisão da execução, dentro da política."""
         c = ctx(papel)
+        c.acting_on(run_id, "alterar supervisão")
         ev = _harness(c.st).change_mode(run_id, modo, c.actor)
         typer.echo(f"Supervisão: {ev.data['from']} → {ev.data['to']}")
 
@@ -384,6 +402,7 @@ def register(app: typer.Typer) -> None:
                 papel: str = PAPEL) -> None:
         """Repete um passo pausado, ou continua depois de um reinício."""
         c = ctx(papel, roles=("operador",), act="retomar")
+        c.acting_on(run_id, "retomar")
         _harness(c.st).retry(run_id, call_id, c.actor)
         _after_act(c, run_id, follow=acompanhar)
 
@@ -393,6 +412,7 @@ def register(app: typer.Typer) -> None:
                  acompanhar: bool = typer.Option(False, "--acompanhar"), papel: str = PAPEL) -> None:
         """O operador terminou de agir na janela do navegador."""
         c = ctx(papel, roles=("operador",), act="liberar janela")
+        c.acting_on(run_id, "liberar janela")
         if not concluido:
             fail("use --concluido quando terminar de agir na janela")
         _harness(c.st).assisted(run_id, call_id, c.actor)
@@ -406,6 +426,7 @@ def register(app: typer.Typer) -> None:
         from aopkb.studio.studio import Studio
 
         c = ctx(papel)
+        c.acting_on(run_id, "ajustar")
         ev = Studio(c.st).adjust(run_id, call_id, linha, instrucao, justificativa, c.actor)
         typer.echo(f"Ajuste registrado em {ev.call_id} a partir do passo {ev.step_id} (linha {ev.line}) · revisão {ev.data['revision_id'][:12]}")
         typer.echo(f"  antes:  {ev.data['before']}\n  depois: {ev.data['after']}")
@@ -424,6 +445,7 @@ def register(app: typer.Typer) -> None:
                        aplica_se_a: str = typer.Option(None, "--aplica-se-a"), mudanca: str = typer.Option(None, "--mudanca"),
                        papel: str = PAPEL) -> None:
         c = ctx(papel, roles=("operador",), act="abrir proposta")
+        c.acting_on(execucao, "abrir proposta")
         if manual:
             if not (ocorrido and solucao and aplica_se_a):
                 fail("um caso manual pede --ocorrido, --solucao e --aplica-se-a")
@@ -440,7 +462,7 @@ def register(app: typer.Typer) -> None:
     def proposta_listar(estado: str = typer.Option(None, "--estado"), minhas: bool = typer.Option(False, "--minhas"),
                         papel: str = PAPEL, json_: bool = JSON) -> None:
         c = ctx(papel)
-        props = _props(c).list(estado, c.actor if minhas else None, reviewer=c.actor)
+        props = [p for p in _props(c).list(estado, c.actor if minhas else None, reviewer=c.actor) if c.access.sees_proposal(p)]
         if json_:
             return out_json(props)
         for p in props:
@@ -449,9 +471,14 @@ def register(app: typer.Typer) -> None:
 
     @proposta.command("ver")
     @guard
-    def proposta_ver(pid: str, papel: str = PAPEL, json_: bool = JSON) -> None:
+    def proposta_ver(pid: str, papel: str = PAPEL, json_: bool = JSON,
+                     evidencia: str | None = typer.Option(None, "--evidencia", help="Abre uma evidência vinculada à proposta.")) -> None:
         c = ctx(papel)
         p = _props(c).get(pid)
+        if evidencia:
+            c.access.proposal_evidence(p, evidencia)
+            return _print_evidence(c.st, evidencia)
+        c.access.proposal(p)
         if json_:
             return out_json(p)
         _print_proposal(p)
@@ -460,6 +487,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def proposta_encaminhar(pid: str, papel: str = PAPEL) -> None:
         c = ctx(papel, roles=("operador",), act="encaminhar proposta")
+        c.access.proposal(_props(c).get(pid))
         _props(c).forward(pid, c.actor)
         typer.echo(f"{pid} em revisão pelos donos de cada mudança")
 
@@ -468,6 +496,7 @@ def register(app: typer.Typer) -> None:
     def proposta_decidir(pid: str, decisao: str = typer.Option(..., "--decisao"), justificativa: str = typer.Option(..., "--justificativa"),
                          mudanca: int = typer.Option(None, "--mudanca"), papel: str = PAPEL) -> None:
         c = ctx(papel)
+        c.access.proposal(_props(c).get(pid))
         state = _props(c).decide(pid, c.actor, decisao, justificativa, mudanca)
         typer.echo(f"{pid}: decisão {decisao} registrada · estado {state}")
 
@@ -475,6 +504,7 @@ def register(app: typer.Typer) -> None:
     @guard
     def proposta_devolver(pid: str, pergunta: str = typer.Option(..., "--pergunta"), papel: str = PAPEL) -> None:
         c = ctx(papel)
+        c.access.proposal(_props(c).get(pid))
         _props(c).return_to_investigation(pid, c.actor, pergunta)
         typer.echo(f"{pid} devolvida")
 
@@ -490,19 +520,14 @@ def register(app: typer.Typer) -> None:
         c = ctx(papel)
         st = c.st
         if conversa:
+            c.access.require_station_wide("auditar conversa")
             return _audit_conversation(st, conversa, json_)
         if not run_id:
             fail("informe a execução, ou --conversa <CV>")
         if evidencia:
-            row = st.trail.evidence_row(evidencia)
-            if row is None:
-                fail(f"evidência desconhecida: {evidencia}")
-            assert row is not None
-            if row["media_type"].startswith(("text/", "application/json")):
-                typer.echo(st.trail.read_evidence(evidencia).decode("utf-8", "replace"))
-            else:
-                typer.echo(f"{row['kind']} · {row['media_type']} · {row['size']} bytes · {st.trail.evidence_path(evidencia)}")
-            return
+            c.access.run_evidence(run_id, evidencia)
+            return _print_evidence(st, evidencia)
+        c.access.run(run_id, "auditar execução")
         if trilha:
             evs = audit_trail(st, run_id, chamada, classe)
             if json_:
@@ -528,6 +553,8 @@ def register(app: typer.Typer) -> None:
                                f"{a['justificativa']}\n      - {a['antes']}\n      + {a['depois']}")
             return
         s = audit_summary(st, run_id)
+        if not c.access.station_wide:
+            s["custodia"] = []
         if json_:
             return out_json(s)
         typer.echo(f"Auditoria {run_id} · {s['aop']}.v{s['versao']} · {s['estado']}" + (f" · {s['desfecho']}" if s["desfecho"] else ""))
@@ -568,6 +595,7 @@ def register(app: typer.Typer) -> None:
 
         c = ctx(papel)
         if conversa:
+            c.access.require_station_wide("reproduzir conversa")
             from aopkb.replay.conversation import verify_conversation
 
             chk = asyncio.run(verify_conversation(c.st.trail, conversa, c.st.functions))
@@ -585,6 +613,7 @@ def register(app: typer.Typer) -> None:
             return
         if not run_id:
             fail("informe a execução, ou --conversa <CV>")
+        c.access.run(run_id, "reproduzir execução")
         res = asyncio.run(do(c.st.trail, run_id, c.st.functions, observer=FollowObserver() if acompanhar else None))
         if json_:
             out_json({"execucao": run_id, "confere": res.matches, "contagem": res.counts(), "erro": res.error,

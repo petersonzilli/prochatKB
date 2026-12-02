@@ -7,7 +7,7 @@ import difflib
 import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -27,6 +27,9 @@ from aopkb.language.parser import read
 from aopkb.language.printer import print_text
 from aopkb.registry.index import compatible_resolutions
 from aopkb.registry.publication import Publisher
+
+if TYPE_CHECKING:
+    from aopkb.station.access import Access
 
 
 class CandidateSource:
@@ -244,17 +247,22 @@ class Studio:
     async def run_cases(self, bp: Blueprint, source: CandidateSource, actor: Actor) -> list[CaseResult]:
         return [await self.run_case(c, source, bp, actor) for _, c in self.cases(bp.aop)]
 
-    async def test(self, name: str, inputs: dict[str, Any] | None, actor: Actor, case: str | None = None) -> Any:
+    async def test(self, name: str, inputs: dict[str, Any] | None, actor: Actor, case: str | None = None, *,
+                   access: Access | None = None) -> Any:
         from aopkb.harness.process import ProcessHarness
 
         res = self.compile(name)
         if res.blueprint is None:
             raise AopkbError("o rascunho não compila:\n" + res.render())
         bp = res.blueprint
+        if access:
+            actor = access.acting_in(bp.domain, "testar AOP")
         src = CandidateSource(self.st.registry, self.st.trail, [bp])
         mode = "controlado"
         if case:
             run_id, call_id = case.split("/", 1)
+            if access:
+                access.run(run_id, "testar com caso gravado")
             started = [e for e in self.st.trail.events(run_id) if e.type == "call_started" and e.call_id == call_id]
             if not started:
                 raise AopkbError(f"chamada não encontrada: {case}")
