@@ -204,7 +204,7 @@ The controlled regression suite passed 235 tests, including the CLI inventory. T
 
 **S2-05 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) verifies per-domain indicators (`por_dominio`), immediate calling-domain attribution for chained shared AOP calls (`uso_compartilhado`), exclusion of test runs and direct root runs, `--aop` and `--relatorio --json` output, resolution of calls inside loops and extensions to the enclosing AOP's domain, and domain-scoped visibility (active domain only in `por_dominio`, while still showing calling-domain totals for shared AOPs owned by that domain). [Demonstration guide](demos/roteiro.md#caso-indicadores-por-dominio)
 
-All 6 Phase 2 acceptance scenarios and the CLI contract inventory passed. In the full controlled regression suite, 236 of 237 tests passed; the single failure (`test_s1c_04_06_08_learning_reaches_the_next_customer`) is an unrelated clock-boundary issue between the host clock (`2026-12-02 23:12 -03`) and the test's simulated bank clock (`2026-12-02 22:10 -03`) exceeding the 1-minute validity of `limite`.
+The controlled regression suite passed 239 tests, including the CLI inventory and all 6 Phase 2 acceptance scenarios.
 
 ## Phase 3 · HTML cockpit
 

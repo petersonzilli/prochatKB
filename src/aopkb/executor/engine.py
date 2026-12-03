@@ -182,10 +182,10 @@ class Decider:
         return self.now() >= datetime.fromisoformat(opened.at) + timedelta(seconds=to_seconds(timeout))
 
     def stale(self, addr: tuple[Any, ...], field_name: str, meta: dict[str, Any], validity: str) -> bool:
-        observed = meta.get("observed_at")
-        if not observed:
+        recorded = meta.get("recorded_at") or meta.get("observed_at")
+        if not recorded:
             return False
-        return self.now() > datetime.fromisoformat(observed) + timedelta(seconds=to_seconds(validity))
+        return self.now() > datetime.fromisoformat(recorded) + timedelta(seconds=to_seconds(validity))
 
     def replaying(self) -> bool:
         return False
@@ -330,7 +330,7 @@ class Executor:
         now = _now_iso(self.decider.now())
         state = {}
         for name, value in values.items():
-            meta = {"origin": {"kind": "entrada", "actor": actor.to_obj()}, "observed_at": now,
+            meta = {"origin": {"kind": "entrada", "actor": actor.to_obj()}, "observed_at": now, "recorded_at": now,
                     "validity": self.vocab.validity_of(name), "partial": False}
             if input_meta and name in input_meta:
                 meta.update(input_meta[name])
@@ -726,14 +726,18 @@ class Executor:
     def fields_of(self, step: Step) -> set[str]:
         return set(step.reads) | set(step.writes)
 
-    def meta_for(self, origin: dict[str, Any], name: str, observed_at: str | None, partial: bool = False) -> dict[str, Any]:
-        return {"origin": origin, "observed_at": observed_at, "validity": self.vocab.validity_of(name), "partial": partial}
+    def meta_for(self, origin: dict[str, Any], name: str, observed_at: str | None, partial: bool = False,
+                 *, recorded_at: str | None = None) -> dict[str, Any]:
+        return {"origin": origin, "observed_at": observed_at, "recorded_at": recorded_at or _now_iso(self.decider.now()),
+                "validity": self.vocab.validity_of(name), "partial": partial}
 
     def derived_meta(self, frame: Frame, step: Step, reads: list[str], name: str) -> dict[str, Any]:
         times = [frame.state[r]["m"].get("observed_at") for r in reads if r in frame.state and frame.state[r]["m"].get("observed_at")]
+        recorded = [frame.state[r]["m"].get("recorded_at") or frame.state[r]["m"].get("observed_at")
+                    for r in reads if r in frame.state and (frame.state[r]["m"].get("recorded_at") or frame.state[r]["m"].get("observed_at"))]
         partial = any(frame.state[r]["m"].get("partial") for r in reads if r in frame.state)
         return self.meta_for({"kind": "passo", "call": frame.call_id, "step": step.id}, name, min(times) if times else None,
-                             partial)
+                             partial, recorded_at=min(recorded) if recorded else None)
 
     def typed(self, name: str, value: Any) -> Any:
         ftype = self.vocab.fields[name].tipo if name in self.vocab.fields else TypeRef("Qualquer")
@@ -768,7 +772,7 @@ class Executor:
                         frame.state[name] = new
                         continue
             raise _Pause("dado_vencido", f"o valor de {name} venceu ({validity}) e precisa ser informado de novo",
-                         klass="entrada_ausente")
+                         klass="entrada_ausente", field=name)
 
     async def refresh_value(self, frame: Frame, step: Step, iteration: str, name: str,
                             producer: str, *, key: str | None = None) -> tuple[dict[str, Any] | None, Observation] | None:
@@ -1208,6 +1212,8 @@ class Executor:
         if last_pause is not None and (last_retry is None or (last_retry.event_id or 0) < (last_pause.event_id or 0)):
             return Wait("aguardando_retomada")
         data = {"reason": p.reason, "detail": p.detail, "class": p.klass}
+        if p.field:
+            data["field"] = p.field
         if p.klass == "permissao_insuficiente":
             data["escalar"] = "gerente"
         self.step_event("step_paused", frame, step, iteration, data)
@@ -2135,8 +2141,11 @@ class Executor:
                     value = self.typed(name, args[name])
                 except ContractError as exc:
                     return self.pause(frame, step, iteration, _Pause("entrada_ausente", str(exc), klass="entrada_ausente"))
-                inputs[name] = {"v": value, "m": dict(src_meta, origin={"kind": "chamada", "call": frame.call_id,
-                                                                        "step": step.id, "from": src_meta.get("origin")})}
+                inputs[name] = {"v": value, "m": self.meta_for({"kind": "chamada", "call": frame.call_id,
+                                                                "step": step.id, "from": src_meta.get("origin")},
+                                                               name, src_meta.get("observed_at"),
+                                                               bool(src_meta.get("partial")),
+                                                               recorded_at=src_meta.get("recorded_at"))}
             guardrails = list(frame.guardrails) + [g for g in callee.guardrails if g["name"] not in
                                                    {x["name"] for x in frame.guardrails}]
             child_id = self.trail.new_call(self.run_id, {"aop": callee.aop, "version": callee.version,
@@ -2201,11 +2210,12 @@ _ACT_TYPES = {"answer_submitted", "confirmation_given", "confirmation_refused", 
 
 
 class _Pause(Exception):
-    def __init__(self, reason: str, detail: str, klass: str = "") -> None:
+    def __init__(self, reason: str, detail: str, klass: str = "", *, field: str | None = None) -> None:
         super().__init__(detail)
         self.reason = reason
         self.detail = detail
         self.klass = klass
+        self.field = field
 
 
 class _Recorder:

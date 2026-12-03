@@ -229,7 +229,8 @@ class ReplayDecider(Decider):
         self.expired = {(*e.address, e.data.get("aberto")) for e in original
                         if e.type == "interrupt_expired" or (e.type == "confirmation_closed" and e.data.get("result") == "expirado")}
         self.refreshed = {(*e.address, e.data.get("field")) for e in original
-                          if e.type == "value_refreshed" and not e.data.get("confirmation_check")}
+                          if (e.type == "value_refreshed" and not e.data.get("confirmation_check"))
+                          or (e.type == "step_paused" and e.data.get("reason") == "dado_vencido" and e.data.get("field"))}
         self.quote_checks: dict[tuple[Any, ...], int] = defaultdict(int)
         for e in original:
             if e.type == "value_refreshed" and e.data.get("confirmation_check"):
