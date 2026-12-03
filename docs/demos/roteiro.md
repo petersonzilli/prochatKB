@@ -16,6 +16,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§4.2. Contingência por boleta](#caso-contingencia-por-boleta) | Transacional autoriza uma consulta alternativa em cada boleta e envia o aprendizado para Cadastros. | Pasta do projeto |
 | [§4.3. Acesso por domínio](#caso-acesso-por-dominio) | O domínio ativo determina o papel usado e quais execuções, trilhas e evidências a pessoa pode consultar. | Pasta do projeto |
 | [§4.4. Credenciais e navegador por domínio](#caso-engenharia-por-dominio) | Cada domínio administra suas credenciais e sua sessão no navegador. A plataforma administra o catálogo comum. | Pasta do projeto |
+| [§4.5. Indicadores por domínio e uso compartilhado](#caso-indicadores-por-dominio) | Os indicadores separam cada domínio e mostram quanto cada domínio chamador usou uma AOP compartilhada. | Pasta do projeto |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -486,6 +487,27 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_04 -q
 ```
 
 **Confira.** Os dois domínios podem gravar credenciais com o mesmo nome e usar perfis separados. A engenharia de Cadastros publica apenas seu catálogo. A engenharia da plataforma publica o catálogo comum e precisa de uma concessão específica para administrar Cadastros.
+
+<a id="caso-indicadores-por-dominio"></a>
+
+### 4.5 Ver indicadores por domínio e uso compartilhado
+
+Os indicadores separam os números por domínio e mostram quantas chamadas e execuções cada domínio chamador fez a uma AOP compartilhada, excluindo execuções de teste. Quem atua em um domínio vê apenas os indicadores daquele domínio e os totais de uso das suas próprias AOPs compartilhadas.
+
+Na estação da demonstração, como `aud`, este comando exibe os indicadores por domínio e o uso do validador compartilhado.
+
+```bash
+como aud
+uv run aopkb indicadores --aop cadastros.comum/validar_cliente_pj
+```
+
+Rode o cenário automatizado abaixo para conferir chamadas encadeadas entre três domínios, exclusão de testes, filtro por AOP e escopo por domínio. Ele usa uma estação temporária e leva cerca de **5 a 15 segundos** com as dependências instaladas.
+
+```bash
+uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_05 -q
+```
+
+**Confira.** A auditoria vê `cadastros`, `contas` e `transacional` separados em `por_dominio` e vê cada AOP compartilhada atribuída ao domínio chamador imediato. O operador de `contas` vê apenas `contas` em `por_dominio`, o uso feito por `transacional` na AOP compartilhada de `contas` e as chamadas feitas pelas próprias execuções de `contas`. O arquiteto de `cadastros` vê apenas `cadastros` em `por_dominio` e vê todos os domínios chamadores do validador compartilhado.
 
 <a id="caso-5"></a>
 

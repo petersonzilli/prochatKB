@@ -210,7 +210,7 @@ A local adjustment changes a pending step of one running call (HUM-04).
 
 ## 13. Indicators
 
-Computed from the trail, without test executions, per AOP and version:
+Computed from the trail, without test executions, per AOP and version, grouped by domain (`por_dominio`), and with shared AOP usage (`uso_compartilhado`) counting calls and distinct executions by each immediate calling domain (excluding direct root runs; calls inside loops or instance extensions attribute to the enclosing AOP's domain):
 
 | Indicator | Computation |
 |---|---|
@@ -222,11 +222,12 @@ Computed from the trail, without test executions, per AOP and version:
 | Exception handling time | From gap detection to resolution or escalation. |
 | Learning time | From the first occurrence to the proposal, and from the proposal to publication. |
 | Reach | Executions and AOPs served by a published shared change. |
+| Shared AOP usage | Calls and executions per shared AOP version and immediate calling domain. |
 | Proposal outcomes | Approved, rejected, individual, returned, by type. |
 | Corrections | Case decisions that contradict the latest published rule. |
 | Conversational quality | As in §12. |
 
-`aopkb indicadores --relatorio <arquivo.md>` writes the report.
+`aopkb indicadores [--aop <aop>] [--relatorio <arquivo.md>] [--json]` prints or writes the report. Domain-scoped access restricts `por_dominio` to the active domain while still showing aggregate calling-domain counts for shared AOPs owned by that domain.
 
 ## 14. Tests
 

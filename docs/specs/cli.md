@@ -135,7 +135,7 @@ The commands below describe the phase 1c terminal interface. The [conversational
 | `aopkb proposta devolver <id> --pergunta "<texto>"` | Returns to investigation. |
 | `aopkb proposta publicar <id>` | Coordinated publication of an approved proposal: joint validation, then one commit per artifact in dependency order, each with its approving owner. Any approver of the proposal. |
 | `aopkb aprendizado analisar [--desde <data>]` | Periodic trace analysis; opens grouped candidates. |
-| `aopkb indicadores [--aop <aop>] [--relatorio <arquivo.md>]` | Indicators and report. |
+| `aopkb indicadores [--aop <aop>] [--relatorio <arquivo.md>]` | Indicators per domain and shared-AOP usage by calling domain. Scoped to `--dominio` (or all domains for a station-wide grant); `--json` writes valid JSON even with `--relatorio`. |
 
 ## 9. Audit
 

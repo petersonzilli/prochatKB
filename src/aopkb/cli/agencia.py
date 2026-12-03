@@ -419,7 +419,8 @@ def register(app: typer.Typer) -> None:
         ind = compute(c.st, aop, access=c.access)
         if relatorio:
             relatorio.write_text(report(ind), encoding="utf-8")
-            typer.echo(f"Relatório gravado: {relatorio}")
+            if not json_:
+                typer.echo(f"Relatório gravado: {relatorio}")
         if json_:
             return out_json(ind)
         typer.echo(report(ind))

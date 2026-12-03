@@ -89,7 +89,7 @@ assinatura_minima:
 - Whole-conversation views and replay require a station-wide role because a conversation can span several domains. Each execution remains accessible separately under its owning domain's grant.
 - Domain owners maintain their vocabulary and publish the contracts other domains may use. The authoritative source retains authority over the data it provides. See [catalogs](catalogs.md#2-vocabulary-camposyaml) for provenance and classification.
 - Credentials and browser profiles belong to the integration's domain. A shared integration keeps that domain's credential lookup, Chrome profile and gateway site session. Give a person both grants when they administer the platform and a business domain.
-- Indicators are per domain. A shared AOP shows its use by each calling domain.
+- Indicators are per domain. A shared AOP shows its use by each calling domain. Domain-scoped indicator queries limit per-domain metrics to the active domain while still reporting aggregate calling-domain counts for shared AOPs owned by that domain, without exposing another domain's executions or evidence.
 
 ## 8. Data protection
 

@@ -1,4 +1,4 @@
-"""Domain ownership, sharing, per-execution extensions and access (S2-01 to S2-04)."""
+"""Domain ownership, sharing, per-execution extensions, access and indicators."""
 
 from __future__ import annotations
 
@@ -90,6 +90,12 @@ def test_s2_01_only_owner_publishes_and_only_shared_versions_cross_domains(st: S
     assert st.registry.resolve_compatible(BOLETA, VALIDATOR, 1, 1) == 3
     result = run(harness(st).start(BOLETA, 1, {"boleta": boleta}, actor("ana")))
     assert result.state == "concluida" and st.trail.call_rows(result.run_id)[1]["version"] == 3
+    from aopkb.learning.indicators import compute
+
+    assert compute(st)["uso_compartilhado"] == {
+        f"{VALIDATOR}.v1": {"transacional": {"chamadas": 1, "execucoes": 1}},
+        f"{VALIDATOR}.v3": {"transacional": {"chamadas": 1, "execucoes": 1}},
+    }
 
 
 def test_existing_architects_keep_configured_domains_only(st: Station) -> None:
@@ -377,3 +383,118 @@ def test_s2_04_domain_engineering_owns_credentials_catalogs_and_browser(
     assert borrowed.profile == st.home / "perfis/cadastros/navegador"
     assert own.profile == st.home / "perfis/transacional/navegador"
     assert own.state_file != borrowed.state_file
+
+
+def test_s2_05_indicators_attribute_shared_calls_to_the_immediate_caller(st: Station, cli: CliRunner, tmp_path: Path) -> None:
+    studio = Studio(st)
+    contas = "contas.saldos/checar_cliente"
+    transacional = "transacional.capital_giro/checar_boleta"
+    studio.draft_path("checar_cliente").write_text(f"""aop: {contas}
+versao: 1
+nome: Checar cliente em Contas
+descricao: Confere o cliente duas vezes para registrar múltiplas chamadas na mesma execução.
+compartilhada: sim
+entradas: cnpj_informado
+saidas: cliente
+desfechos: cnpj_invalido (recusa), empresa_inapta (recusa)
+recursos: skills.cadastros, receita.cnpjota
+limites:
+  tempo_maquina: 10min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  cliente = chamar {VALIDATOR}.v1 com cnpj_informado = cnpj_informado
+  cliente = chamar {VALIDATOR}.v1 com cnpj_informado = cnpj_informado
+  devolver cliente
+""")
+    run(studio.publish("checar_cliente", actor("arq")))
+    studio.draft_path("checar_boleta").write_text(f"""aop: {transacional}
+versao: 1
+nome: Checar cliente da boleta
+descricao: Usa o serviço compartilhado de Contas e também valida diretamente em Cadastros.
+entradas: boleta
+saidas: cliente
+desfechos: cnpj_invalido (recusa), empresa_inapta (recusa)
+recursos: skills.cadastros, receita.cnpjota
+limites:
+  tempo_maquina: 10min
+  espera_humana: 0s
+  chamadas_de_modelo: 0
+
+passos:
+  cliente = chamar {contas}.v1 com cnpj_informado = boleta.cnpj_cliente
+  cliente = chamar {VALIDATOR}.v1 com cnpj_informado = boleta.cnpj_cliente
+  devolver cliente
+""")
+    run(studio.publish("checar_boleta", actor("arq")))
+
+    h = harness(st)
+    cnpj_input = {"cnpj_informado": "31.415.926/0001-71"}
+    boleta = json.loads((SEED / "demo" / "boleta_CG-2026-0457.json").read_text())
+    boleta["cnpj_cliente"] = "31.415.926/0001-71"
+    boleta_input = {"boleta": boleta}
+    for ref, data, test in (
+        (contas, cnpj_input, False),
+        (transacional, boleta_input, False),
+        (transacional, boleta_input, True),
+        (VALIDATOR, cnpj_input, False),
+    ):
+        assert run(h.start(ref, 1, data, actor("ana"), test=test)).state == "concluida"
+    st.users.create("op_contas", ["operador@contas"], PASSWORD, by="eng", must_change=False)
+    st.users.create("arq_cad", ["arquiteto@cadastros"], PASSWORD, by="eng", must_change=False)
+
+    def command(*args: str) -> str:
+        result = cli.invoke(app, list(args), env={"AOPKB_SENHA": PASSWORD})
+        assert result.exit_code == 0, result.output
+        return result.stdout
+
+    command("entrar", "aud")
+    ind = json.loads(command("indicadores", "--json"))
+    assert set(ind["por_dominio"]) == {"cadastros", "contas", "transacional"}
+    assert ind["por_dominio"]["transacional"]["por_aop"][f"{transacional}.v1"]["execucoes"] == 1
+    expected = {
+        f"{VALIDATOR}.v1": {"contas": {"chamadas": 4, "execucoes": 2}, "transacional": {"chamadas": 1, "execucoes": 1}},
+        f"{contas}.v1": {"transacional": {"chamadas": 1, "execucoes": 1}},
+    }
+    assert ind["uso_compartilhado"] == expected
+    path = tmp_path / "indicadores.md"
+    filtered = json.loads(command("indicadores", "--aop", VALIDATOR, "--relatorio", str(path), "--json"))
+    assert set(filtered["por_aop"]) == {f"{VALIDATOR}.v1"}
+    assert set(filtered["por_dominio"]) == {"cadastros"}
+    assert filtered["uso_compartilhado"] == {f"{VALIDATOR}.v1": expected[f"{VALIDATOR}.v1"]}
+    report_text = path.read_text(encoding="utf-8")
+    assert "## Indicadores por domínio" in report_text
+    assert "## Uso de AOPs compartilhadas" in report_text
+    assert f"| {VALIDATOR}.v1 | contas | 4 | 2 |" in report_text
+    assert f"| {VALIDATOR}.v1 | transacional | 1 | 1 |" in report_text
+
+    command("entrar", "op_contas")
+    scoped = json.loads(command("--dominio", "contas", "indicadores", "--json"))
+    assert set(scoped["por_dominio"]) == {"contas"}
+    assert scoped["uso_compartilhado"] == {
+        f"{VALIDATOR}.v1": {"contas": {"chamadas": 2, "execucoes": 1}},
+        f"{contas}.v1": {"transacional": {"chamadas": 1, "execucoes": 1}},
+    }
+
+    command("entrar", "arq_cad")
+    owner_view = json.loads(command("--dominio", "cadastros", "indicadores", "--json"))
+    assert set(owner_view["por_dominio"]) == {"cadastros"}
+    assert owner_view["uso_compartilhado"] == {f"{VALIDATOR}.v1": expected[f"{VALIDATOR}.v1"]}
+
+    # Calls from inside an extension or foreach iteration resolve to the enclosing AOP's domain.
+    from aopkb.learning.indicators import _add_shared_usage
+
+    synthetic_usage: dict[str, dict[str, dict[str, int]]] = {}
+    _add_shared_usage(
+        synthetic_usage,
+        [
+            Event("call_started", call_id="C-01", revision_id="r-root", data={"aop": transacional, "version": 1, "parent_call": None}),
+            Event("call_started", call_id="C-02", revision_id="r-loop", data={"aop": transacional, "version": 1, "parent_call": "C-01", "item": 0}),
+            Event("call_started", call_id="C-03", revision_id="r-ext", data={"aop": "inst/E-0001/ext-1", "version": 1, "parent_call": "C-02", "item": -1, "extension": True}),
+            Event("call_started", call_id="C-04", revision_id="r-shared", data={"aop": VALIDATOR, "version": 1, "parent_call": "C-03", "item": None}),
+        ],
+        None,
+        lambda rev: rev == "r-shared",
+    )
+    assert synthetic_usage == {f"{VALIDATOR}.v1": {"transacional": {"chamadas": 1, "execucoes": 1}}}
