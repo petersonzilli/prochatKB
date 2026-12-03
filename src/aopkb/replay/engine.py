@@ -317,7 +317,8 @@ async def replay(original: Trail, run_id: str, functions: Functions, observer: S
                        data_mode=started.data.get("data_mode", "controlado"), supervision=started.data.get("supervision", "excecao"),
                        resolutions=started.data.get("resolutions"), test=bool(started.data.get("test")),
                        conversation_id=started.conversation_id, contracts_evidence=started.data["contracts"],
-                       input_meta=input_meta, deferred=started.data.get("deferred"), admission=started.data.get("admission"))
+                       input_meta=input_meta, deferred=started.data.get("deferred"), admission=started.data.get("admission"),
+                       every_instruction=bool(started.data.get("every_instruction")))
     except Exception as exc:  # replay reports, never raises
         result.error = f"{type(exc).__name__}: {exc}"
     replayed = rtrail.events(run_id)

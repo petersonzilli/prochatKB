@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% if run %}{{ run.execucao }} · {% endif %}Cockpit AOPKB</title>
   <link rel="stylesheet" href="/estilo.css">
-  {% if running %}<script src="/acompanhar.js" defer></script>{% endif %}
+  {% if running or inspection %}<script src="/acompanhar.js" defer></script>{% endif %}
 </head>
 <body>
 {% macro fields() -%}
@@ -40,13 +40,18 @@
   </form>
 {% elif home %}
   <h1>Conferir boleta de Transacional</h1>
-  {% if sample %}<p>Confira o plano de contingência antes de decidir. Após autorizar, a boleta de teste deve concluir e o replay deve conferir.</p>{% endif %}
+  {% if sample_choices %}
+    <p>Casos de demonstração · <a href="/?caso=normal" {% if normal %}aria-current="page"{% endif %}>Consulta principal</a>
+    · <a href="/?caso=contingencia" {% if not normal %}aria-current="page"{% endif %}>Contingência</a></p>
+  {% endif %}
+  {% if sample %}<p>{{ 'A consulta principal deve concluir a conferência.' if normal else 'Confira e autorize o plano de contingência para concluir a conferência.' }}</p>{% endif %}
   {% if can_start %}
     <form action="/execucoes" method="post" class="stack">
       {{ fields() }}
       <label for="boleta">Boleta em JSON</label>
       <textarea id="boleta" name="boleta" rows="9" required spellcheck="false">{{ sample }}</textarea>
       <label>Modo <select name="modo"><option value="controlado">Controlado</option><option value="ao_vivo">Ao vivo</option></select></label>
+      <label>Condução <select name="conducao"><option value="instrucao">Passo a passo</option><option value="pendencia">Até a próxima pendência</option></select></label>
       <button>Iniciar conferência</button>
     </form>
   {% else %}
@@ -65,9 +70,11 @@
   {% if recover and active_role == 'operador' %}
     <form action="{{ route }}/retomar" method="post">{{ fields() }} <button>Retomar execução</button></form>
   {% endif %}
-  {% if pending %}
+  {% if inspection %}{% include "instruction.html" %}{% endif %}
+  {% set actions = pending | rejectattr('kind', 'equalto', 'gate') | list if inspection else pending %}
+  {% if actions %}
     <h2>Pendências</h2>
-    {% for item in pending %}
+    {% for item in actions %}
       {% set p = item.detail %}
       <section>
         <p><code>{{ p.call_id }}</code>{% if p.line %} · linha {{ p.line }}{% endif %} · {{ p.reason }} · {{ p.who }}</p>

@@ -1,0 +1,83 @@
+{% set current = inspection.current %}
+{% set next = inspection.upcoming %}
+{% set source_at = inspection.source_at %}
+{% set current_visible = source_at.event.revision_id == current.event.revision_id %}
+{% set next_visible = next and source_at.event.revision_id == next.event.revision_id %}
+<div class="instruction-view">
+  <section aria-labelledby="source-title">
+    <h2 id="source-title">AOP em Português Estruturado</h2>
+    <p><code>{{ source_at.ref }} · {{ source_at.event.call_id }}</code></p>
+    <pre class="source" tabindex="0" aria-labelledby="source-title">{% for number, line in inspection.source %}<span class="source-line{% if current_visible and number == current.event.line %} source-current{% endif %}{% if next_visible and number == next.event.line %} source-next{% endif %}"><span class="line-number">{{ '%3d' | format(number) }}</span> {{ line }}</span>{{ '\n' }}{% endfor %}</pre>
+    {% if inspection.visited %}
+      <details>
+        <summary>Instruções percorridas ({{ inspection.visited | length }})</summary>
+        <ol>{% for step in inspection.visited %}
+          <li><a href="{{ route }}?instrucao={{ step.event.event_id }}">{{ step.event.call_id }} · linha {{ step.event.line }} · {{ step.text }}</a>
+          {% if step.event.iteration %} · repetição {{ step.event.iteration }}{% endif %}</li>
+        {% endfor %}</ol>
+      </details>
+    {% endif %}
+  </section>
+  <section aria-labelledby="instruction-title">
+    <h2 id="instruction-title">Detalhes da instrução</h2>
+    {% if next %}
+      <p><strong>A seguir</strong> · <a href="{{ route }}?instrucao={{ next.event.event_id }}">{{ next.ref }} · {{ next.event.call_id }} · linha {{ next.event.line }}</a>
+        {% if next.item is not none and next.item >= 0 %} · item {{ next.item + 1 }}{% endif %}
+        {% if next.event.iteration %} · repetição {{ next.event.iteration }}{% endif %}</p>
+      {% if not running and active_role == 'operador' %}
+        <form method="post" action="{{ route }}/avancar">
+          {{ fields() }}
+          <input type="hidden" name="abertura" value="{{ next.event.event_id }}">
+          <input type="hidden" name="chamada" value="{{ next.event.call_id }}">
+          <button>Executar instrução</button>
+        </form>
+      {% endif %}
+    {% endif %}
+    <p><strong>Linha {{ current.event.line }}</strong> · <code>{{ current.ref }} · {{ current.event.call_id }}</code> · {{ 'Concluída' if current.complete else 'Aguardando execução' if current.event.type == 'gate_opened' else 'Em aberto' }}
+      {% if current.item is not none and current.item >= 0 %} · item {{ current.item + 1 }}{% endif %}
+      {% if current.event.iteration %} · repetição {{ current.event.iteration }}{% endif %}
+      {% if not current_visible %} · <a href="{{ route }}?instrucao={{ current.event.event_id }}">Ver esta linha na AOP</a>{% endif %}</p>
+    <p><code>{{ current.text }}</code></p>
+    <h3>{{ 'Entrada disponível' if current.event.type == 'gate_opened' else 'Entrada' }}</h3>
+    {% if current.inputs %}<pre>{{ current.inputs | pretty }}</pre>{% else %}<p>Sem campos de entrada registrados.</p>{% endif %}
+    <h3>Processamento</h3>
+    {% if current.event.type == 'gate_opened' %}
+      <p>Aguardando a execução da instrução.</p>
+    {% endif %}
+    {% if current.operation %}<p>{{ current.operation }}</p>{% endif %}
+    {% for call in current.children %}
+      <details>
+        <summary>Chamada {{ call.call }} · <code>{{ call.ref }}</code></summary>
+        <pre>{{ call.inputs | pretty }}</pre>
+      </details>
+    {% endfor %}
+    {% if current.branch %}
+      {% if current.branch.conditions %}
+        <ul>{% for condition, verdict in current.branch.conditions.items() %}
+          <li><code>{{ condition }}</code> · {{ 'verdadeira' if verdict else 'falsa' }}</li>
+        {% endfor %}</ul>
+      {% elif current.branch.expr %}
+        <p><code>{{ current.branch.expr }}</code> · {{ current.branch.value | pretty }}</p>
+      {% endif %}
+      <p>{{ ('Ramo ' ~ (current.branch.branch + 1)) if current.branch.branch is not none else 'Nenhum ramo executado' }}</p>
+    {% endif %}
+    {% for attempt in current.attempts %}
+      <details {% if current.attempts | length == 1 %}open{% endif %}>
+        <summary><code>{{ attempt.integration }}</code> · tentativa {{ attempt.n }} · {{ attempt.result or 'em andamento' }}{% if attempt.approved is sameas false %} · recusada{% endif %}</summary>
+        {% if attempt.reason %}<p>{{ attempt.reason }}</p>{% endif %}
+        <pre>{{ attempt.inputs | pretty }}</pre>
+        {% if attempt.output is defined and attempt.output is not none %}
+          <details><summary>Retorno da integração</summary><pre>{{ attempt.output | pretty }}</pre></details>
+        {% endif %}
+      </details>
+    {% endfor %}
+    {% for digest in current.evidence %}
+      <p><a href="{{ route }}/evidencias/{{ digest }}">Evidência {{ digest[:12] }}</a></p>
+    {% endfor %}
+    <h3>Saída</h3>
+    {% if current.output %}<pre>{{ current.output | pretty }}</pre>
+    {% elif current.outcome %}<p>{{ current.outcome }}</p>
+    {% elif current.complete %}<p>Sem campos gravados nesta instrução.</p>
+    {% else %}<p>Ainda sem saída registrada.</p>{% endif %}
+  </section>
+</div>

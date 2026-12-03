@@ -259,6 +259,7 @@ class Executor:
         self.journal = Journal([])
         self.run: dict[str, Any] = {}
         self.run_id = ""
+        self.every_instruction = False
         self.root_limits: dict[str, Any] = {}
         self.slots: dict[str, asyncio.Semaphore] = {}
         self.totals = {"machine": 0.0, "model_calls": 0, "tokens": 0}
@@ -270,11 +271,12 @@ class Executor:
                     data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
                     test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
                     input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None,
-                    admission: dict[str, Any] | None = None) -> RunReport:
+                    admission: dict[str, Any] | None = None, every_instruction: bool = False) -> RunReport:
         """Admission and conduction composed: the caller receives the first wait or the outcome."""
         run_id = self.admit(aop=aop, version=version, inputs=inputs, actor=actor, channel=channel, data_mode=data_mode,
                             supervision=supervision, resolutions=resolutions, test=test, conversation_id=conversation_id,
-                            contracts_evidence=contracts_evidence, input_meta=input_meta, deferred=deferred, admission=admission)
+                            contracts_evidence=contracts_evidence, input_meta=input_meta, deferred=deferred,
+                            admission=admission, every_instruction=every_instruction)
         return await self.conduct(run_id)
 
     async def admit_only(self, **kw: Any) -> str:
@@ -294,7 +296,7 @@ class Executor:
               data_mode: str = "controlado", supervision: str = "excecao", resolutions: dict[str, int] | None = None,
               test: bool = False, conversation_id: str | None = None, contracts_evidence: str | None = None,
               input_meta: dict[str, dict[str, Any]] | None = None, deferred: list[str] | None = None,
-              admission: dict[str, Any] | None = None) -> str:
+              admission: dict[str, Any] | None = None, every_instruction: bool = False) -> str:
         """Records the run with its root call and runs no step (§3.1). With an `admission` (the conversation's
         turn and command), a repeated admission returns the run admitted first."""
         if admission is not None and conversation_id:
@@ -325,6 +327,7 @@ class Executor:
                         data={"aop": aop, "version": version, "inputs": values, "channel": channel, "data_mode": data_mode,
                               "supervision": supervision, "resolutions": resolutions or {}, "contracts": snap,
                               "code": self.code_version, "test": test, "deferred": deferred,
+                              **({"every_instruction": True} if every_instruction else {}),
                               **({"admission": admission} if admission is not None else {})}), journal=False)
         root_id = self.trail.new_call(run_id, {"aop": aop, "version": version, "revision_id": rev.revision_id})
         now = _now_iso(self.decider.now())
@@ -375,6 +378,7 @@ class Executor:
         started = self.journal.of_type("run_started")[0]
         self.resolutions = started.data.get("resolutions", {})
         self.deferred = set(started.data.get("deferred") or [])
+        self.every_instruction = bool(started.data.get("every_instruction"))
         for e in self.journal.of_type("run_finished", "run_failed"):
             return self.report()
         self.totals = {"machine": 0.0, "model_calls": 0, "tokens": 0}
@@ -664,8 +668,11 @@ class Executor:
             mode = e.data.get("to", mode)
         return mode
 
+    def by_instruction(self) -> bool:
+        return self.every_instruction and self.supervision_mode() == "passo_a_passo"
+
     def gate(self, frame: Frame, step: Step, iteration: str, view: StepView) -> Flow | None:
-        if step.kind in ("return", "end", "checkpoint"):
+        if step.kind in ("return", "end", "checkpoint") and not self.by_instruction():
             return None
         addr = (frame.call_id, step.id, iteration)
         opened = self.journal.last(addr, "gate_opened")
@@ -685,7 +692,7 @@ class Executor:
                 return None
             return Wait("aguardando_liberacao")
         released = [e for e in self.journal.events if e.type == "gate_released" and (e.event_id or 0) > (opened.event_id or 0)
-                    and (e.call_id in (None, frame.call_id)) and (e.step_id in (None, step.id))]
+                    and e.call_id in (None, frame.call_id) and (e.step_id is None or (e.step_id, e.iteration) == (step.id, iteration))]
         if released:
             if released[-1].step_id is None:
                 # a release recorded by a command for the call: bind it to this gate
@@ -1747,12 +1754,16 @@ class Executor:
             children.append(Frame(call_id=child_id, revision=frame.revision, steps=step.body, state=state,
                                   scope=frame.scope, guardrails=frame.guardrails, route=frame.route, parent=frame,
                                   iteration_of=step, item_index=i))
-        if step.parallel and not self.decider.replaying():
+        single_step = self.by_instruction()
+        if step.parallel and not self.decider.replaying() and not single_step:
             results = await self.parallel(children, step.parallel)
         else:
             results = []
             for child in children:
-                results.append(await self.run_call(child))
+                result = await self.run_call(child)
+                if single_step and isinstance(result, Wait):
+                    return result
+                results.append(result)
         if any(isinstance(r, Wait) for r in results):
             return Wait("aguardando")
         collected = []

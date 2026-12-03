@@ -12,7 +12,7 @@ from pathlib import Path
 import yaml
 
 from aopkb.core.events import Actor
-from aopkb.gateway.controlado import Controlado
+from aopkb.gateway.controlado import Controlado, cnpj_plain
 from aopkb.station.lifecycle import demo
 from aopkb.station.station import SEED, Station
 from aopkb.studio.studio import Studio
@@ -44,12 +44,14 @@ limites:
     folder = st.home / "controlado"
     data_file = folder / "dados.yaml"
     data = yaml.safe_load(data_file.read_text())
-    boleta = json.loads((SEED / "demo" / "boleta_CG-2026-0457.json").read_text())
-    boleta["cnpj_cliente"] = "31.415.926/0001-71"
-    operation = next(row for row in data["operacoes"] if row["numero"] == boleta["numero_operacao"])
-    operation["cnpj_cliente"] = boleta["cnpj_cliente"]
+    cnpjs = {"0457": "31.415.926/0001-71", "0458": "27.182.818/0001-29"}
+    for number, name in (("0457", "boleta-cockpit.json"), ("0458", "boleta-cockpit-normal.json")):
+        boleta = json.loads((SEED / "demo" / f"boleta_CG-2026-{number}.json").read_text())
+        boleta["cnpj_cliente"] = cnpjs[number]
+        operation = next(row for row in data["operacoes"] if row["numero"] == boleta["numero_operacao"])
+        operation["cnpj_cliente"] = boleta["cnpj_cliente"]
+        (folder / name).write_text(json.dumps(boleta, ensure_ascii=False, indent=2))
     data_file.write_text(yaml.safe_dump(data, allow_unicode=True))
-    (folder / "boleta-cockpit.json").write_text(json.dumps(boleta, ensure_ascii=False, indent=2))
 
     agency_file = folder / "agencia.yaml"
     agency = yaml.safe_load(agency_file.read_text())
@@ -82,7 +84,7 @@ passos:
   devolver ficha
 """}]})
     agency_file.write_text(yaml.safe_dump(agency, allow_unicode=True))
-    Controlado(folder, st.home / "manual").set_switch(f"contrato:{PRIMARY}", True)
+    Controlado(folder, st.home / "manual").set_switch(f"contrato:{PRIMARY}:{cnpj_plain(cnpjs['0457'])}", True)
     st.users.create("op_trans", ["operador@transacional"], password, by="eng", must_change=False)
 
 

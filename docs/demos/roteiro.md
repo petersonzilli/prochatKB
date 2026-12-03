@@ -17,7 +17,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§4.3. Acesso por domínio](#caso-acesso-por-dominio) | O domínio ativo determina o papel usado e quais execuções, trilhas e evidências a pessoa pode consultar. | Pasta do projeto |
 | [§4.4. Credenciais e navegador por domínio](#caso-engenharia-por-dominio) | Cada domínio administra suas credenciais e sua sessão no navegador. A plataforma administra o catálogo comum. | Pasta do projeto |
 | [§4.5. Indicadores por domínio e uso compartilhado](#caso-indicadores-por-dominio) | Os indicadores separam cada domínio e mostram quanto cada domínio chamador usou uma AOP compartilhada. | Pasta do projeto |
-| [§4.6. Boleta no Cockpit](#caso-cockpit-boleta) | Autorizar uma contingência e conferir a trilha e o replay pelo navegador. | Pasta do projeto e navegador local |
+| [§4.6. Boleta no Cockpit](#caso-cockpit-boleta) | Conduzir a boleta por instrução, ler as entradas e saídas e conferir o replay. | Pasta do projeto e navegador local |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -514,7 +514,7 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_05 -q
 
 ### 4.6 Validar uma boleta no Cockpit
 
-Este caso usa uma estação isolada. A consulta principal devolve uma resposta fora do contrato. O validador compartilhado propõe uma consulta de contingência, e o operador de Transacional decide se ela pode ser usada naquela boleta.
+Este caso usa uma estação isolada com duas boletas. Uma segue pela consulta principal. Na outra, a consulta devolve uma resposta fora do contrato, e o operador de Transacional decide se a contingência pode ser usada.
 
 **Preparar e abrir.** Na pasta do projeto, rode o bloco inteiro. A preparação geralmente leva alguns segundos com as dependências instaladas. O segundo comando mantém o Cockpit no ar enquanto o terminal estiver aberto.
 
@@ -525,10 +525,11 @@ uv run --locked aopkb cockpit
 ```
 
 1. Abra `http://127.0.0.1:8766` e entre como `op_trans` com a senha de demonstração do bloco.
-2. Confira **operador · transacional**, mantenha o modo **Controlado** e clique em **Iniciar conferência**. A boleta já está preenchida.
-3. Aguarde a pendência de autorização. Confira o motivo da lacuna, a revisão do plano e a chamada à consulta de contingência. Use a justificativa “A consulta alternativa confirmou a ficha” e clique em **Autorizar esta revisão**.
-4. Quando aparecer **concluida · concluido**, confira a chamada ao validador de Cadastros e os eventos de autorização e de aplicação da extensão na trilha. As evidências ficam nos eventos correspondentes.
-5. Clique em **Verificar replay**. O resultado esperado é **Confere**.
+2. Selecione **Consulta principal**. Confira **operador · transacional**, mantenha **Controlado** e **Passo a passo**, e clique em **Iniciar conferência**. A boleta já está preenchida.
+3. Na primeira pausa, confira a linha `chamar` e os dados da boleta. Clique em **Executar instrução** uma vez. A próxima pausa deve apontar para a primeira linha executável do validador de Cadastros. O resultado da instrução anterior e a próxima parada aparecem no painel de detalhes.
+4. Avance uma instrução por vez. Confira a entrada da consulta, seu retorno, a condição avaliada e os campos gravados. Ao executar `devolver cliente`, confira o cliente devolvido e a próxima linha de Transacional. **Instruções percorridas** permite voltar a qualquer etapa já executada.
+5. Quando a execução concluir, clique em **Verificar replay**. O resultado esperado é **Confere**.
+6. Volte ao Cockpit e selecione **Contingência**. Repita a conferência até a pendência de autorização. Leia a revisão e a evidência, registre a justificativa e clique em **Autorizar esta revisão**. A execução deve parar na primeira instrução do plano. Continue uma instrução por vez até a conclusão e confira o replay novamente.
 
 O teste automatizado desse roteiro pode ser repetido com `uv run --locked pytest -o addopts='' tests/acceptance/test_cockpit.py -q`.
 

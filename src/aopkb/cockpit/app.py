@@ -28,6 +28,7 @@ from aopkb.core.events import Actor
 from aopkb.harness.process import ProcessHarness
 from aopkb.replay.engine import replay
 from aopkb.station.access import Access, run_domain
+from aopkb.station.instructions import inspect
 from aopkb.station.reading import audit_trail, run_view
 from aopkb.station.station import Station
 from aopkb.station.values import show_time
@@ -219,8 +220,11 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
         for row in rows:
             row["estado"] = history.run_state(st.trail.events(row["run_id"]), st.trail.is_conducted(row["run_id"]))
         can_start = access.actor.role == "operador" and access.in_domain("transacional") and st.registry.latest(BOLETA) is not None
-        sample = st.home / "controlado" / "boleta-cockpit.json"
+        standard = st.home / "controlado" / "boleta-cockpit-normal.json"
+        normal = request.query_params.get("caso") == "normal" and standard.is_file()
+        sample = standard if normal else st.home / "controlado" / "boleta-cockpit.json"
         return view(request, home=True, rows=rows, can_start=can_start,
+                    normal=normal, sample_choices=can_start and standard.is_file(),
                     sample=sample.read_text(encoding="utf-8") if can_start and sample.is_file() else "")
 
     async def start(request: Request, st: Station, access: Access, form: FormData) -> Response:
@@ -236,7 +240,12 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
             raise AopkbError("A boleta precisa estar em JSON válido.") from None
         if not isinstance(boleta, dict):
             raise AopkbError("Informe a boleta como um objeto JSON.")
-        run_id = await ProcessHarness(st).admit(BOLETA, None, {"boleta": boleta}, actor, mode=mode)
+        conduction = form_value(form, "conducao") or "pendencia"
+        if conduction not in {"instrucao", "pendencia"}:
+            raise AopkbError("Selecione a forma de condução.")
+        guided = conduction == "instrucao"
+        run_id = await ProcessHarness(st).admit(BOLETA, None, {"boleta": boleta}, actor, mode=mode,
+                                                supervision="passo_a_passo" if guided else None, every_instruction=guided)
         resume(run_id)
         return RedirectResponse(f"/execucoes/{run_id}", 303)
 
@@ -258,6 +267,9 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
         running = active(st, run_id)
         run = run_view(st, run_id)
         events = st.trail.events(run_id)
+        selected = request.query_params.get("instrucao", "")
+        selected_id = int(selected) if selected.isascii() and selected.isdecimal() and len(selected) <= 20 else None
+        inspection = inspect(st, events, selected_id)
         pending = []
         for item, detail in zip(history.open_items(events), history.pending(events), strict=True):
             opened, kind = item
@@ -269,11 +281,11 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
             already_signed = any(e.type == "authorization_granted" and e.address == opened.address
                                  and (e.event_id or 0) > (opened.event_id or 0)
                                  and (e.actor or {}).get("user") == access.user.username for e in events)
-            pending.append(dict(detail=detail, opened=opened.event_id, diagnosis=diagnosis,
+            pending.append(dict(detail=detail, opened=opened.event_id, diagnosis=diagnosis, kind=kind,
                                 plan=enumerate(revision.text.splitlines(), 1) if revision else None,
                                 can_authorize=bool(revision) and not already_signed
                                 and access.actor.role in opened.data.get("roles", [])))
-        return view(request, run=run, running=running, pending=pending, trail=audit_trail(st, run_id),
+        return view(request, run=run, running=running, pending=pending, trail=audit_trail(st, run_id), inspection=inspection,
                     recover=not running and run["estado"] not in FINISHED and not pending,
                     active_role=access.actor.role, error=errors.get(run_id), **data)
 
@@ -281,6 +293,21 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
         run_id = permitted_run(request, access, "acompanhar execução")
         events = st.trail.events(run_id)
         return JSONResponse({"ativo": active(st, run_id), "evento": events[-1].event_id if events else None})
+
+    async def advance(request: Request, st: Station, access: Access, form: FormData) -> Response:
+        run_id = permitted_run(request, access, "avançar")
+        if access.actor.role != "operador":
+            raise access.refuse("avançar", "O avanço pede o papel operador.", run_id)
+        if active(st, run_id):
+            raise HTTPException(409, "A execução está em andamento. Aguarde a próxima pausa.")
+        try:
+            opened = int(form_value(form, "abertura"))
+        except ValueError:
+            raise AopkbError("A instrução exibida é obrigatória.") from None
+        actor = access.acting_in("transacional", "avançar")
+        ProcessHarness(st).release(run_id, form_value(form, "chamada"), actor, expected_event=opened)
+        resume(run_id)
+        return RedirectResponse(f"/execucoes/{run_id}", 303)
 
     async def authorize(request: Request, st: Station, access: Access, form: FormData) -> Response:
         run_id = permitted_run(request, access, "decidir plano")
@@ -331,6 +358,7 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
         Route("/execucoes", authenticated(start), methods=["POST"]),
         Route("/execucoes/{run_id}", authenticated(execution)),
         Route("/execucoes/{run_id}/estado", authenticated(status)),
+        Route("/execucoes/{run_id}/avancar", authenticated(advance), methods=["POST"]),
         Route("/execucoes/{run_id}/planos/{call_id}", authenticated(authorize), methods=["POST"]),
         Route("/execucoes/{run_id}/retomar", authenticated(retry), methods=["POST"]),
         Route("/execucoes/{run_id}/replay", authenticated(verify), methods=["POST"]),

@@ -221,6 +221,10 @@ The controlled regression suite passed 239 tests, including the CLI inventory an
 
 The controlled regression suite passed 240 tests. A separate HTTP run in a fresh station completed the same flow using the local Cockpit and gateway processes.
 
+**Instruction inspection.** The Cockpit follows each instruction in the same boleta, showing the recorded Portuguese source, available inputs, observed processing and outputs. The [guided cases](demos/roteiro.md#caso-cockpit-boleta) cover the primary consultation and local contingency. The [acceptance tests](../tests/acceptance/test_cockpit.py) check one gate release per instruction, sub-AOP returns, a checkpoint and the first item of a parallel loop.
+
+The controlled regression suite passed 243 tests. A separate Chrome run completed both guided boletas and verified each replay.
+
 ## Phase 4 · Platform
 
 **Objective.** From a station to the bank's platform, in stages that each become entries here when they start.

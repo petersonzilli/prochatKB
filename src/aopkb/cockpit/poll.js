@@ -1,4 +1,8 @@
 const progress = document.querySelector("[data-status]");
+const line = document.querySelector(".source-current") || document.querySelector(".source-next");
+if (line) {
+  line.closest(".source").scrollTop = Math.max(0, line.offsetTop - 80);
+}
 
 async function refresh() {
   try {
@@ -20,4 +24,4 @@ async function refresh() {
   window.setTimeout(refresh, 2000);
 }
 
-window.setTimeout(refresh, 2000);
+if (progress) window.setTimeout(refresh, 2000);

@@ -27,10 +27,10 @@ class SupervisionPolicy:
     """GatePolicy of the four presets (§4.2)."""
 
     def opens(self, view: StepView, mode: str) -> bool:
-        if view.kind in CONTROL:
-            return False
         if mode == "passo_a_passo":
             return True
+        if view.kind in CONTROL:
+            return False
         if mode == "supervisionado":
             return (view.writes_external or view.irreversible or view.klass in ("modelo", "agente")
                     or view.other_domain_call)
@@ -172,7 +172,7 @@ class ProcessHarness:
                     supervision: str | None = None, test: bool = False, source: Any = None,
                     resolutions: dict[str, int] | None = None, channel: str = "processo", defer: bool = False,
                     conversation_id: str | None = None, platform: bool = False,
-                    admission: dict[str, Any] | None = None) -> str:
+                    admission: dict[str, Any] | None = None, every_instruction: bool = False) -> str:
         """Checks the channel, the supervision mode and the inputs, and admits the run without conducting it.
         A conversation's repeated admission of the same turn and command returns the run admitted first."""
         reg = self.station.registry
@@ -196,7 +196,7 @@ class ProcessHarness:
         deferred = [i for i in bp.inputs if i not in values] if defer else None
         return ex.admit(aop=aop, version=version, inputs=values, actor=actor, data_mode=mode, supervision=sup,
                         resolutions=res, test=test, input_meta=meta, channel=channel, deferred=deferred,
-                        conversation_id=conversation_id, admission=admission)
+                        conversation_id=conversation_id, admission=admission, every_instruction=every_instruction)
 
     async def conduct(self, run_id: str, source: Any = None) -> RunReport:
         ex = self.station.executor(source=source or self.station.registry, gates=self.gates, observer=self.observer,
@@ -332,8 +332,13 @@ class ProcessHarness:
         return self.record(run_id, "run_abandoned", actor, item, {"motivo": "o solicitante desistiu",
                                                                  **({} if item else {"ponto_seguro": True})})
 
-    def release(self, run_id: str, call_id: str | None, actor: Actor, until: str | None = None) -> list[Event]:
+    def release(self, run_id: str, call_id: str | None, actor: Actor, until: str | None = None, *,
+                expected_event: int | None = None) -> list[Event]:
         items = self.open_items(run_id, call_id, "gate")
+        if expected_event is not None:
+            items = [e for e in items if e.call_id == call_id and e.event_id == expected_event]
+            if not items:
+                raise self.refuse(run_id, actor, "avançar", "A instrução exibida mudou. Atualize a execução.", call_id)
         if not items and not until:
             raise AopkbError("não há passo aguardando liberação")
         out = [self.record(run_id, "gate_released", actor, it, {"ate": until} if until else {}) for it in items]

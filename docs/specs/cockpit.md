@@ -35,6 +35,7 @@ Every object has a stable address: `/execucoes/E-0007`, `/execucoes/E-0007/chama
 ## 3. Key screens
 
 - **Execution:** live tree of calls with state and current line; pending items with the button to act; results with partial marks; gates in step-by-step and supervised modes, with release controls.
+- **Instruction inspection:** the recorded source revision appears alongside the instruction's input, processing and written or returned values. The guided run pauses for each executable statement, including returns, endings and checkpoints. The next instruction is tied to its recorded waiting item. In a parallel loop, guided conduction pauses within one item at a time. The same executor and replay use the recorded mode.
 - **Gap and plan:** classification; diagnosis with hypotheses and linked evidence; investigation actions by tier; plan text with lines, capabilities used against the ceiling, effects, bounds, signature; revision request box; authorization panel showing the level and the roles still required.
 - **Conversation:** the dialogue, the focus stack, context entries (masked by role), routing decisions, goal recoveries and handoffs. For voice demonstrations the Mac captures and plays audio, and the cockpit follows the recorded conversation.
 - **Proposal:** what happened, applicability, change set with one diff per artifact and its owner's decision, impact list, validation report including counterfactual replay, evidence links.

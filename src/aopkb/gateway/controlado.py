@@ -118,7 +118,8 @@ class Controlado:
         switches = self.switches()
         if switches.get(f"permissao:{resource}"):
             return Reply("falha", reason=f"o usuário de serviço não tem permissão em {resource}", error_kind="permissao")
-        if switches.get(f"contrato:{integration}"):
+        cnpj = inputs.get("cnpj")
+        if switches.get(f"contrato:{integration}") or (cnpj and switches.get(f"contrato:{integration}:{cnpj}")):
             return fail("contrato", "A consulta controlada devolveu um resultado fora do contrato.")
         lost_pix = switches.get("resposta:pix.efetivar") and integration in {
             "pix.efetivar", "pix.consultar_transferencia",

@@ -14,7 +14,7 @@ from aopkb.cockpit.demo import configure_case
 from aopkb.core import history
 from aopkb.station.station import Station
 
-from .conftest import open_station, run
+from .conftest import actor, harness, open_station, run
 
 pytestmark = pytest.mark.medium
 PASSWORD = "senha-inicial-1"
@@ -104,3 +104,115 @@ def test_guided_boleta_cockpit_contingency_and_replay(st: Station) -> None:
             assert (await client.get(f"{path}/evidencias/{'0' * 64}")).status_code == 403
 
     run(scenario())
+
+
+@pytest.mark.parametrize("contingencia", [False, True])
+def test_cockpit_stops_before_each_boleta_instruction(st: Station, contingencia: bool) -> None:
+    run(configure_case(st, PASSWORD))
+    app = create_app(lambda: open_station(st.home))
+
+    async def scenario() -> None:
+        url = "http://127.0.0.1"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=url) as client:
+            await client.get("/entrar")
+            form = {"csrf": client.cookies[CSRF], "scope": "operador@transacional"}
+            login = await client.post("/entrar", headers={"Origin": url}, data=form | {"usuario": "op_trans", "senha": PASSWORD})
+            assert login.status_code == 303, login.text
+            home = await client.get("/?caso=" + ("contingencia" if contingencia else "normal"))
+            assert ("B-0457-01" if contingencia else "B-0458-01") in home.text
+
+            async def post(path: str, **data: Any) -> httpx.Response:
+                return await client.post(path, headers={"Origin": url}, data=form | data)
+
+            async def settled(path: str) -> str:
+                for _ in range(200):
+                    response = await client.get(path + "/estado")
+                    assert response.status_code == 200, response.text
+                    if not response.json()["ativo"]:
+                        return (await client.get(path)).text
+                    await asyncio.sleep(.01)
+                pytest.fail("a instrução não chegou à próxima pausa")
+
+            filename = "boleta-cockpit.json" if contingencia else "boleta-cockpit-normal.json"
+            response = await post("/execucoes", modo="controlado", conducao="instrucao",
+                                  boleta=(st.home / "controlado" / filename).read_text())
+            assert response.status_code == 303, response.text
+            path = response.headers["location"]
+            run_id = path.rsplit("/", 1)[1]
+            page = await settled(path)
+            assert "AOP em Português Estruturado" in page and "Entrada disponível" in page
+            assert "Executar instrução" in page
+            assert not any(e.type == "step_started" for e in st.trail.events(run_id))
+
+            visited = set()
+            authorized = False
+            for _ in range(30):
+                events = st.trail.events(run_id)
+                if history.run_state(events) == "concluida":
+                    break
+                (opened, kind), = history.open_items(events)
+                before = {e.address for e in events if e.type == "step_started"}
+                if kind == "authorize":
+                    assert contingencia and "Autorizar esta revisão" in page
+                    response = await post(f"{path}/planos/{opened.call_id}", abertura=opened.event_id,
+                                          decisao="autorizar", justificativa="Contingência confirmou a ficha.")
+                    assert response.status_code == 303, response.text
+                    page = await settled(path)
+                    assert {e.address for e in st.trail.events(run_id) if e.type == "step_started"} == before
+                    authorized = True
+                    continue
+
+                assert kind == "gate", (opened, kind)
+                assert opened.address not in before
+                data = {"abertura": opened.event_id, "chamada": opened.call_id}
+                response = await post(path + "/avancar", **data)
+                assert response.status_code == 303, response.text
+                page = await settled(path)
+                progressed = st.trail.events(run_id)
+                just_started = [e for e in progressed if e.type == "step_started" and e.address not in before]
+                assert [e.address for e in just_started] == [opened.address]
+                step = just_started[0]
+                rev = st.trail.get_revision(step.revision_id or "")
+                assert rev is not None
+                visited.add((rev.blueprint.aop, step.data["kind"]))
+                assert ("source-current" in page or "source-next" in page) and step.call_id in page
+                if len(visited) == 1:
+                    assert "<code>cadastros.comum/validar_cliente_pj.v2 · C-02</code>" in page
+                    duplicate = await post(path + "/avancar", **data)
+                    assert duplicate.status_code == 403
+                if step.data["kind"] == "if":
+                    assert "falsa" in page or "verdadeira" in page
+            else:
+                pytest.fail("a boleta não concluiu dentro do número de instruções esperado")
+
+            assert authorized == contingencia
+            assert ("cadastros.comum/validar_cliente_pj", "return") in visited
+            assert ("transacional.capital_giro/conferir_boleta", "return") in visited
+            assert next(e for e in st.trail.events(run_id) if e.type == "run_finished").data["outcome"] == "concluido"
+            assert "Verificar replay" in page
+            verified = await post(path + "/replay")
+            assert verified.status_code == 200 and "<strong>Confere</strong>" in verified.text, verified.text
+
+    run(scenario())
+
+
+def test_instruction_mode_stops_at_checkpoint_and_first_parallel_item(st: Station) -> None:
+    h = harness(st)
+    operator = actor("ana")
+    run_id = run(h.admit("cadastros.pj/processar_fila_cadastro_pj", None, {"data_referencia": "2026-11-30"},
+                         operator, supervision="passo_a_passo", every_instruction=True))
+    for wanted in ("action", "checkpoint", "foreach"):
+        report = run(h.conduct(run_id))
+        [(gate, kind)] = history.open_items(st.trail.events(run_id))
+        assert report.state == "aguardando" and kind == "gate"
+        revision = st.trail.get_revision(gate.revision_id or "")
+        assert revision is not None and revision.blueprint.step(gate.step_id or "").kind == wanted
+        h.release(run_id, gate.call_id, operator, expected_event=gate.event_id)
+
+    run(h.conduct(run_id))
+    events = st.trail.events(run_id)
+    [(gate, kind)] = history.open_items(events)
+    assert kind == "gate"
+    item = next(event for event in events if event.type == "call_started" and event.call_id == gate.call_id)
+    assert item.data["item"] == 0
+    assert all(event.call_id == "C-01" for event in events if event.type == "step_started")
