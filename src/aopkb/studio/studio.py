@@ -7,7 +7,7 @@ import difflib
 import json
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import yaml
 
@@ -27,9 +27,7 @@ from aopkb.language.parser import read
 from aopkb.language.printer import print_text
 from aopkb.registry.index import compatible_resolutions
 from aopkb.registry.publication import Publisher
-
-if TYPE_CHECKING:
-    from aopkb.station.access import Access
+from aopkb.station.access import Access
 
 
 class CandidateSource:
@@ -296,12 +294,18 @@ class Studio:
         publisher = Publisher(reg)
         user, role = actor.user or "", actor.role or ""
         summary = f"catalogo: {message}"
+        if role == "engenharia":
+            account = self.st.users.get(user)
+            if account is None:
+                raise Refused("publicar catálogo exige um usuário de engenharia")
+            actor = Access(self.st, account, actor).engineering("publicar catálogo")
         with publisher.locked():
             cat = self.st.catalog()
             problems = validate_catalog(cat, functions_in_code=self.st.functions.names(), skill_exists=self.st.skills.exists)
             if problems:
                 raise AopkbError("catálogo inconsistente:\n" + "\n".join(f"- {p}" for p in problems))
-            owned = {f"catalogos/{path}" for path in cat.files_owned_by(role)}
+            owned = {f"catalogos/{path}" for path in cat.files_owned_by(role)
+                     if actor.domain is None or path.partition("/")[0] == actor.domain}
             changed = reg.git.run("diff", "--name-only", "HEAD", "--", "catalogos").splitlines()
             added = reg.git.run("ls-files", "--others", "--exclude-standard", "--", "catalogos").splitlines()
             paths = sorted(set(changed + added))

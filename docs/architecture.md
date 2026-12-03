@@ -31,7 +31,7 @@ Business domains on a station own their AOPs and catalog entries. AOP identifier
 | `aopkb <command>` | A person | Runs one act and exits. A command that conducts an execution runs until the execution concludes, waits or fails. There is no resident executor. |
 | `aopkb conversa` | An operator or a test script | Conducts one conversation while it is open. Input can come from the terminal, a turn file or the Mac voice adapter. |
 | Gateway | The first command that needs it | Local HTTP service (`127.0.0.1`) that runs API and file integrations, checks scope and timeouts, and logs requests. |
-| Chrome | The browser module | The station's Chrome with a dedicated profile and a local debugging port, shared by the gateway and the browser adapter. |
+| Chrome | The browser module | One process, persistent profile and local debugging port per integration domain. The gateway keeps its HTTP sessions separately. |
 | Skill sandbox | The skills runner, per invocation | An isolated subprocess, without network or secrets, that runs one skill version with time and memory limits. |
 | `simbanco servir` | The demo operator | Simulated bank services. |
 | `cnpjota servir` | The demo operator | Receita CNPJ site. |
@@ -168,12 +168,12 @@ All state of a station lives in `AOPKB_HOME` (default `~/.aopkb`).
   evidencias/<aa>/<sha256> evidence files, named by content hash
   rascunhos/               drafts (.aop), candidates, assistant questions
   sandbox/                 per-invocation sandbox folders, removed after use
-  perfis/navegador/        the station's Chrome profile
+  perfis/<domínio>/        the domain's Chrome profile and process state
   cache/                   files downloaded by integrations, with hash
   controlado/              controlled-mode fixtures copied from the seed
   manual/                  packages delivered to the simulated manual process
   conducao/<run>.lock      conduction locks
-  segredos.yaml            station secrets, readable only by the owner
+  segredos.yaml            credentials grouped by domain, readable only by the station owner
   sessao.json              the CLI session
   gateway.json             gateway process and port
   aopkb.log                operation log (rotated)
@@ -194,7 +194,7 @@ In every path, the model receives only the data declared in the action's contrac
 
 - **Local by construction.** Every service listens on `127.0.0.1`. The cockpit checks `Host`, uses `HttpOnly` and `SameSite=Strict` cookies and form tokens.
 - **Two scope checks.** The executor checks scope before each external action; the gateway checks it again from the request headers.
-- **Secrets.** Kept in `segredos.yaml`, readable only by the owner, cited by name in catalogs, used only by the browser's script layer and the gateway. Never sent to a model or to the agent's process, never in the trail, evidence, logs or backups without encryption.
+- **Secrets.** The browser's script layer and gateway resolve the catalog reference in the integration's domain. `segredos.yaml` is owner-only and included in backups only when encrypted. On first use, a legacy credential named by resources from a single domain goes to that domain. Legacy names without a catalog reference go to the common catalog's scope. Ambiguous legacy entries stay stored for manual reassignment. The old shared Chrome profile stays on disk. New domain profiles start with fresh sessions. When updating a station with a gateway already running, restart it after active work ends with `aopkb gateway parar` and `aopkb gateway iniciar`.
 - **Untrusted content.** Page text, documents, form fields, messages and tool results are wrapped as data in every model prompt; model outputs are proposals validated by contract, compiler and policy. No instruction found in content is executed.
 - **Read-only investigation.** Diagnose uses only integrations with `acesso: leitura`; investigative SQL runs on read-only views of `simbanco` with parameters, row and time limits.
 - **Sandbox.** Skills and generated patches run in a subprocess with a temporary folder, no network, no secrets, no access to the station folder, and time and memory limits.

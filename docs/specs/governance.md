@@ -9,7 +9,8 @@ Who may do what, how authority is checked, and the security controls that hold i
 | `operador` | Run AOPs of the domain; answer interrupts within the AOP's levels; release gates; act in the browser window; retry; make local adjustments within levels; review diagnoses and plans, ask revisions and authorize within levels; open and forward proposals; run backups and restores. |
 | `gerente` | Everything an operator reads; co-authorize extensions and decisions the AOP reserves for managers; relax supervision presets where the policy allows. |
 | `arquiteto` | Write, compile, test and publish the domain's AOPs; decide whether an AOP is shared; maintain vocabulary, sources and regression cases; curate proposals; decide AOP and vocabulary changes; declare distinct pairs. |
-| `engenharia` | Technical owner: maintain integrations, resources, scripts, skills and secrets of the domain; review and approve change requests; test integrations and models; administer users (platform engineering); control the gateway and controlled mode. |
+| `engenharia@<domínio>` | Maintains the domain's integrations, resources, scripts, skills, credentials and browser profiles. Reviews technical changes owned by the domain. |
+| `engenharia` | Platform grant. Manages the common catalog, models, users, gateway and station-wide controls. A domain engineering grant is needed to administer that domain. |
 | `politica` | Policy owner: decide changes to guardrails, criteria sources, supervision defaults, limits and approved answers. |
 | `canal` | Channel owner: decide conversation policy changes; read channel metrics. |
 | `atendente` | Answer conversations and questions handed off by the conversational harness. |
@@ -87,7 +88,7 @@ assinatura_minima:
 - Domain-scoped access to executions, trail and evidence is limited to the active domain and role. Audit sees all domains. In a proposal, the AOP owner sees only the evidence linked to that proposal.
 - Whole-conversation views and replay require a station-wide role because a conversation can span several domains. Each execution remains accessible separately under its owning domain's grant.
 - Domain owners maintain their vocabulary and publish the contracts other domains may use. The authoritative source retains authority over the data it provides. See [catalogs](catalogs.md#2-vocabulary-camposyaml) for provenance and classification.
-- Secrets and browser profiles belong to a domain. Engineering operates at platform and domain levels.
+- Credentials and browser profiles belong to the integration's domain. A shared integration keeps that domain's credential lookup, Chrome profile and gateway site session. Give a person both grants when they administer the platform and a business domain.
 - Indicators are per domain. A shared AOP shows its use by each calling domain.
 
 ## 8. Data protection

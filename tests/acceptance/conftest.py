@@ -37,6 +37,7 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Path:
     home = tmp_path_factory.mktemp("modelo") / "estacao"
     st = open_station(home)
     iniciar(st, "eng", "senha-da-eng-1")
+    st.users.set_roles("eng", ["engenharia", *(f"engenharia@{domain}" for domain in st.catalog().domains)], by="eng")
     for u, r in USERS.items():
         grants = [f"arquiteto@{domain}" for domain in sorted(st.catalog().domains)] if r == "arquiteto" else [r]
         st.users.create(u, grants, "senha-inicial-1", by="eng", must_change=False)

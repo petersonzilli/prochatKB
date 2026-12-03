@@ -67,10 +67,11 @@ The command line is the interface of phases 1a to 2 and covers every action of t
 | Command | Does |
 |---|---|
 | `aopkb catalogo validar` | Validates catalogs, scripts, sources, answers and policies. |
-| `aopkb catalogo publicar --mensagem "<texto>" [--proposta <id> ...]` | Commits the catalog files the active role owns, after impact regression. |
-| `aopkb integracao testar <integracao> --entrada c=v ... [--modo ...] [--instrucao "<texto>"]` | Runs an integration outside any run; nothing is recorded in the trail. `engenharia`. |
+| `aopkb catalogo publicar --mensagem "<texto>" [--proposta <id> ...]` | Commits the catalog files the active role owns, after impact regression. Engineering selects a domain with the global `--dominio` flag. The platform grant defaults to the common catalog. |
+| `aopkb integracao testar <integracao> --entrada c=v ... [--modo ...] [--instrucao "<texto>"]` | Runs an integration outside any run. Requires the engineering grant of the integration's owner. |
 | `aopkb modelo listar` / `testar <recurso>` | Model resources (agent, model, data classes); `testar` sends a fixed request to the resource's agent. `engenharia`. |
-| `aopkb segredo definir <nome> [--conta <c>]` / `listar` | Station secrets (never shown). `engenharia`. |
+| `aopkb --dominio <d> segredo definir <nome> [--conta <c>]` / `segredo listar` | Manages credentials for the domain. Listing shows names and accounts. Domain engineering. |
+| `aopkb --dominio <d> navegador perfil` / `navegador parar` | Shows the profile's path and status or stops its Chrome process. Domain engineering. |
 | `aopkb controlado falha <recurso> --ligar \| --desligar` | Controlled-mode failure switches. `engenharia`. |
 | `aopkb controlado relogio [--definir <instante>]` / `codigo --cliente <id>` | Controlled clock (without `--definir`, back to the data's time); the last strong-confirmation code sent to a customer's simulated app. |
 | `aopkb skill listar` / `ver <skill>[@versao]` / `testar <skill>[@versao] [--entrada c=v ...]` | Skills, versions, and sandbox runs (tests or inputs). |

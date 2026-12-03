@@ -41,6 +41,23 @@ class Access:
             raise self.refuse(act, f"{act} exige uma concessão no domínio {domain}")
         return replace(self.actor, domain=domain)
 
+    def engineering(self, act: str, domain: str | None = None) -> Actor:
+        active = self.actor.domain
+        if domain is None:
+            domain = active
+        if domain is None:
+            scopes = self.user.domains_for("engenharia")
+            if "engenharia" in self.user.grants:
+                domain = "comum"
+            elif len(scopes) == 1:
+                domain = scopes[0]
+            else:
+                raise AopkbError(f"escolha o domínio ativo com --dominio ({', '.join(scopes)})")
+        grant = "engenharia" if domain == "comum" else f"engenharia@{domain}"
+        if self.actor.role != "engenharia" or not self.user.active or grant not in self.user.grants or active not in (None, domain):
+            raise self.refuse(act, f"{act} exige a concessão {grant} no escopo ativo")
+        return replace(self.actor, domain=domain)
+
     def runs(self) -> list[dict[str, Any]]:
         if not self.station_wide and self.actor.domain is None:
             scopes = self.user.domains_for(self.actor.role or "")
@@ -64,6 +81,9 @@ class Access:
     def sees_proposal(self, proposal: dict[str, Any]) -> bool:
         if self.station_wide:
             return True
+        if self.actor.role == "engenharia":
+            return any(change["dono"] == "engenharia" and self.in_domain(change.get("domain") or "comum")
+                       for change in proposal["mudancas"])
         curation = proposal.get("dominio_curadoria")
         if curation and self.actor.role == "arquiteto":
             return self.in_domain(curation)

@@ -44,12 +44,13 @@ teste = typer.Typer(no_args_is_help=True, help="Casos de regressão.")
 catalogo = typer.Typer(no_args_is_help=True, help="Catálogos.")
 integracao = typer.Typer(no_args_is_help=True, help="Integrações.")
 modelo = typer.Typer(no_args_is_help=True, help="Recursos de modelo.")
-segredo = typer.Typer(no_args_is_help=True, help="Segredos da estação.")
+segredo = typer.Typer(no_args_is_help=True, help="Segredos do domínio ativo.")
+navegador = typer.Typer(no_args_is_help=True, help="Perfil de navegador do domínio ativo.")
 controlado = typer.Typer(no_args_is_help=True, help="Modo controlado.")
 skill = typer.Typer(no_args_is_help=True, help="Habilidades de código.")
 for name, sub in (("estacao", estacao), ("gateway", gateway), ("usuario", usuario), ("aop", aop), ("teste", teste),
                   ("catalogo", catalogo), ("integracao", integracao), ("modelo", modelo), ("segredo", segredo),
-                  ("controlado", controlado), ("skill", skill)):
+                  ("controlado", controlado), ("skill", skill), ("navegador", navegador)):
     app.add_typer(sub, name=name)
 operacao.register(app)
 from . import agencia  # noqa: E402
@@ -139,7 +140,8 @@ def estacao_demo(pasta: Path, publicar: bool = typer.Option(False, "--publicar",
 
     source = None
     if copiar_segredos:
-        source = ctx(roles=("engenharia",), act="copiar segredos").st
+        c = ctx(roles=("engenharia",), act="copiar segredos", station_wide=True)
+        source = c.st
     folder = pasta.expanduser().resolve()
     pwd = password("AOPKB_SENHA_NOVA", "Senha dos usuários da demonstração: ", confirm=True)
     out = do(folder, pwd, publish=publicar, secrets_from=source)
@@ -156,7 +158,7 @@ def estacao_conferir(papel: str = PAPEL, json_: bool = JSON) -> None:
     """Confere o que a estação precisa."""
     from aopkb.station.lifecycle import conferir
 
-    c = ctx(papel)
+    c = ctx(papel, act="conferir estação", station_wide=True)
     checks = conferir(c.st)
     if json_:
         out_json(checks)
@@ -174,8 +176,7 @@ def estacao_backup(destino: Path = typer.Option(..., "--destino"), sem_segredos:
     """Backup da estação, fora dela."""
     from aopkb.station.backup import backup
 
-    c = ctx(papel, roles=("operador", "engenharia"), act="backup")
-    c.access.require_station_wide("fazer backup")
+    c = ctx(papel, roles=("operador", "engenharia"), act="backup", station_wide=True)
     phrase = None if sem_segredos or not c.st.secrets_file.exists() else password("AOPKB_FRASE_SENHA", "Frase-senha dos segredos: ")
     out = backup(c.st, destino.expanduser(), user=c.actor.user or "", secrets=not sem_segredos, passphrase=phrase)  # type: ignore[union-attr]
     typer.echo(f"Backup gravado: {out}")
@@ -200,7 +201,7 @@ def estacao_restaurar(arquivo: Path, sem_segredos: bool = typer.Option(False, "-
 def gateway_iniciar(papel: str = PAPEL) -> None:
     from aopkb.gateway.server import ensure
 
-    c = ctx(papel, roles=("engenharia",), act="gateway")
+    c = ctx(papel, roles=("engenharia",), act="gateway", station_wide=True)
     typer.echo(f"Gateway no ar em {ensure(c.st.home)}")
 
 
@@ -209,7 +210,7 @@ def gateway_iniciar(papel: str = PAPEL) -> None:
 def gateway_parar(papel: str = PAPEL) -> None:
     from aopkb.gateway.server import stop
 
-    c = ctx(papel, roles=("engenharia",), act="gateway")
+    c = ctx(papel, roles=("engenharia",), act="gateway", station_wide=True)
     typer.echo("Gateway parado" if stop(c.st.home) else "Gateway não estava no ar")
 
 
@@ -332,7 +333,7 @@ def _check_grant_domains(st: Station, grants: list[str]) -> None:
 def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Concessão de papel, por exemplo operador@transacional."),
                   nome_exibicao: str = typer.Option(None, "--nome"),
                   papel: str = PAPEL) -> None:
-    c = ctx(papel, roles=("engenharia",), act="criar usuário")
+    c = ctx(papel, roles=("engenharia",), act="criar usuário", station_wide=True)
     _check_grant_domains(c.st, com_papel)
     pwd = password("AOPKB_SENHA_NOVA", f"Senha inicial de {nome}: ", confirm=True)
     c.st.users.create(nome, com_papel, pwd, by=c.actor.user or "", display_name=nome_exibicao)  # type: ignore[union-attr]
@@ -343,7 +344,7 @@ def usuario_criar(nome: str, com_papel: list[str] = typer.Option(..., "--com-pap
 @guard
 def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-papel", help="Concessão de papel, por exemplo operador@transacional."),
                    papel: str = PAPEL) -> None:
-    c = ctx(papel, roles=("engenharia",), act="papéis de usuário")
+    c = ctx(papel, roles=("engenharia",), act="papéis de usuário", station_wide=True)
     _check_grant_domains(c.st, com_papel)
     c.st.users.set_roles(nome, com_papel, by=c.actor.user or "")  # type: ignore[union-attr]
     typer.echo(f"Papéis de {nome}: {', '.join(com_papel)}")
@@ -352,7 +353,7 @@ def usuario_papeis(nome: str, com_papel: list[str] = typer.Option(..., "--com-pa
 @usuario.command("redefinir-senha")
 @guard
 def usuario_redefinir(nome: str, papel: str = PAPEL) -> None:
-    c = ctx(papel, roles=("engenharia",), act="redefinir senha")
+    c = ctx(papel, roles=("engenharia",), act="redefinir senha", station_wide=True)
     pwd = password("AOPKB_SENHA_NOVA", f"Senha inicial de {nome}: ", confirm=True)
     c.st.users.reset_password(nome, pwd, by=c.actor.user or "")  # type: ignore[union-attr]
     typer.echo(f"Senha de {nome} redefinida; troca no primeiro acesso")
@@ -361,7 +362,7 @@ def usuario_redefinir(nome: str, papel: str = PAPEL) -> None:
 @usuario.command("desativar")
 @guard
 def usuario_desativar(nome: str, papel: str = PAPEL) -> None:
-    c = ctx(papel, roles=("engenharia",), act="desativar usuário")
+    c = ctx(papel, roles=("engenharia",), act="desativar usuário", station_wide=True)
     c.st.users.set_active(nome, False, by=c.actor.user or "")  # type: ignore[union-attr]
     typer.echo(f"{nome} desativado")
 
@@ -369,7 +370,7 @@ def usuario_desativar(nome: str, papel: str = PAPEL) -> None:
 @usuario.command("reativar")
 @guard
 def usuario_reativar(nome: str, papel: str = PAPEL) -> None:
-    c = ctx(papel, roles=("engenharia",), act="reativar usuário")
+    c = ctx(papel, roles=("engenharia",), act="reativar usuário", station_wide=True)
     c.st.users.set_active(nome, True, by=c.actor.user or "")  # type: ignore[union-attr]
     typer.echo(f"{nome} reativado")
 
@@ -682,10 +683,11 @@ def integracao_testar(nome: str, entrada: list[str] = typer.Option([], "--entrad
     if spec is None:
         fail(f"integração desconhecida: {nome}")
     assert spec is not None
+    actor = c.access.engineering("testar integração", spec.domain)
     inputs = _inputs(entrada, None, cat.vocab)
     from aopkb.core.durations import to_seconds
     req = ActionRequest(integration=spec, inputs=inputs, timeout=float(to_seconds(spec.prazo)),
-                        idempotency_key=f"teste:{nome}:{time.time()}", data_mode=modo, actor=c.actor,  # type: ignore[arg-type]
+                        idempotency_key=f"teste:{nome}:{time.time()}", data_mode=modo, actor=actor,
                         instruction=instrucao, scope=[spec.recurso],
                         output_schema={k: str(v) for k, v in spec.saidas.items()})
     obs = asyncio.run(c.st.ports()[spec.via].invoke(req))
@@ -711,7 +713,7 @@ def modelo_testar(recurso: str, papel: str = PAPEL) -> None:
     from aopkb.core.ports import ActionRequest
     from aopkb.core.types import parse_type
 
-    c = ctx(papel, roles=("engenharia",), act="testar modelo")
+    c = ctx(papel, roles=("engenharia",), act="testar modelo", station_wide=True)
     cat = c.st.catalog()
     m = cat.models.get(recurso)
     if m is None:
@@ -730,8 +732,12 @@ def modelo_testar(recurso: str, papel: str = PAPEL) -> None:
 @guard
 def segredo_definir(nome: str, conta: str = typer.Option(None, "--conta"), papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="definir segredo")
+    owner = c.access.actor.domain
+    if owner is None and "engenharia" in c.access.user.grants:
+        owner = c.st.credentials().owner(nome, None)
+    actor = c.access.engineering("definir segredo", owner)
     value = password("AOPKB_SEGREDO_SENHA", f"Valor do segredo {nome}: ")
-    c.st.set_secret(nome, value, conta)
+    c.st.set_secret(nome, value, conta, domain=actor.domain)
     typer.echo(f"Segredo {nome} definido" + (f" para {conta}" if conta else ""))
 
 
@@ -739,8 +745,28 @@ def segredo_definir(nome: str, conta: str = typer.Option(None, "--conta"), papel
 @guard
 def segredo_listar(papel: str = PAPEL) -> None:
     c = ctx(papel, roles=("engenharia",), act="listar segredos")
-    for name, s in c.st.secrets().items():
-        typer.echo(f"{name}" + (f" · conta {s['conta']}" if s.get("conta") else ""))
+    actor = c.access.engineering("listar segredos")
+    for name, secret in c.st.secrets(actor.domain or "comum").items():
+        typer.echo(f"{name}" + (f" · conta {secret['conta']}" if secret.get("conta") else ""))
+
+
+@navegador.command("perfil")
+@guard
+def navegador_perfil(papel: str = PAPEL) -> None:
+    c = ctx(papel, roles=("engenharia",), act="consultar perfil de navegador")
+    actor = c.access.engineering("consultar perfil de navegador")
+    driver = c.st.browser_driver(actor.domain or "comum")
+    state = "em uso" if driver.running() else "parado" if driver.profile.is_dir() else "a criar"
+    typer.echo(f"{actor.domain} · {state} · {driver.profile}")
+
+
+@navegador.command("parar")
+@guard
+def navegador_parar(papel: str = PAPEL) -> None:
+    c = ctx(papel, roles=("engenharia",), act="parar navegador")
+    actor = c.access.engineering("parar navegador")
+    c.st.browser_driver(actor.domain or "comum").stop()
+    typer.echo(f"Navegador de {actor.domain} parado")
 
 
 @controlado.command("falha")
@@ -749,7 +775,7 @@ def controlado_falha(recurso: str, ligar: bool = typer.Option(False, "--ligar"),
                      papel: str = PAPEL) -> None:
     import httpx
 
-    c = ctx(papel, roles=("engenharia",), act="chave de falha")
+    c = ctx(papel, roles=("engenharia",), act="chave de falha", station_wide=True)
     if ligar == desligar:
         fail("use --ligar ou --desligar")
     url = c.st.gateway_url()
@@ -765,7 +791,7 @@ def controlado_relogio(definir: str = typer.Option(None, "--definir", help="Inst
     """Fixa (ou, sem --definir, devolve ao dos dados) o relógio do modo controlado."""
     import httpx
 
-    c = ctx(papel, roles=("engenharia", "operador"), act="relógio do modo controlado")
+    c = ctx(papel, roles=("engenharia", "operador"), act="relógio do modo controlado", station_wide=True)
     with httpx.Client(transport=None) as client:
         r = client.post(f"{c.st.gateway_url()}/v1/controlado/relogio", json={"agora": definir})
     typer.echo(f"Relógio controlado: {r.json()['relogio']}" + (" (fixado)" if definir else ""))
@@ -790,13 +816,15 @@ def controlado_codigo(cliente: str = typer.Option(..., "--cliente"), papel: str 
 def skill_listar(papel: str = PAPEL) -> None:
     c = ctx(papel)
     for v in c.st.skills.versions():
-        typer.echo(v)
+        if c.access.in_domain(v.partition("/")[0]):
+            typer.echo(v)
 
 
 @skill.command("ver")
 @guard
 def skill_ver(ref: str, papel: str = PAPEL) -> None:
     c = ctx(papel)
+    c.access.acting_in(ref.partition("/")[0], "consultar habilidade")
     if "@" not in ref:
         ref = [v for v in c.st.skills.versions() if v.startswith(ref + "@")][-1]
     typer.echo(yaml.safe_dump(c.st.skills.manifest(ref), allow_unicode=True))
@@ -808,6 +836,11 @@ def skill_ver(ref: str, papel: str = PAPEL) -> None:
 @guard
 def skill_testar(ref: str, entrada: list[str] = typer.Option([], "--entrada"), papel: str = PAPEL) -> None:
     c = ctx(papel)
+    domain = ref.partition("/")[0]
+    if c.access.actor.role == "engenharia":
+        c.access.engineering("testar habilidade", domain)
+    else:
+        c.access.acting_in(domain, "testar habilidade")
     if "@" not in ref:
         ref = [v for v in c.st.skills.versions() if v.startswith(ref + "@")][-1]
     if entrada:

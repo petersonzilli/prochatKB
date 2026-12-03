@@ -8,6 +8,7 @@ import hashlib
 import html as htmllib
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -83,19 +84,18 @@ def parse_record(text: str) -> dict[str, Any]:
 
 
 class AoVivo:
-    def __init__(self, resources: dict[str, dict[str, Any]], secrets: dict[str, dict[str, Any]], manual_dir: Path,
-                 cookie_file: Path | None = None) -> None:
+    def __init__(self, resources: dict[str, dict[str, Any]], secrets: Callable[[str], dict[str, dict[str, str]]],
+                 manual_dir: Path) -> None:
         self.resources = resources
         self.secrets = secrets
         self.manual_dir = manual_dir
-        self.cookie_file = cookie_file
-        self.site_clients: dict[str, httpx.AsyncClient] = {}
+        self.site_clients: dict[tuple[str, str], httpx.AsyncClient] = {}
 
-    async def handle(self, integration: str, resource: str, inputs: dict[str, Any], key: str, timeout: float) -> Reply:
+    async def handle(self, integration: str, resource: str, inputs: dict[str, Any], key: str, timeout: float, domain: str) -> Reply:
         if integration == "manual.entregar_caso":
             return self.manual(inputs, key)
         if integration.startswith("receita."):
-            return await self.receita(integration, resource, inputs, timeout)
+            return await self.receita(integration, resource, inputs, timeout, domain)
         if integration not in SIMBANCO:
             return Reply("indisponivel", status=404, reason=f"integração sem implementação ao vivo: {integration}")
         base = (self.resources.get(resource) or {}).get("ao_vivo")
@@ -130,22 +130,22 @@ class AoVivo:
         return ok(data.get("saidas", data), origin=url, observed_at=data.get("observado_em"))
 
     # -- Receita site ---------------------------------------------------------------------
-    async def site(self, base: str) -> httpx.AsyncClient:
-        if base not in self.site_clients:
-            cookies = httpx.Cookies()
-            self.site_clients[base] = httpx.AsyncClient(base_url=base, follow_redirects=True, cookies=cookies)
-        return self.site_clients[base]
+    async def site(self, domain: str, base: str) -> httpx.AsyncClient:
+        key = (domain, base)
+        if key not in self.site_clients:
+            self.site_clients[key] = httpx.AsyncClient(base_url=base, follow_redirects=True)
+        return self.site_clients[key]
 
-    async def fetch(self, resource: str, path: str, timeout: float) -> tuple[int, str, str] | Reply:
+    async def fetch(self, resource: str, path: str, timeout: float, domain: str) -> tuple[int, str, str] | Reply:
         res = self.resources.get(resource) or {}
         base = res.get("ao_vivo", "")
-        client = await self.site(base)
+        client = await self.site(domain, base)
         try:
             r = await client.get(path, timeout=timeout)
             text = visible_text(r.text)
             if "Entre na sua conta" in text:
                 entrada = res.get("entrada") or {}
-                secret = self.secrets.get(entrada.get("segredo", ""))
+                secret = self.secrets(domain).get(entrada.get("segredo", ""))
                 if not secret:
                     return Reply("assistencia", status=428, reason="entrada_no_site", resume_point={"url": base + path})
                 r = await client.post("/entrar", data={"email": secret.get("conta", ""), "senha": secret.get("valor", ""),
@@ -163,9 +163,9 @@ class AoVivo:
             return Reply("assistencia", status=428, reason="verificacao_de_acesso", resume_point={"url": base + path})
         return r.status_code, text, base + path
 
-    async def receita(self, integration: str, resource: str, inputs: dict[str, Any], timeout: float) -> Reply:
+    async def receita(self, integration: str, resource: str, inputs: dict[str, Any], timeout: float, domain: str) -> Reply:
         if integration == "receita.consultar_cnpj":
-            got = await self.fetch(resource, f"/{inputs['cnpj']}", timeout)
+            got = await self.fetch(resource, f"/{inputs['cnpj']}", timeout, domain)
             if isinstance(got, Reply):
                 return got
             status, text, url = got
@@ -174,14 +174,14 @@ class AoVivo:
             return ok({"ficha": parse_record(text)}, origin=url, observed_at=_now())
         if integration == "receita.pesquisar_cnpj":
             termo = re.sub(r"[^0-9A-Za-z]", "", str(inputs["termo"])).upper()
-            got = await self.fetch(resource, f"/pesquisar?termo={quote(termo)}", timeout)
+            got = await self.fetch(resource, f"/pesquisar?termo={quote(termo)}", timeout, domain)
             if isinstance(got, Reply):
                 return got
             _, text, url = got
             found = sorted(set(re.findall(r"\b[0-9A-Z]{2}\.[0-9A-Z]{3}\.[0-9A-Z]{3}/[0-9A-Z]{4}-[0-9]{2}\b", text)))[:5]
             fichas = []
             for cnpj in found:
-                sub = await self.fetch(resource, "/" + re.sub(r"[^0-9A-Z]", "", cnpj), timeout)
+                sub = await self.fetch(resource, "/" + re.sub(r"[^0-9A-Z]", "", cnpj), timeout, domain)
                 if isinstance(sub, Reply):
                     return sub
                 fichas.append(parse_record(sub[1]))

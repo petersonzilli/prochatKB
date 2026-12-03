@@ -47,7 +47,7 @@ def deterministic_proposer(ctx: dict[str, Any]) -> dict[str, Any]:
 
 class BrowserPort:
     def __init__(self, *, catalog: Any, page_factory: Callable[[ActionRequest], Awaitable[Page]],
-                 base_for: Callable[[str, str], str], secret: Callable[[str], dict[str, Any] | None],
+                 base_for: Callable[[str, str], str], secret: Callable[[str, str], dict[str, Any] | None],
                  proposer: Callable[[ActionRequest], Proposer], release: Callable[[Page, bool], Awaitable[None]] | None = None) -> None:
         self.catalog = catalog
         self.page_factory = page_factory
@@ -169,7 +169,7 @@ class Run:
         text = await self.page.text()
         entrada = (self.resource.entrada if self.resource else None) or {}
         if entrada and entrada.get("pagina", "Entre na sua conta") in text:
-            secret = self.port.secret(entrada.get("segredo", ""))
+            secret = self.port.secret(entrada.get("segredo", ""), self.req.integration.domain)
             if not secret:
                 await self.record("roteiro", "entrar", "", conta=None, aceito=False, motivo="sem segredo")
                 return self.assist("entrada_no_site", i)

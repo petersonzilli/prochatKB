@@ -1,6 +1,6 @@
 # Usuários de uma estação de demonstração (aopkb estacao demo), na ordem do roteiro §0.3.
 # Todos recebem a senha de AOPKB_SENHA_NOVA, sem troca na primeira entrada.
-- {usuario: eng, papeis: [engenharia]}
+- {usuario: eng, papeis: [engenharia, engenharia@atendimento, engenharia@cadastros, engenharia@contas, engenharia@pagamentos, engenharia@transacional]}
 - {usuario: ana, papeis: [operador]}
 - {usuario: gil, papeis: [gerente]}
 - {usuario: arq, papeis: [arquiteto@atendimento, arquiteto@cadastros, arquiteto@contas, arquiteto@pagamentos, arquiteto@transacional]}

@@ -1,18 +1,21 @@
-"""Domain ownership, sharing, per-execution extensions and access (S2-01 to S2-03)."""
+"""Domain ownership, sharing, per-execution extensions and access (S2-01 to S2-04)."""
 
 from __future__ import annotations
 
 import json
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 import yaml
 from typer.testing import CliRunner
 
+from aopkb.browser import ChromeDriver
 from aopkb.cli.app import app
 from aopkb.core.events import Event
+from aopkb.core.ports import ActionRequest
 from aopkb.gateway.common import Reply, fail
 from aopkb.gateway.controlado import Controlado
 from aopkb.language.printer import print_text
@@ -311,3 +314,66 @@ def test_s2_03_active_domain_controls_runs_trails_and_evidence(st: Station, cli:
     assert {trans_run, cadastro.run_id} <= listed
     assert "evidencia reservada" in command("auditar", cadastro.run_id, "--evidencia", foreign.sha256)
     assert "confere" in command("replay", trans_run, "--verificar")
+
+
+def test_s2_04_domain_engineering_owns_credentials_catalogs_and_browser(
+    st: Station, cli: CliRunner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    st.users.create("eng_cad", ["engenharia@cadastros"], PASSWORD, by="eng", must_change=False)
+    st.users.create("eng_trans", ["engenharia@transacional"], PASSWORD, by="eng", must_change=False)
+    st.users.create("eng_plat", ["engenharia"], PASSWORD, by="eng", must_change=False)
+    st.secrets_file.write_text("cnpjota: {conta: legado@example.test, valor: senha-legada}\n", encoding="utf-8")
+
+    def command(*args: str, code: int = 0) -> str:
+        result = cli.invoke(app, list(args), env={"AOPKB_SENHA": PASSWORD, "AOPKB_SEGREDO_SENHA": "senha-ficticia"})
+        assert result.exit_code == code, result.output
+        return result.output
+
+    cad = ("--dominio", "cadastros")
+    trans = ("--dominio", "transacional")
+    command("entrar", "eng_cad")
+    listing = command(*cad, "segredo", "listar")
+    assert "legado@example.test" in listing and "senha-legada" not in listing
+    assert st.secrets_file.stat().st_mode & 0o777 == 0o600
+    assert "acesso à estação inteira" in command("usuario", "desativar", "eng", code=3)
+    assert "acesso à estação inteira" in command("modelo", "testar", "modelo", code=3)
+    assert "não tem papel" in command(*trans, "navegador", "parar", code=3)
+    assert "perfis/cadastros/navegador" in command(*cad, "navegador", "perfil")
+
+    command("entrar", "eng_trans")
+    assert not command(*trans, "segredo", "listar").strip()
+    assert "engenharia@cadastros" in command("integracao", "testar", "receita.consultar_cnpj", code=3)
+    assert "engenharia@cadastros" in command("skill", "testar", "cadastros/validar_cnpj@1", code=3)
+    assert "senha-ficticia" not in command(*trans, "segredo", "definir", "cnpjota", "--conta", "trans@example.test")
+    assert "perfis/transacional/navegador" in command(*trans, "navegador", "perfil")
+    assert st.secret("cnpjota", "cadastros") == {"conta": "legado@example.test", "valor": "senha-legada"}
+    assert st.secret("cnpjota", "transacional") == {"conta": "trans@example.test", "valor": "senha-ficticia"}
+
+    common, local = "catalogos/comum/modelos.yaml", "catalogos/cadastros/recursos.yaml"
+    for rel in (common, local):
+        with (st.base / rel).open("a", encoding="utf-8") as stream:
+            stream.write("\n# revisão de engenharia\n")
+    command("entrar", "eng_cad")
+    command(*cad, "catalogo", "publicar", "--mensagem", "Revisão de Cadastros")
+    git = st.registry.git
+    assert git.run("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == local
+    command("entrar", "eng_plat")
+    assert "engenharia@cadastros" in command(*cad, "segredo", "listar", code=3)
+    assert "engenharia@cadastros" in command(*cad, "navegador", "perfil", code=3)
+    assert not command("segredo", "listar").strip()
+    command("catalogo", "publicar", "--mensagem", "Revisão da plataforma")
+    assert git.run("diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD") == common
+
+    async def page(driver: ChromeDriver) -> SimpleNamespace:
+        return SimpleNamespace(profile=driver.profile, state_file=driver.state_file)
+
+    monkeypatch.setattr(ChromeDriver, "page", page)
+    st.browser_mode = "chrome"
+    spec = st.catalog().integrations["receita.emitir_comprovante"]
+    req = ActionRequest(integration=spec, inputs={}, timeout=5, idempotency_key="perfil", data_mode="ao_vivo",
+                        actor=replace(actor("ana"), domain="transacional"))
+    borrowed = run(st.page_for(req))
+    own = run(st.page_for(replace(req, integration=replace(spec, domain="transacional"))))
+    assert borrowed.profile == st.home / "perfis/cadastros/navegador"
+    assert own.profile == st.home / "perfis/transacional/navegador"
+    assert own.state_file != borrowed.state_file

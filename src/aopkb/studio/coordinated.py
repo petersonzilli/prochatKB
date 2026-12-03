@@ -270,6 +270,8 @@ async def _publish(station: Any, pid: str, actor: Actor, pub: Publisher) -> list
         owner = Actor.from_obj((change.data["decisao"] or {}).get("por")) or Actor("usuario")
         if change.draft is not None:
             owner = studio.require_aop_publisher(change.data["aop"], owner)
+        elif change.data["dono"] == "engenharia":
+            owner = props.curation_actor(p, owner, change.data.get("domain") or "comum")
         approved.append((change, owner))
     done: list[dict[str, Any]] = []
     for change, owner in approved:

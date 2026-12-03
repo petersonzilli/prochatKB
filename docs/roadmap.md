@@ -10,7 +10,7 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1b | Agency and learning | 1a | done · `uv run pytest`; roteiro §0–5 in live mode with Codex · a326ed7 |
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
 | 1d | Conversational evolution | 1c | done · `uv run pytest`, live acceptance and replay for deliveries 1 to 5 · fd084d2 |
-| 2 | Domains | 1d | in progress · S2-01 through S2-03 pass in controlled acceptance and replay |
+| 2 | Domains | 1d | in progress · S2-01 through S2-04 pass in controlled acceptance |
 | 3 | HTML cockpit | 2 | not started |
 | 4 | Platform | 3 | not started |
 
@@ -197,6 +197,10 @@ The controlled regression suite passed 232 tests, including the CLI inventory.
 **S2-03 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) verifies active-domain role selection, scoped lists, refusal by execution ID and evidence hash, and unrestricted audit access. The contingency scenario also verifies that the architect of the borrowed AOP can open a linked proposal evidence item while the originating execution stays restricted. [Demonstration guide](demos/roteiro.md#caso-acesso-por-dominio)
 
 The controlled regression suite passed 233 tests, including the CLI inventory.
+
+**S2-04 evidence.** The [controlled acceptance scenario](../tests/acceptance/test_fase_2.py) verifies credential ownership, migration of a legacy credential, domain-specific catalog publication, and Chrome profile selection for a shared integration. The [gateway tests](../tests/test_browser_signin.py) verify separate credentials and sessions on the same portal and require a restart of an older gateway. A local check with two Chrome processes confirmed cookie isolation between Cadastros and Transacional. [Demonstration guide](demos/roteiro.md#caso-engenharia-por-dominio)
+
+The controlled regression suite passed 235 tests, including the CLI inventory. The gateway upgrade test passed in the final focused run.
 
 ## Phase 3 · HTML cockpit
 

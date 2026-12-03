@@ -87,6 +87,13 @@ class Proposals:
 
     def curation_actor(self, proposal: dict[str, Any], actor: Actor, domain: str | None = None) -> Actor:
         curation = proposal.get("dominio_curadoria")
+        if actor.role == "engenharia" and domain:
+            from aopkb.station.access import Access
+
+            user = self.st.users.get(actor.user or "")
+            if user is None:
+                raise Refused("curar proposta exige um usuário de engenharia")
+            return Access(self.st, user, actor).engineering("curar proposta", domain)
         if not curation:
             return actor
         if not any(change["dono"] == actor.role for change in proposal["mudancas"]):

@@ -15,6 +15,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§4.1. Autoria e compartilhamento entre domínios](#caso-dominios) | Cadastros decide quais versões compartilha. Transacional só usa as versões compartilhadas. | Pasta do projeto |
 | [§4.2. Contingência por boleta](#caso-contingencia-por-boleta) | Transacional autoriza uma consulta alternativa em cada boleta e envia o aprendizado para Cadastros. | Pasta do projeto |
 | [§4.3. Acesso por domínio](#caso-acesso-por-dominio) | O domínio ativo determina o papel usado e quais execuções, trilhas e evidências a pessoa pode consultar. | Pasta do projeto |
+| [§4.4. Credenciais e navegador por domínio](#caso-engenharia-por-dominio) | Cada domínio administra suas credenciais e sua sessão no navegador. A plataforma administra o catálogo comum. | Pasta do projeto |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -110,8 +111,10 @@ for arquivo in catalogos.glob("*/recursos.yaml"):
     if atualizado != texto:
         arquivo.write_text(atualizado)
 PYTHON
-uv run aopkb catalogo publicar --mensagem "Configura as portas dos simuladores da demonstração"
-AOPKB_SEGREDO_SENHA="$DEMO_SENHA" uv run aopkb segredo definir cnpjota --conta demo@cnpjota.localhost
+for dominio in atendimento cadastros contas pagamentos transacional; do
+  uv run aopkb --dominio "$dominio" catalogo publicar --mensagem "Configura as portas dos simuladores da demonstração"
+done
+AOPKB_SEGREDO_SENHA="$DEMO_SENHA" uv run aopkb --dominio cadastros segredo definir cnpjota --conta demo@cnpjota.localhost
 ```
 
 ```bash
@@ -462,6 +465,27 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k 's2_02 o
 ```
 
 **Confira.** Com Transacional ativo, a consulta direta a uma execução de Cadastros é recusada, inclusive na trilha e no replay. Na sessão do arquiteto de Cadastros, use `aopkb --dominio cadastros proposta ver <id> --json` para encontrar os hashes em `evidencias`. Abra um deles com `aopkb --dominio cadastros proposta ver <id> --evidencia <hash>`. A execução de origem segue restrita a quem tem acesso a Transacional.
+
+<a id="caso-engenharia-por-dominio"></a>
+
+### 4.4 Administrar credenciais e navegador por domínio
+
+Cadastros guarda a conta usada pelo validador compartilhado. Transacional pode usar o validador pela AOP publicada e também ter sua própria credencial com o mesmo nome. O navegador abre o perfil do domínio dono da integração e guarda ali a sessão do portal.
+
+Na sessão do usuário `eng` da demonstração, estes comandos mostram os nomes das credenciais, suas contas e o estado do perfil de Cadastros.
+
+```bash
+uv run aopkb --dominio cadastros segredo listar
+uv run aopkb --dominio cadastros navegador perfil
+```
+
+Rode o teste a seguir para verificar também com usuários que têm concessão em um único domínio. Ele usa uma estação temporária e leva cerca de **10 a 20 segundos** com as dependências instaladas.
+
+```bash
+uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_04 -q
+```
+
+**Confira.** Os dois domínios podem gravar credenciais com o mesmo nome e usar perfis separados. A engenharia de Cadastros publica apenas seu catálogo. A engenharia da plataforma publica o catálogo comum e precisa de uma concessão específica para administrar Cadastros.
 
 <a id="caso-5"></a>
 

@@ -14,6 +14,10 @@ from typing import Any
 
 import httpx
 
+from aopkb.core.errors import AopkbError
+
+from .common import PROTOCOL
+
 DEFAULT_PORT = 8765
 
 
@@ -38,7 +42,7 @@ def state(home: Path) -> dict[str, Any] | None:
     try:
         r = httpx.get(f"http://127.0.0.1:{info['porta']}/saude", timeout=1.5)
         if r.status_code == 200 and r.json().get("estacao") == str(home):
-            return info | {"no_ar": True}
+            return info | {"no_ar": True, "protocolo": r.json().get("protocolo", 1)}
     except httpx.HTTPError:
         pass
     return info | {"no_ar": False}
@@ -47,6 +51,8 @@ def state(home: Path) -> dict[str, Any] | None:
 def ensure(home: Path) -> str:
     info = state(home)
     if info and info.get("no_ar"):
+        if info["protocolo"] != PROTOCOL:
+            raise AopkbError("gateway de outra versão em execução. Use aopkb gateway parar e aopkb gateway iniciar.")
         return f"http://127.0.0.1:{info['porta']}"
     return start(home)
 

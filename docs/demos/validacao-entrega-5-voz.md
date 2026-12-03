@@ -99,7 +99,9 @@ for dominio in ("atendimento", "contas", "pagamentos"):
     texto = arquivo.read_text()
     arquivo.write_text(texto.replace("127.0.0.1:8791", f"127.0.0.1:{porta}"))
 PYTHON
-uv run aopkb catalogo publicar --mensagem "Configura o Simbanco da validação de voz"
+for dominio in atendimento contas pagamentos; do
+  uv run aopkb --dominio "$dominio" catalogo publicar --mensagem "Configura o Simbanco da validação de voz"
+done
 uv run simbanco relogio definir 2026-12-02T10:00:00-03:00
 uv run simbanco situacao
 ```

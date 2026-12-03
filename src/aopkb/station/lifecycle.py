@@ -20,7 +20,7 @@ from aopkb.users.store import ROLES
 from .access import Access
 from .station import SEED, Station
 
-FOLDERS = ("base", "skills", "evidencias", "rascunhos", "sandbox", "perfis/navegador", "cache", "controlado", "manual",
+FOLDERS = ("base", "skills", "evidencias", "rascunhos", "sandbox", "perfis", "cache", "controlado", "manual",
            "conducao")
 
 
@@ -189,7 +189,7 @@ def conferir(st: Station) -> list[dict[str, str]]:
         add("catálogos", False, str(exc)[:200])
         problems = []
     cat = st.catalog()
-    secrets = st.secrets()
+    credentials = st.credentials()
     from aopkb.adapters import agents
 
     for name, m in cat.models.items():
@@ -197,7 +197,7 @@ def conferir(st: Station) -> list[dict[str, str]]:
         add(f"modelo {name}", ok, f"agente {m.agente} · {detail}")
     for name, r in cat.resources.items():
         if r.entrada:
-            add(f"segredo de {name}", bool(secrets.get(r.entrada.get("segredo", ""))), r.entrada.get("segredo", ""))
+            add(f"segredo de {name}", r.entrada.get("segredo", "") in credentials.list(r.domain), r.entrada.get("segredo", ""))
     from aopkb.browser import CHROME
     add("Chrome", Path(CHROME).exists(), CHROME)
     from urllib.parse import urlsplit

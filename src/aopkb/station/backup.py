@@ -162,7 +162,7 @@ def restore(archive: Path, home: Path, *, username: str, password: str, secrets:
         if not {"operador", "engenharia"} & set(user.grants):
             raise Refused("restaurar exige um usuário do backup com papel de operador ou engenharia na estação inteira", "papel")
         st.close()
-        for d in ("sandbox", "perfis/navegador", "cache", "controlado", "manual", "conducao"):
+        for d in ("sandbox", "perfis", "cache", "controlado", "manual", "conducao"):
             (root / d).mkdir(parents=True, exist_ok=True)
         for fixture in sorted((SEED / "controlado").glob("*")):
             shutil.copy2(fixture, root / "controlado" / fixture.name)

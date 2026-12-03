@@ -52,7 +52,7 @@ Browser actions run in layers (INT-02 to INT-05).
 ### 4.1 The station's browser
 
 - The installed Chrome, with a window, started by the `browser` module as its own process with a local debugging port; Playwright connects to it.
-- A dedicated persistent profile (`perfis/navegador/`); what the operator unlocks in the window holds for later actions.
+- A persistent Chrome profile and process state under `perfis/<domínio>/` for each integration domain. A manual sign-in holds for later actions in that domain. The gateway also keeps its site sessions per integration domain and origin.
 - The gateway and the browser adapter use the same Chrome.
 - The browser stays open after the command while an execution waits for the operator in the window; otherwise the command closes it.
 - `AOPKB_NAVEGADOR_SEM_JANELA=1` runs headless, for tests only.
@@ -88,7 +88,7 @@ Rules:
 
 ### 4.4 Sites with accounts
 
-A resource with `entrada` requires an account; the credential is a station secret (`aopkb segredo definir`). After opening a page, if its text carries the sign-in mark, the script layer fills the fields by their labels, submits, returns to the address the step opened (a site may have redirected to its sign-in page) and continues. The `cua_action` for `entrar` records the secret's name, the account and whether the site accepted it; screenshots are taken after submission, never showing the password. Without a secret, or if refused, the action requests the operator with reason `entrada_no_site`.
+A resource with `entrada` names a credential. Store it for the integration's owner with `aopkb --dominio <domínio> segredo definir <nome>`. If the page shows the sign-in mark, the script layer fills and submits the form, then returns to the requested page. The `cua_action` records the credential's name, account and sign-in result. Screenshots are taken after submission. If the domain has no matching credential or the site refuses it, the action requests the operator with reason `entrada_no_site`.
 
 ### 4.5 Partial collections
 

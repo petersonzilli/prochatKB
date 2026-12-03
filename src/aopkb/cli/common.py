@@ -65,7 +65,7 @@ def require_station(st: Station) -> None:
         fail(f"estação não iniciada em {st.home}. Use: aopkb iniciar --primeiro-usuario <u>", USAGE)
 
 
-def ctx(papel: str | None = None, *, roles: tuple[str, ...] | None = None, act: str = "") -> Ctx:
+def ctx(papel: str | None = None, *, roles: tuple[str, ...] | None = None, act: str = "", station_wide: bool = False) -> Ctx:
     st = station()
     require_station(st)
     path = session_file(st)
@@ -75,7 +75,7 @@ def ctx(papel: str | None = None, *, roles: tuple[str, ...] | None = None, act: 
         fail("sem sessão aberta ou sessão expirada. Use: aopkb entrar <usuario>", USAGE)
     assert user is not None
     domain = _active_domain.get()
-    if domain is not None and domain not in st.catalog().domains:
+    if domain not in (None, "comum") and domain not in st.catalog().domains:
         fail(f"domínio desconhecido: {domain}")
     eligible = [r for r in user.roles if domain is None or user.can_operate_in(r, domain)]
     role = papel
@@ -97,7 +97,10 @@ def ctx(papel: str | None = None, *, roles: tuple[str, ...] | None = None, act: 
     actor = Actor("usuario", user=user.username, role=role, name=user.display_name, domain=domain)
     if roles and role not in roles:
         refuse(st, user.username, role or "", act, f"{act} pede o papel {' ou '.join(roles)}; o papel ativo é {role}")
-    return Ctx(st, user, actor)
+    current = Ctx(st, user, actor)
+    if station_wide:
+        current.access.require_station_wide(act or "comando")
+    return current
 
 
 def refuse(st: Station, user: str, role: str, act: str, reason: str, run_id: str | None = None) -> None:

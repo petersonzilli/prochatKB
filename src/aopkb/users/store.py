@@ -19,7 +19,7 @@ from aopkb.core.errors import AopkbError, Refused
 from aopkb.core.ids import NAME_RE
 
 ROLES = ("operador", "gerente", "arquiteto", "engenharia", "politica", "canal", "atendente", "auditoria")
-SCOPED_ROLES = ("arquiteto", "operador", "gerente")
+SCOPED_ROLES = ("arquiteto", "operador", "gerente", "engenharia")
 SESSION_IDLE = timedelta(minutes=30)
 MIN_PASSWORD = 8
 
@@ -117,7 +117,7 @@ class Users:
     def _active_engineers(self, excluding: str | None = None) -> int:
         n = 0
         for u in self.list():
-            if u.active and "engenharia" in u.roles and u.username != excluding:
+            if u.active and "engenharia" in u.grants and u.username != excluding:
                 n += 1
         return n
 
@@ -175,14 +175,14 @@ class Users:
     def set_roles(self, username: str, roles: list[str], *, by: str) -> None:
         user = self._require(username)
         self._check_roles(roles)
-        if "engenharia" in user.roles and "engenharia" not in roles and user.active and self._active_engineers(username) == 0:
+        if "engenharia" in user.grants and "engenharia" not in roles and user.active and self._active_engineers(username) == 0:
             raise Refused("a estação precisa de um usuário de engenharia ativo")
         self.db.execute("UPDATE users SET roles=? WHERE username=?", (json.dumps(roles), username))
         self._log(by, username, "papeis", {"de": user.grants, "para": roles})
 
     def set_active(self, username: str, active: bool, *, by: str) -> None:
         user = self._require(username)
-        if not active and "engenharia" in user.roles and self._active_engineers(username) == 0:
+        if not active and "engenharia" in user.grants and self._active_engineers(username) == 0:
             raise Refused("a estação precisa de um usuário de engenharia ativo")
         self.db.execute("UPDATE users SET active=? WHERE username=?", (1 if active else 0, username))
         self.db.execute("UPDATE sessions SET ended=1 WHERE username=?", (username,))
@@ -257,7 +257,7 @@ class Users:
 
     def recover(self, username: str, new_password: str, *, by: str) -> None:
         user = self._require(username)
-        if "engenharia" not in user.roles:
+        if "engenharia" not in user.grants:
             raise Refused("a recuperação é só para usuários de engenharia")
         self._check_password(new_password)
         self.db.execute("UPDATE users SET password=?, must_change=1, active=1 WHERE username=?",

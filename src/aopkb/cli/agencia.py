@@ -237,7 +237,9 @@ def register(app: typer.Typer) -> None:
     def mudanca_testar(cid: str, papel: str = PAPEL) -> None:
         c = ctx(papel)
         crs = _crs(c)
-        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "testar mudança")
+        domain = crs.get(cid)["skill"].split("/", 1)[0]
+        actor = (c.access.engineering("testar mudança", domain) if c.access.actor.role == "engenharia"
+                 else c.access.acting_in(domain, "testar mudança"))
         res = asyncio.run(crs.test(cid, actor))
         for t in res["testes"]:
             typer.echo(f"{'ok   ' if t['ok'] else 'FALHA'} {t['teste']}" + (f" · {t.get('erro')}" if not t["ok"] else ""))
@@ -250,7 +252,7 @@ def register(app: typer.Typer) -> None:
         from aopkb.learning.proposals import Proposals, record_change_request_decision
         c = ctx(papel, roles=("engenharia",), act="aprovar mudança")
         crs = _crs(c)
-        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "aprovar mudança")
+        actor = c.access.engineering("aprovar mudança", crs.get(cid)["skill"].split("/", 1)[0])
         tag = asyncio.run(crs.approve(cid, actor, justificativa))
         pid = record_change_request_decision(Proposals(c.st), cid, actor, "aprovada", justificativa)
         typer.echo(f"{cid} aprovado · versão {tag}" + (f" · decisão registrada em {pid}" if pid else ""))
@@ -261,7 +263,7 @@ def register(app: typer.Typer) -> None:
         from aopkb.learning.proposals import Proposals, record_change_request_decision
         c = ctx(papel, roles=("engenharia",), act="recusar mudança")
         crs = _crs(c)
-        actor = c.access.acting_in(crs.get(cid)["skill"].split("/", 1)[0], "recusar mudança")
+        actor = c.access.engineering("recusar mudança", crs.get(cid)["skill"].split("/", 1)[0])
         crs.refuse(cid, actor, justificativa)
         record_change_request_decision(Proposals(c.st), cid, actor, "rejeitada", justificativa)
         typer.echo(f"{cid} recusado")

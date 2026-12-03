@@ -4,7 +4,6 @@ concrete ports (R10: only `station` builds concrete dependencies)."""
 from __future__ import annotations
 
 import os
-import stat
 import subprocess
 from functools import cached_property
 from pathlib import Path
@@ -21,6 +20,7 @@ from aopkb.adapters.local import LocalFunctions
 from aopkb.adapters.model import DeterministicModel, ModelPort
 from aopkb.adapters.skills import SkillPort
 from aopkb.browser import ChromeDriver, HttpPage
+from aopkb.catalog.credentials import Credentials
 from aopkb.catalog.loader import Catalog, load
 from aopkb.core.contracts import Contracts
 from aopkb.core.ports import ActionRequest, GatePolicy, StepObserver
@@ -116,19 +116,19 @@ class Station:
     def secrets_file(self) -> Path:
         return self.home / "segredos.yaml"
 
-    def secrets(self) -> dict[str, dict[str, Any]]:
-        if not self.secrets_file.exists():
-            return {}
-        return yaml.safe_load(self.secrets_file.read_text(encoding="utf-8")) or {}
+    def credentials(self) -> Credentials:
+        return Credentials(self.secrets_file, self.catalog())
 
-    def secret(self, name: str) -> dict[str, Any] | None:
-        return self.secrets().get(name)
+    def secrets(self, domain: str = "comum") -> dict[str, dict[str, str]]:
+        return self.credentials().list(domain)
 
-    def set_secret(self, name: str, value: str, account: str | None = None) -> None:
-        data = self.secrets()
-        data[name] = {"valor": value, **({"conta": account} if account else {})}
-        self.secrets_file.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
-        os.chmod(self.secrets_file, stat.S_IRUSR | stat.S_IWUSR)
+    def secret(self, name: str, domain: str | None = None) -> dict[str, str] | None:
+        credentials = self.credentials()
+        return credentials.list(credentials.owner(name, domain)).get(name)
+
+    def set_secret(self, name: str, value: str, account: str | None = None, *, domain: str | None = None) -> None:
+        credentials = self.credentials()
+        credentials.set(credentials.owner(name, domain), name, value, account)
 
     # -- gateway and ports -----------------------------------------------------------------------------
     def gateway_url(self) -> str:
@@ -147,13 +147,18 @@ class Station:
             addr = addr.replace("{controlado}", self.gateway_url() + "/controlado")
         return addr
 
+    def browser_driver(self, domain: str) -> ChromeDriver:
+        folder = self.home / "perfis" / domain
+        return ChromeDriver(folder / "navegador", folder / "navegador.json")
+
     async def page_for(self, request: ActionRequest) -> Any:
         if request.data_mode == "controlado" or self.browser_mode == "http":
             client = httpx.AsyncClient(transport=self.gateway_transport, follow_redirects=True, timeout=request.timeout)
             page = HttpPage(client)
             page._station_client = client  # type: ignore[attr-defined]
             return page
-        driver = ChromeDriver(self.home / "perfis" / "navegador", self.home / "navegador.json")
+        driver = self.browser_driver(request.integration.domain)
+        driver.profile.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         page = await driver.page()
         page._station_driver = driver  # type: ignore[attr-defined]
         return page

@@ -10,18 +10,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import yaml
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from aopkb.catalog.credentials import Credentials
 from aopkb.catalog.loader import Catalog, load
 from aopkb.core.errors import ContractError
 from aopkb.core.types import validate
 
 from . import pages
-from .common import Reply
+from .common import PROTOCOL, Reply
 from .controlado import Controlado, cnpj_plain
 from .live import AoVivo
 
@@ -54,15 +54,10 @@ class GatewayState:
             out[name] = d
         return out
 
-    def secrets(self) -> dict[str, dict[str, Any]]:
-        path = self.home / "segredos.yaml"
-        if not path.exists():
-            return {}
-        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-
     def ao_vivo(self) -> AoVivo:
         if self.live is None:
-            self.live = AoVivo(self.resources(), self.secrets(), self.home / "manual")
+            credentials = Credentials(self.home / "segredos.yaml", self.cat())
+            self.live = AoVivo(self.resources(), credentials.list, self.home / "manual")
         return self.live
 
     def log(self, entry: dict[str, Any]) -> None:
@@ -110,7 +105,7 @@ def create_app(home: Path) -> Starlette:
         else:
             try:
                 reply = await asyncio.wait_for(
-                    st.ao_vivo().handle(name, spec.recurso, json.loads(json.dumps(inputs, default=_enc)), key, timeout),
+                    st.ao_vivo().handle(name, spec.recurso, json.loads(json.dumps(inputs, default=_enc)), key, timeout, spec.domain),
                     timeout=timeout)
             except TimeoutError:
                 reply = Reply("indisponivel", status=504, reason="tempo esgotado no gateway")
@@ -118,7 +113,8 @@ def create_app(home: Path) -> Starlette:
         return reply_json(reply)
 
     async def saude(request: Request) -> Response:
-        return JSONResponse({"servico": "aopkb-gateway", "pid": os.getpid(), "estacao": str(home), "desde": st.started})
+        return JSONResponse({"servico": "aopkb-gateway", "pid": os.getpid(), "estacao": str(home), "desde": st.started,
+                             "protocolo": PROTOCOL})
 
     async def falha(request: Request) -> Response:
         body = await request.json()
