@@ -351,7 +351,8 @@ def create_app(factory: Callable[[], Station] = Station) -> Starlette:
             "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; base-uri 'none'",
             "X-Frame-Options": "DENY",
             "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
+            # Keep Origin on the browser's same-origin form submissions.
+            "Referrer-Policy": "same-origin",
             "Cache-Control": "no-store",
         })
         return response

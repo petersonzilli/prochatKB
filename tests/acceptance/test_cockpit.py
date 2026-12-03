@@ -30,17 +30,20 @@ def test_guided_boleta_cockpit_contingency_and_replay(st: Station) -> None:
             login = await client.get("/entrar")
             assert login.status_code == 200
             assert "frame-ancestors 'none'" in login.headers["content-security-policy"]
+            assert login.headers["referrer-policy"] == "same-origin"
             assert "HttpOnly" in login.headers["set-cookie"] and "SameSite=strict" in login.headers["set-cookie"]
             assert (await client.get("/", headers={"Host": "outro.test"})).status_code == 400
             assert (await client.get("/")).headers["location"] == "/entrar"
             assert (await client.post("/entrar", data={"usuario": "op_trans", "senha": PASSWORD})).status_code == 403
 
             async def sign_in(user: str) -> None:
-                response = await client.post("/entrar", data={"usuario": user, "senha": PASSWORD, "csrf": client.cookies[CSRF]})
+                response = await client.post("/entrar", headers={"Origin": "http://127.0.0.1"},
+                                             data={"usuario": user, "senha": PASSWORD, "csrf": client.cookies[CSRF]})
                 assert response.status_code == 303, response.text
 
             async def post(path: str, data: dict[str, Any]) -> httpx.Response:
-                return await client.post(path, data={"csrf": client.cookies[CSRF], "scope": "operador@transacional", **data})
+                return await client.post(path, headers={"Origin": "http://127.0.0.1"},
+                                         data={"csrf": client.cookies[CSRF], "scope": "operador@transacional", **data})
 
             async def completed(path: str) -> None:
                 for _ in range(150):

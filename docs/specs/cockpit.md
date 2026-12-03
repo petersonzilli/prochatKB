@@ -53,7 +53,7 @@ Acts that move a run (run, answer, confirm, release, retry, window release, auth
 | `Host` header | Only `127.0.0.1` or `localhost`; otherwise `400`. |
 | Session | `HttpOnly`, `SameSite=Strict` cookie holding the session token of the cockpit channel; the registry stores only its hash. |
 | Forged forms | Every `POST` carries a token equal to a second `HttpOnly`, `SameSite=Strict` cookie. |
-| Headers | `Content-Security-Policy` limited to the cockpit's own resources with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`. |
+| Headers | `Content-Security-Policy` limited to the cockpit's own resources with `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `Cache-Control: no-store`. |
 | Redirects | Only to the cockpit's own paths. |
 | Passwords and secrets | Never shown; wrong passwords wait one second. |
 | Evidence | Only images are served as content (`nosniff`); captured HTML, text and JSON are shown escaped. |
