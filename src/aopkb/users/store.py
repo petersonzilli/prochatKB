@@ -228,12 +228,17 @@ class Users:
         self.db.execute("UPDATE sessions SET ended=1 WHERE username=? AND channel=? AND ended=0", (username, channel))
         token = secrets.token_hex(24)
         now = _now().isoformat()
-        self.db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,0)", (token, username, channel, now, now))
+        self.db.execute("INSERT INTO sessions VALUES (?,?,?,?,?,0)", (self._session_key(token, channel), username, channel, now, now))
         self._log(username, username, "entrou", {"canal": channel})
         return token
 
-    def session(self, token: str) -> User | None:
-        row = self.db.execute("SELECT * FROM sessions WHERE token=? AND ended=0", (token,)).fetchone()
+    @staticmethod
+    def _session_key(token: str, channel: str) -> str:
+        return hashlib.sha256(token.encode()).hexdigest() if channel == "cockpit" else token
+
+    def session(self, token: str, *, channel: str = "cli", touch: bool = True) -> User | None:
+        token = self._session_key(token, channel)
+        row = self.db.execute("SELECT * FROM sessions WHERE token=? AND channel=? AND ended=0", (token, channel)).fetchone()
         if row is None:
             return None
         if _now() - datetime.fromisoformat(row["last_used"]) > SESSION_IDLE:
@@ -242,17 +247,19 @@ class Users:
         user = self.get(row["username"])
         if user is None or not user.active:
             return None
-        self.db.execute("UPDATE sessions SET last_used=? WHERE token=?", (_now().isoformat(), token))
+        if touch:
+            self.db.execute("UPDATE sessions SET last_used=? WHERE token=?", (_now().isoformat(), token))
         return user
 
     def session_expiry(self, token: str) -> datetime | None:
         row = self.db.execute("SELECT * FROM sessions WHERE token=? AND ended=0", (token,)).fetchone()
         return datetime.fromisoformat(row["last_used"]) + SESSION_IDLE if row else None
 
-    def end_session(self, token: str) -> None:
-        row = self.db.execute("SELECT username FROM sessions WHERE token=?", (token,)).fetchone()
-        self.db.execute("UPDATE sessions SET ended=1 WHERE token=?", (token,))
+    def end_session(self, token: str, *, channel: str = "cli") -> None:
+        token = self._session_key(token, channel)
+        row = self.db.execute("SELECT username FROM sessions WHERE token=? AND channel=?", (token, channel)).fetchone()
         if row:
+            self.db.execute("UPDATE sessions SET ended=1 WHERE token=?", (token,))
             self._log(row["username"], row["username"], "saiu")
 
     def recover(self, username: str, new_password: str, *, by: str) -> None:

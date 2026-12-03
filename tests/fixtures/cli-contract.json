@@ -28,6 +28,7 @@
     "aopkb catalogo": {"params": [], "no_args_is_help": true, "help": ["--help"]},
     "aopkb catalogo publicar": {"params": [{"flags": ["--mensagem"], "type": "str", "arity": 1, "required": true}, {"flags": ["--proposta"], "type": "list[str]", "arity": 1, "default": [], "repeatable": true}, {"flags": ["--papel"], "type": "str", "arity": 1, "default": null}], "help": ["--help"]},
     "aopkb catalogo validar": {"params": [{"flags": ["--papel"], "type": "str", "arity": 1, "default": null}], "help": ["--help"]},
+    "aopkb cockpit": {"params": [{"flags": ["--porta"], "type": "int", "arity": 1, "default": 8766}], "help": ["--help"]},
     "aopkb confirmar": {"params": [{"argument": "run_id", "type": "str", "arity": 1, "required": true}, {"argument": "call_id", "type": "str", "arity": 1, "required": true}, {"flags": ["--recusar"], "type": "bool", "arity": 0, "default": false, "switch": true}, {"flags": ["--aberto"], "type": "str", "arity": 1, "default": null}, {"flags": ["--papel"], "type": "str", "arity": 1, "default": null}], "help": ["--help"]},
     "aopkb controlado": {"params": [], "no_args_is_help": true, "help": ["--help"]},
     "aopkb controlado codigo": {"params": [{"flags": ["--cliente"], "type": "str", "arity": 1, "required": true}, {"flags": ["--papel"], "type": "str", "arity": 1, "default": null}], "help": ["--help"]},

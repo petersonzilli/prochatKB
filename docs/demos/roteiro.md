@@ -17,6 +17,7 @@ Se for sua primeira vez, siga a ordem do guia. Se quiser demonstrar um caso espe
 | [§4.3. Acesso por domínio](#caso-acesso-por-dominio) | O domínio ativo determina o papel usado e quais execuções, trilhas e evidências a pessoa pode consultar. | Pasta do projeto |
 | [§4.4. Credenciais e navegador por domínio](#caso-engenharia-por-dominio) | Cada domínio administra suas credenciais e sua sessão no navegador. A plataforma administra o catálogo comum. | Pasta do projeto |
 | [§4.5. Indicadores por domínio e uso compartilhado](#caso-indicadores-por-dominio) | Os indicadores separam cada domínio e mostram quanto cada domínio chamador usou uma AOP compartilhada. | Pasta do projeto |
+| [§4.6. Boleta no Cockpit](#caso-cockpit-boleta) | Autorizar uma contingência e conferir a trilha e o replay pelo navegador. | Pasta do projeto e navegador local |
 | [§5. Auditoria de cadastro](#caso-5) | Você consegue inspecionar as decisões e reexecutar o fluxo usando os registros já gravados. | §2 |
 | [§6. Supervisão, ajuste e navegador](#caso-6) | Três exercícios opcionais mostram onde o operador pode intervir. | §0 |
 | [§§7–8. Pix à noite](#caso-8) | O cliente esclarece o destinatário, consulta o saldo, recebe alternativas ao limite e tira uma dúvida com um atendente. | §0 e [preparação do Pix](#preparacao-pix) |
@@ -508,6 +509,28 @@ uv run --locked pytest -o addopts='' tests/acceptance/test_fase_2.py -k s2_05 -q
 ```
 
 **Confira.** A auditoria vê `cadastros`, `contas` e `transacional` separados em `por_dominio` e vê cada AOP compartilhada atribuída ao domínio chamador imediato. O operador de `contas` vê apenas `contas` em `por_dominio`, o uso feito por `transacional` na AOP compartilhada de `contas` e as chamadas feitas pelas próprias execuções de `contas`. O arquiteto de `cadastros` vê apenas `cadastros` em `por_dominio` e vê todos os domínios chamadores do validador compartilhado.
+
+<a id="caso-cockpit-boleta"></a>
+
+### 4.6 Validar uma boleta no Cockpit
+
+Este caso usa uma estação isolada. A consulta principal devolve uma resposta fora do contrato. O validador compartilhado propõe uma consulta de contingência, e o operador de Transacional decide se ela pode ser usada naquela boleta.
+
+**Preparar e abrir.** Na pasta do projeto, rode o bloco inteiro. A preparação geralmente leva alguns segundos com as dependências instaladas. O segundo comando mantém o Cockpit no ar enquanto o terminal estiver aberto.
+
+```bash
+export AOPKB_HOME="$(mktemp -d -t aopkb-cockpit)/estacao"
+AOPKB_SENHA_NOVA='demo-cockpit-2026!' uv run --locked python -m aopkb.cockpit.demo "$AOPKB_HOME"
+uv run --locked aopkb cockpit
+```
+
+1. Abra `http://127.0.0.1:8766` e entre como `op_trans` com a senha de demonstração do bloco.
+2. Confira **operador · transacional**, mantenha o modo **Controlado** e clique em **Iniciar conferência**. A boleta já está preenchida.
+3. Aguarde a pendência de autorização. Confira o motivo da lacuna, a revisão do plano e a chamada à consulta de contingência. Use a justificativa “A consulta alternativa confirmou a ficha” e clique em **Autorizar esta revisão**.
+4. Quando aparecer **concluida · concluido**, confira a chamada ao validador de Cadastros e os eventos de autorização e de aplicação da extensão na trilha. As evidências ficam nos eventos correspondentes.
+5. Clique em **Verificar replay**. O resultado esperado é **Confere**.
+
+O teste automatizado desse roteiro pode ser repetido com `uv run --locked pytest -o addopts='' tests/acceptance/test_cockpit.py -q`.
 
 <a id="caso-5"></a>
 

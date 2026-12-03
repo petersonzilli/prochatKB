@@ -353,11 +353,15 @@ class ProcessHarness:
 
     # -- agency acts (process-harness §7) ----------------------------------------------------------
     def authorize(self, run_id: str, call_id: str, actor: Actor, justification: str, agreement: str | None = None,
-                  refuse: bool = False) -> Event:
+                  refuse: bool = False, *, expected_event: int | None = None) -> Event:
         actor = self.execution_actor(run_id, actor, "autorizar plano", call_id)
         items = self.open_items(run_id, call_id, "authorize")
         if not items:
             raise self.refuse(run_id, actor, "autorizar plano", f"não há plano aguardando autorização em {call_id}", call_id)
+        if expected_event is not None:
+            items = [e for e in items if e.call_id == call_id and e.event_id == expected_event]
+            if not items:
+                raise self.refuse(run_id, actor, "autorizar plano", "o plano exibido mudou. Confira a revisão pendente.", call_id)
         item = items[0]
         roles = item.data.get("roles") or []
         if actor.role not in roles:

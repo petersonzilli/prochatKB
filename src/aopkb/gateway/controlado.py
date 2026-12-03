@@ -118,6 +118,8 @@ class Controlado:
         switches = self.switches()
         if switches.get(f"permissao:{resource}"):
             return Reply("falha", reason=f"o usuário de serviço não tem permissão em {resource}", error_kind="permissao")
+        if switches.get(f"contrato:{integration}"):
+            return fail("contrato", "A consulta controlada devolveu um resultado fora do contrato.")
         lost_pix = switches.get("resposta:pix.efetivar") and integration in {
             "pix.efetivar", "pix.consultar_transferencia",
         }
@@ -196,6 +198,8 @@ class Controlado:
 
     def h_receita__consultar_cnpj(self, inputs: dict[str, Any], key: str) -> Reply:
         return ok({"ficha": self.ficha(self.empresa(inputs["cnpj"]))}, origin=f"/controlado/cnpjota/{cnpj_plain(inputs['cnpj'])}")
+
+    h_receita__consultar_cnpj_contingencia = h_receita__consultar_cnpj
 
     def h_receita__pesquisar_cnpj(self, inputs: dict[str, Any], key: str) -> Reply:
         termo = cnpj_plain(inputs["termo"])

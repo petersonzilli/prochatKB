@@ -1,10 +1,10 @@
 # Spec · HTML cockpit [3]
 
-The cockpit is the local web interface that phase 3 adds once the command line is validated. It offers every action of the CLI with the same `station` services, role and authority checks and conduction lock. Module: `cockpit`. Requirements: everything the CLI covers; GOV-02.
+The cockpit is the local web interface for guided acceptance of the AOPs and demonstrations. It works through the same `station` services, role and authority checks and conduction lock as the CLI. The first delivery covers the Transacional boleta. Module: `cockpit`. Requirements: GOV-02 and the requirements for each guided scenario.
 
 ## 1. Principles
 
-1. **One machine, one person at a time.** The cockpit runs on the station at `127.0.0.1`, opened by `aopkb cockpit`, which starts the server and opens the browser.
+1. **One machine, one person at a time.** `aopkb cockpit` starts the local server on `127.0.0.1` and prints the address to open.
 2. **Everything the CLI does, the cockpit does**, through the same services and rules. Only `estacao nova`, `estacao demo` and `usuario recuperar` stay CLI-only.
 3. **An authenticated user acts with an active role**, scoped to the active domain for domain-specific actions. Every act is recorded as in the CLI.
 4. **The AOP line is always visible** wherever a step is cited; the plan is shown in Structured Portuguese with line numbers.
@@ -36,7 +36,7 @@ Every object has a stable address: `/execucoes/E-0007`, `/execucoes/E-0007/chama
 
 - **Execution:** live tree of calls with state and current line; pending items with the button to act; results with partial marks; gates in step-by-step and supervised modes, with release controls.
 - **Gap and plan:** classification; diagnosis with hypotheses and linked evidence; investigation actions by tier; plan text with lines, capabilities used against the ceiling, effects, bounds, signature; revision request box; authorization panel showing the level and the roles still required.
-- **Conversation:** the dialogue, the focus stack, context entries (masked by role), routing decisions, goal recoveries and handoffs; the attendant's answer box with the sourced draft.
+- **Conversation:** the dialogue, the focus stack, context entries (masked by role), routing decisions, goal recoveries and handoffs. For voice demonstrations the Mac captures and plays audio, and the cockpit follows the recorded conversation.
 - **Proposal:** what happened, applicability, change set with one diff per artifact and its owner's decision, impact list, validation report including counterfactual replay, evidence links.
 - **Editor:** draft with line numbers and errors beside lines; compile, compare, test, publish with confirmation of signature, diff, dependents and proposals.
 - **Audit:** summary, trail with filters by call and class, revisions with diffs, agency, evidence, replay step by step with the follow navigation.

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if run %}{{ run.execucao }} · {% endif %}Cockpit AOPKB</title>
+  <link rel="stylesheet" href="/estilo.css">
+  {% if running %}<script src="/acompanhar.js" defer></script>{% endif %}
+</head>
+<body>
+{% macro fields() -%}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if scope %}<input type="hidden" name="scope" value="{{ scope }}">{% endif %}
+{%- endmacro %}
+<header>
+  <a href="/">Cockpit AOPKB</a>
+  {% if account %}
+    <form action="/escopo" method="post">
+      {{ fields() }}
+      <label for="escopo">{{ account }} · Papel e domínio</label>
+      <select id="escopo" name="selecionado">
+        {% for name, actor in options.items() %}
+          <option value="{{ name }}" {% if scope == name %}selected{% endif %}>{{ actor.role }} · {{ actor.domain or 'estação' }}</option>
+        {% endfor %}
+      </select>
+      <button>Aplicar</button>
+    </form>
+    <form action="/sair" method="post">{{ fields() }} <button>Sair</button></form>
+  {% endif %}
+</header>
+<main>
+{% if error %}<p role="alert"><strong>{{ error }}</strong></p>{% endif %}
+{% if login %}
+  <h1>Entrar</h1>
+  <form action="/entrar" method="post" class="stack">
+    {{ fields() }}
+    <label>Usuário <input name="usuario" required autocomplete="username"></label>
+    <label>Senha <input name="senha" required type="password" autocomplete="current-password"></label>
+    <button>Entrar</button>
+  </form>
+{% elif home %}
+  <h1>Conferir boleta de Transacional</h1>
+  {% if sample %}<p>Confira o plano de contingência antes de decidir. Após autorizar, a boleta de teste deve concluir e o replay deve conferir.</p>{% endif %}
+  {% if can_start %}
+    <form action="/execucoes" method="post" class="stack">
+      {{ fields() }}
+      <label for="boleta">Boleta em JSON</label>
+      <textarea id="boleta" name="boleta" rows="9" required spellcheck="false">{{ sample }}</textarea>
+      <label>Modo <select name="modo"><option value="controlado">Controlado</option><option value="ao_vivo">Ao vivo</option></select></label>
+      <button>Iniciar conferência</button>
+    </form>
+  {% else %}
+    <p>A abertura pede uma AOP publicada e o papel de operador em Transacional.</p>
+  {% endif %}
+  <h2>Execuções</h2>
+  {% if rows %}
+    <ul>{% for row in rows %}<li><a href="/execucoes/{{ row.run_id }}">{{ row.run_id }}</a> · {{ row.estado }} · {{ row.at | clock }}</li>{% endfor %}</ul>
+  {% else %}<p>Nenhuma boleta neste escopo.</p>{% endif %}
+{% elif run %}
+  {% set route = '/execucoes/' ~ run.execucao %}
+  <h1>{{ run.execucao }} · Conferência de boleta</h1>
+  <p><code>{{ run.aop }}.v{{ run.versao }}</code></p>
+  <p><strong>{{ 'em andamento' if running else run.estado }}</strong>{% if run.desfecho %} · {{ run.desfecho }}{% endif %} · {{ run.modo }} · {{ run.inicio | clock }}</p>
+  {% if running %}<p data-status="{{ route }}/estado" data-event="{{ trail[-1].evento if trail else '' }}" role="status">Acompanhando a execução. <a href="{{ route }}">Atualizar</a></p>{% endif %}
+  {% if recover and active_role == 'operador' %}
+    <form action="{{ route }}/retomar" method="post">{{ fields() }} <button>Retomar execução</button></form>
+  {% endif %}
+  {% if pending %}
+    <h2>Pendências</h2>
+    {% for item in pending %}
+      {% set p = item.detail %}
+      <section>
+        <p><code>{{ p.call_id }}</code>{% if p.line %} · linha {{ p.line }}{% endif %} · {{ p.reason }} · {{ p.who }}</p>
+        {% if p.until %}<p>Prazo até {{ p.until | clock }}</p>{% endif %}
+        {% if item.diagnosis %}
+          <p>{{ item.diagnosis.lacuna }}</p>
+          {% for h in item.diagnosis.hipoteses %}
+            <p>{{ h.descricao }}
+              {% for ev in h.evidencias %}<a href="{{ route }}/evidencias/{{ ev.sha256 }}">Evidência {{ ev.sha256[:12] }}</a>{% endfor %}
+            </p>
+          {% endfor %}
+        {% endif %}
+        {% if item.plan %}
+          <p>Revisão {{ p.data.revisao }}</p>
+          <pre>{% for n, line in item.plan %}{{ '%3d' | format(n) }} | {{ line }}
+{% endfor %}</pre>
+        {% endif %}
+        {% if item.can_authorize and not running %}
+          <form action="{{ route }}/planos/{{ p.call_id }}" method="post" class="stack">
+            {{ fields() }}
+            <input type="hidden" name="abertura" value="{{ item.opened }}">
+            <label>Justificativa <textarea name="justificativa" rows="2" required></textarea></label>
+            <div><button name="decisao" value="autorizar">Autorizar esta revisão</button>
+            <button name="decisao" value="recusar">Recusar esta revisão</button></div>
+          </form>
+        {% elif p.state == 'aguardando_retomada' and active_role == 'operador' and not running %}
+          <form action="{{ route }}/retomar" method="post">
+            {{ fields() }} <input type="hidden" name="chamada" value="{{ p.call_id }}"> <button>Retomar chamada</button>
+          </form>
+        {% endif %}
+      </section>
+    {% endfor %}
+  {% endif %}
+  {% if replay %}
+    <h2>Replay</h2>
+    <p><strong>{{ 'Confere' if replay.matches else 'Diverge' }}</strong>{% if replay.error %} · {{ replay.error }}{% endif %}</p>
+    {% if replay.steps %}<pre>{{ replay.counts() | pretty }}</pre>{% endif %}
+    {% if not replay.matches %}
+      <p>Registrado: {{ replay.state_recorded }} {{ replay.outcome_recorded or '' }} · Reproduzido: {{ replay.state_replayed }} {{ replay.outcome_replayed or '' }}</p>
+      {% for step in replay.steps if step.status == 'diverge' %}
+        <p><code>{{ step.call_id }} · {{ step.step_id }}</code>{% if step.line %} · linha {{ step.line }}{% endif %} · {{ step.detail }}</p>
+      {% endfor %}
+    {% endif %}
+  {% endif %}
+  {% if not running and run.estado in ('concluida', 'falhou', 'abandonada') %}
+    <form action="{{ route }}/replay" method="post">{{ fields() }} <button>Verificar replay</button></form>
+  {% endif %}
+  {% if run.saidas %}<h2>Resultado</h2><pre>{{ run.saidas | pretty }}</pre>{% endif %}
+  <h2>Chamadas</h2>
+  <ul>{% for call in run.chamadas %}
+    <li><code>{{ call.chamada }} · {{ call.aop }}.v{{ call.versao }}</code> · {{ call.estado }}
+      {% if call.pai %} · chamada por {{ call.pai }}{% endif %}
+      {% if call.linha %} · linha {{ call.linha }} <code>{{ call.texto }}</code>{% endif %}
+    </li>
+  {% endfor %}</ul>
+  <details {% if not running and not pending %}open{% endif %}>
+    <summary>Trilha da execução ({{ trail | length }} eventos)</summary>
+    {% for event in trail %}
+      <details>
+        <summary>{{ event.em | clock }} · <code>{{ event.tipo }}</code>{% if event.chamada %} · {{ event.chamada }}{% endif %}{% if event.linha %} · linha {{ event.linha }}{% endif %}</summary>
+        {% if event.ator %}<p>{{ event.ator.user or event.ator.name or event.ator.kind }}{% if event.ator.role %} · {{ event.ator.role }}{% endif %}{% if event.ator.domain %} · {{ event.ator.domain }}{% endif %}</p>{% endif %}
+        {% if event.texto %}<pre>{{ event.texto }}</pre>{% endif %}
+        <pre>{{ event.dados | pretty }}</pre>
+        {% for ev in event.evidencias %}
+          <a href="{{ route }}/evidencias/{{ ev }}">Evidência {{ ev[:12] }}</a>
+        {% endfor %}
+      </details>
+    {% endfor %}
+  </details>
+{% elif digest %}
+  <p><a href="/execucoes/{{ evidence_run }}">Voltar a {{ evidence_run }}</a></p>
+  <h1>Evidência <code>{{ digest[:12] }}</code></h1>
+  <pre>{{ evidence }}</pre>
+{% endif %}
+</main>
+</body>
+</html>

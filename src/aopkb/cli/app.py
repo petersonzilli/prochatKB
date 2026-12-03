@@ -69,6 +69,21 @@ def active_domain(context: typer.Context, dominio: str | None = typer.Option(Non
     context.with_resource(select_domain(dominio))
 
 
+@app.command()
+@guard
+def cockpit(porta: int = typer.Option(8766, "--porta", min=1024, max=65535)) -> None:
+    """Abre o servidor local do Cockpit."""
+    import uvicorn
+
+    from aopkb.cli.common import require_station
+    from aopkb.cockpit.app import create_app
+
+    st = station()
+    require_station(st)
+    typer.echo(f"Cockpit em http://127.0.0.1:{porta}")
+    uvicorn.run(create_app(lambda: Station(st.home)), host="127.0.0.1", port=porta, log_level="warning")
+
+
 # ======================================================================================
 # station
 # ======================================================================================

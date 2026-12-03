@@ -11,8 +11,8 @@ Statuses: `not started`, `in progress`, `done`, `blocked` (with the reason and w
 | 1c | Conversational harness in the CLI | 1b | done · `uv run pytest`; roteiro §7–12 in live mode with Codex · 501681b |
 | 1d | Conversational evolution | 1c | done · `uv run pytest`, live acceptance and replay for deliveries 1 to 5 · fd084d2 |
 | 2 | Domains | 1d | in progress · S2-01 through S2-04 pass in controlled acceptance |
-| 3 | HTML cockpit | 2 | not started |
-| 4 | Platform | 3 | not started |
+| 3 | HTML cockpit | 2 | in progress · guided boleta from admission to replay |
+| 4 | Platform | 3 | not started · outside the current local acceptance plan |
 
 Phase 1a proves that AOPs are authored, compiled, published, executed, supervised and audited end to end. Phase 1b adds agency and learning, demonstrated by the flagship. Phase 1c brings the same AOPs to a dialogue. Phase 1d adds interruptible text and voice, compound turns and progress during longer tasks. Phase 2 builds on the domain ownership and sharing metadata stored since phase 1a. It defines how users act within and across domains before the cockpit exposes those actions. The distributed platform comes last.
 
@@ -208,7 +208,7 @@ The controlled regression suite passed 239 tests, including the CLI inventory an
 
 ## Phase 3 · HTML cockpit
 
-**Objective.** Every CLI action also available in a local web cockpit, with the same services, role checks and conduction lock.
+**Objective.** Validate the selected AOPs and demonstrations in a local web cockpit, with the same services, role checks and conduction lock as the CLI. Add the remaining screens as the guided scenarios require them.
 
 **Scope.** Cockpit shell, sessions and active domain and role; screens per role ([specs/cockpit.md](specs/cockpit.md)); background conduction; live follow of executions and conversations; step-by-step through the screen; audit and replay screens; automatic backup.
 
@@ -216,6 +216,10 @@ The controlled regression suite passed 239 tests, including the CLI inventory an
 |---|---|---|
 | S3-01 | The demo script runs end to end in the cockpit. | — |
 | S3-02 | Security checks: local host only, cookies, form tokens, headers, no credential ever shown. | GOV-02 |
+
+**First slice.** The [guided boleta](demos/roteiro.md#caso-cockpit-boleta) opens a controlled Transacional execution, shows the pending contingency and its exact revision, records the decision and verifies replay. The [acceptance test](../tests/acceptance/test_cockpit.py) also checks the domain grant, a stale form and the evidence scope. Voice demonstrations keep capture and playback on the Mac.
+
+The controlled regression suite passed 240 tests. A separate HTTP run in a fresh station completed the same flow using the local Cockpit and gateway processes.
 
 ## Phase 4 · Platform
 
